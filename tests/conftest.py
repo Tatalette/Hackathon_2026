@@ -48,7 +48,7 @@ def donnees_jouet() -> DonneesNormalisees:
     dispo = []
     for ts in heures:
         for ligne in NOMS_LIGNES:
-            hors_service = ligne == "S-C" and "2027-01-05T08" <= ts <= "2027-01-07T17"  # chantier sur S-C
+            hors_service = ligne == "S-C" and "2027-01-05T08:00:00" <= ts <= "2027-01-07T17:00:00"  # chantier sur S-C
             dispo.append((ts, ligne, "prev", 0 if hors_service else 1))
     lignes = pd.DataFrame([vars(parser_ligne(n)) for n in NOMS_LIGNES])
     return DonneesNormalisees(

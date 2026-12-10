@@ -25,3 +25,8 @@ output/
 
 # Configuration locale : corrections de données confidentielles (voir config/config.local.example.yaml)
 config/config.local.yaml
+data/csv/
+
+# Jeu de démonstration anonymisé : versionné (exception à la règle *.xlsx)
+!data/demo/
+!data/demo/reseau_demo.xlsx

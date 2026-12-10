@@ -87,9 +87,11 @@ class ServiceReseau:
         date = self.arrondir(date)
         source = self.source_pour(date)
         self.verifier_elements(list(fictifs))
+        manuels = [e for e in self.repo.consignations_manuelles_a(date)
+                   if e.id in self.repo.reseau.lignes or e.id in self.repo.reseau.postes]
         return etat_reseau(self.repo.reseau, date, source, self.repo.dispo_a(source, date),
                            self.repo.lignes_en_evenement(date), self.repo.transits_a(date), self.mapping,
-                           list(fictifs))
+                           list(fictifs), manuels)
 
     def analyser(self, date: datetime, indisponibles: list[Element], avec_chemins: bool = True) -> AnalyseN1:
         return analyse_n1(self.repo.reseau, indisponibles,
@@ -185,10 +187,13 @@ class ServiceReseau:
         cache: dict[tuple, dict[str, Any]] = {}
         for ts, rangee in serie.iterrows():
             date = datetime.fromisoformat(ts)
-            hs = tuple(sorted(rangee.index[rangee.isin(indispo_val)]))
-            cle = (hs, date.isocalendar().week)
+            serie = tuple(sorted(rangee.index[rangee.isin(indispo_val)]))
+            manuels = tuple(sorted(e.id for e in self.repo.consignations_manuelles_a(date)))
+            hs = tuple(sorted(serie + manuels))
+            cle = (serie, manuels, date.isocalendar().week)
             if cle not in cache:
-                _, analyse, alertes = (self.situation(date, [Element.ligne(lg) for lg in hs], avec_chemins=False)
+                # les consignations manuelles sont ajoutées par self.etat() : on ne passe que la série
+                _, analyse, alertes = (self.situation(date, [Element.ligne(lg) for lg in serie], avec_chemins=False)
                                        if hs else (None, None, []))
                 creees = [a for a in alertes if a.due_aux_consignations]
                 cache[cle] = {

@@ -40,6 +40,7 @@ chaque feuille et liste des anomalies. Les points ouverts sont suivis dans
 
 ```bash
 uv run python scripts/import_data.py                   # Excel -> data/htb.db (~10 s)
+# sans l'Excel des coachs : uv run python scripts/import_data.py --demo  (jeu anonymisé versionné)
 uv run uvicorn backend.app.main:app --reload           # http://localhost:8000
 ```
 
@@ -48,6 +49,17 @@ uv run uvicorn backend.app.main:app --reload           # http://localhost:8000
 - Qualité : `uv run ruff check .`
 - Sécurité : définir `HTB_API_KEY` pour exiger l'en-tête `X-API-Key` ; origines CORS dans `config/config.yaml`.
 - Rapports PDF : nécessitent LibreOffice (`soffice`) ; sinon utiliser le format HTML imprimable.
+
+### Base de données
+
+Détails dans [docs/base_de_donnees.md](docs/base_de_donnees.md).
+
+| Besoin | Commande |
+|---|---|
+| Créer / mettre à jour le schéma (migrations) | `uv run python scripts/init_db.py` |
+| Ajouter une consignation à la main | `uv run python scripts/consignations.py ajouter --ligne ... --debut ... --fin ...` |
+| Corriger une table dans Excel | `scripts/export_csv.py` puis `scripts/import_csv.py` |
+| Régénérer le jeu de démo anonymisé | `uv run python scripts/make_demo_dataset.py` |
 
 ### Endpoints
 
@@ -102,5 +114,6 @@ Le `.gitignore` les exclut, mais attention à `git add -f`.
 - [docs/conception.md](docs/conception.md) : arborescence, schéma SQLite, contrat de l'API, points risqués
 - [docs/hypotheses.md](docs/hypotheses.md) : hypothèses et points à valider avec EDF
 - [docs/exploration_donnees.md](docs/exploration_donnees.md) : rapport généré par l'étape 1
+- [docs/base_de_donnees.md](docs/base_de_donnees.md) : schéma, vues SQL, modification des données, jeu de démo
 - [docs/architecture.md](docs/architecture.md) : schéma d'architecture et algorithme N-1
 - [docs/limites.md](docs/limites.md) : limites du prototype

@@ -7,6 +7,8 @@ paths:
   source_xlsx: data/raw/reseau_et_contraintes_reference.xlsx
   database: data/htb.db
   reports_dir: output/reports
+  csv_dir: data/csv                 # export / import CSV (non versionné : données réelles)
+  demo_xlsx: data/demo/reseau_demo.xlsx  # jeu de démonstration anonymisé (versionné)
 
 data_corrections:
   # Renommage d'extrémités de lignes appliqué à la lecture de l'Excel : {nom_dans_le_fichier: PosteXX}.

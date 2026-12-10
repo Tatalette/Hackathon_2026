@@ -10,7 +10,7 @@ from typing import Any
 
 import pandas as pd
 
-from ..core.models import Ligne, Poste
+from ..core.models import Element, Ligne, Poste, TypeElement
 from ..core.secours import DonneesSecours
 from ..core.topology import Reseau
 from .importer import FMT
@@ -61,6 +61,16 @@ class Repository:
         t = date.strftime(FMT)  # bornes incluses (H5)
         return {r["ligne_id"] for r in self._lignes(
             "SELECT ligne_id FROM evenement WHERE debut <= ? AND ? <= fin", (t, t))}
+
+    def consignations_manuelles_a(self, date: datetime) -> list[Element]:
+        """Consignations saisies à la main actives à cette date (bornes incluses)."""
+        t = date.strftime(FMT)
+        try:
+            rows = self._lignes("SELECT element_type, element_id FROM consignation_manuelle "
+                                "WHERE debut <= ? AND ? <= fin", (t, t))
+        except sqlite3.OperationalError:  # base créée avant la migration 002
+            return []
+        return [Element(TypeElement(r["element_type"]), r["element_id"]) for r in rows]
 
     def transits_a(self, date: datetime) -> dict[str, float]:
         rows = self._lignes("SELECT ligne_id, mw FROM transit WHERE ts = ?", (date.strftime(FMT),))
