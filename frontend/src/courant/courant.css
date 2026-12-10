@@ -1,21 +1,21 @@
-/* Panneau Courant : troisième colonne de la mise en page, à droite de la carte.
-   Couleurs et typographie de l'application (variables de styles/app.css). */
-
-.app.app--courant {
-  grid-template-columns: 280px 1fr 360px;
-  grid-template-areas:
-    'header header header'
-    'sidebar map courant'
-    'footer footer footer';
-}
+/* Panneau Courant : widget flottant à droite de la carte. */
 
 .courant {
-  grid-area: courant;
+  position: absolute;
+  top: var(--widget-marge);
+  right: var(--widget-marge);
+  bottom: var(--widget-marge);
+  z-index: 3;
+  width: var(--courant-largeur);
   display: flex;
   flex-direction: column;
   min-height: 0;
-  background: var(--panel);
-  border-left: 1px solid var(--border);
+  overflow: hidden;
+  background: var(--widget-bg);
+  backdrop-filter: blur(10px) saturate(1.4);
+  border: 1px solid var(--widget-border);
+  border-radius: var(--widget-radius);
+  box-shadow: var(--widget-shadow);
   --courant-accent: #e8590c;
   --courant-doux: #eef3f9;
 }
@@ -416,4 +416,9 @@
   .courant-pastille {
     transition: none;
   }
+}
+
+.courant-ouvrir--neutre[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
 }

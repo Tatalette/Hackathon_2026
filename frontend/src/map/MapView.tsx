@@ -28,18 +28,28 @@ interface MapViewProps {
   getTooltip?: MapboxOverlayProps['getTooltip'];
   /** Clic sur la carte ; `info.object` est nul si l'on a cliqué dans le vide. */
   onPick?: (info: PickingInfo) => void;
+  /** Place occupée à gauche et à droite par les widgets flottants (px), exclue des cadrages. */
+  insets?: Insets;
 }
 
 const CAMERA_TRANSITION_MS = 1200;
 /** Hauteur réservée en bas pour la timeline flottante, pour que l'île ne passe pas dessous. */
-const TIMELINE_RESERVED_PX = 150;
-/** Cadrage de l'île entière, timeline comprise. */
-const CORSE_PADDING = {
-  top: CORSE_FIT_PADDING,
-  left: CORSE_FIT_PADDING,
-  right: CORSE_FIT_PADDING,
-  bottom: CORSE_FIT_PADDING + TIMELINE_RESERVED_PX,
-};
+const TIMELINE_RESERVED_PX = 200;
+export interface Insets {
+  left: number;
+  right: number;
+}
+const NO_INSETS: Insets = { left: 0, right: 0 };
+
+/** Cadrage de l'île entière, timeline et widgets compris. */
+function corsePadding(insets: Insets) {
+  return {
+    top: CORSE_FIT_PADDING,
+    left: CORSE_FIT_PADDING + insets.left,
+    right: CORSE_FIT_PADDING + insets.right,
+    bottom: CORSE_FIT_PADDING + TIMELINE_RESERVED_PX,
+  };
+}
 /** Cadrage sur un élément choisi dans la liste : marges, zoom maximal, durée d'animation. */
 const FOCUS_PADDING_PX = 80;
 const FOCUS_MAX_ZOOM = 10.5;
@@ -55,6 +65,7 @@ export function MapView({
   exaggeration,
   getTooltip,
   onPick,
+  insets = NO_INSETS,
 }: MapViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
@@ -63,8 +74,10 @@ export function MapView({
 
   // Dernières valeurs connues, lues par les gestionnaires d'événements MapLibre.
   const terrainRef = useRef({ viewMode, exaggeration, offline });
+  const insetsRef = useRef(insets);
   useEffect(() => {
     terrainRef.current = { viewMode, exaggeration, offline };
+    insetsRef.current = insets;
   });
 
   // Création unique de la carte, avec le fond demandé au premier rendu.
@@ -75,7 +88,7 @@ export function MapView({
       container: containerRef.current,
       style: initialStyle.current,
       bounds: CORSE_BOUNDS,
-      fitBoundsOptions: { padding: CORSE_PADDING },
+      fitBoundsOptions: { padding: corsePadding(insetsRef.current) },
       maxBounds: CORSE_MAX_BOUNDS,
       maxPitch: MAX_PITCH,
       attributionControl: { compact: true },
@@ -134,7 +147,7 @@ export function MapView({
     } else {
       // Retour à plat : on recadre l'île entière, nord en haut.
       map.fitBounds(CORSE_BOUNDS, {
-        padding: CORSE_PADDING,
+        padding: corsePadding(insetsRef.current),
         pitch: 0,
         bearing: 0,
         duration: CAMERA_TRANSITION_MS,
@@ -167,8 +180,8 @@ export function MapView({
     mapRef.current?.fitBounds(focusRequest.bounds, {
       padding: {
         top: FOCUS_PADDING_PX,
-        left: FOCUS_PADDING_PX,
-        right: FOCUS_PADDING_PX,
+        left: FOCUS_PADDING_PX + insetsRef.current.left,
+        right: FOCUS_PADDING_PX + insetsRef.current.right,
         bottom: FOCUS_PADDING_PX + TIMELINE_RESERVED_PX,
       },
       maxZoom: FOCUS_MAX_ZOOM,

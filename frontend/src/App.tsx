@@ -11,7 +11,6 @@ import {
 } from './api/queries';
 import { AppHeader } from './components/AppHeader';
 import { BaseMapSwitcher } from './components/BaseMapSwitcher';
-import { Disclaimer } from './components/Disclaimer';
 import { LayerToggles } from './components/LayerToggles';
 import { Legend } from './components/Legend';
 import { LignesPanel } from './components/LignesPanel';
@@ -34,10 +33,16 @@ import { rafalesDemain } from './utils/rafales';
 
 /** Pendant un glisser sur la timeline, au plus une requête d'état réseau toutes les 80 ms. */
 const STATE_THROTTLE_MS = 80;
+/** Place occupée par les widgets de gauche et par le panneau Courant (largeur + marges, px),
+ *  pour que la carte cadre l'île dans l'espace resté libre. Voir --widgets-largeur et
+ *  --courant-largeur dans styles/app.css. */
+const WIDGETS_INSET_PX = 280 + 16;
+const COURANT_INSET_PX = 360 + 16;
 
 /**
- * Mise en page : en-tête, barre latérale (vue, fond, couches, légende, état des lignes),
- * carte + timeline, panneau de l'assistant Courant (qui pilote la carte), avertissement.
+ * Mise en page immersive : l'en-tête (titre, avertissement, boutons des panneaux), puis la carte
+ * en plein écran. Les widgets flottent au-dessus : vue, fond, couches, légende et état des lignes
+ * à gauche ; timeline en bas ; assistant Courant (qui pilote la carte) à droite.
  */
 export function App() {
   const config = useUiConfig();
@@ -80,7 +85,10 @@ export function App() {
   const rafalesAffichees = colorMode === 'vent' ? rafales : null;
 
   // Données transmises à Courant au moment d'une question.
-  const courantOpen = useUiStore((s) => s.courantOpen);
+  // L'œil de l'en-tête masque widgets, chat et contrôles de carte ; la timeline reste.
+  const masquee = useUiStore((s) => s.interfaceMasquee);
+  const courantOpen = useUiStore((s) => s.courantOpen) && !masquee;
+  const widgetsOpen = useUiStore((s) => s.widgetsOpen) && !masquee;
   const contexte = useMemo<ContexteCarte | null>(
     () =>
       config.data && split
@@ -115,23 +123,14 @@ export function App() {
   const loading = config.isPending || network.isPending;
 
   return (
-    <div className={courantOpen ? 'app app--courant' : 'app'}>
+    <div className="app">
       <AppHeader offlineMap={offline ?? false} />
-      <aside className="sidebar">
-        <ViewControls offline={offline ?? false} terrainLoading={terrain.loading} />
-        <BaseMapSwitcher offline={offline ?? false} />
-        <LayerToggles />
-        {config.data && <Legend config={config.data} />}
-        {config.data && (
-          <LignesPanel
-            config={config.data}
-            lignes={lignes}
-            names={names}
-            state={networkState.data}
-          />
-        )}
-      </aside>
-      <main className="map-area">
+      <main
+        className="map-area"
+        data-widgets={widgetsOpen || undefined}
+        data-courant={courantOpen || undefined}
+        data-masquee={masquee || undefined}
+      >
         {/* La carte attend le test du relief pour démarrer directement sur le bon fond. */}
         {offline !== undefined && (
           <MapView
@@ -142,6 +141,10 @@ export function App() {
             exaggeration={exaggeration}
             getTooltip={getTooltip}
             onPick={onPick}
+            insets={{
+              left: widgetsOpen ? WIDGETS_INSET_PX : 0,
+              right: courantOpen ? COURANT_INSET_PX : 0,
+            }}
           />
         )}
         {failed ? (
@@ -166,9 +169,24 @@ export function App() {
             error={networkState.error}
           />
         )}
+        {widgetsOpen && (
+          <aside className="sidebar" aria-label="Réglages et état du réseau">
+            <ViewControls offline={offline ?? false} terrainLoading={terrain.loading} />
+            <BaseMapSwitcher offline={offline ?? false} />
+            <LayerToggles />
+            {config.data && <Legend config={config.data} />}
+            {config.data && (
+              <LignesPanel
+                config={config.data}
+                lignes={lignes}
+                names={names}
+                state={networkState.data}
+              />
+            )}
+          </aside>
+        )}
+        {courantOpen && <PanneauCourant contexte={contexte} />}
       </main>
-      {courantOpen && <PanneauCourant contexte={contexte} />}
-      <Disclaimer />
     </div>
   );
 }

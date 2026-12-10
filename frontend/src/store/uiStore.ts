@@ -56,7 +56,16 @@ interface UiState {
   /** Panneau de l'assistant Courant ouvert. */
   courantOpen: boolean;
   setCourantOpen: (open: boolean) => void;
+  /** Widgets de gauche (vue, fond, couches, légende, état des lignes) affichés sur la carte. */
+  widgetsOpen: boolean;
+  setWidgetsOpen: (open: boolean) => void;
+  /** Interface masquée (œil de l'en-tête) : seule la timeline reste sur la carte. Non retenu. */
+  interfaceMasquee: boolean;
+  setInterfaceMasquee: (masquee: boolean) => void;
 }
+
+/** Réglages retenus d'une visite à l'autre (voir `partialize`). */
+type PersistedUi = Pick<UiState, 'courantOpen' | 'widgetsOpen'>;
 
 export const useUiStore = create<UiState>()(
   persist(
@@ -91,12 +100,27 @@ export const useUiStore = create<UiState>()(
       setHighlighted: (highlighted) => set({ highlighted }),
       courantOpen: true,
       setCourantOpen: (courantOpen) => set({ courantOpen }),
+      widgetsOpen: true,
+      setWidgetsOpen: (widgetsOpen) => set({ widgetsOpen }),
+      interfaceMasquee: false,
+      setInterfaceMasquee: (interfaceMasquee) => set({ interfaceMasquee }),
     }),
     {
-      // Seule l'ouverture du panneau Courant est retenue d'une visite à l'autre.
+      // Seule l'ouverture des panneaux est retenue d'une visite à l'autre.
       name: 'htb-corse-ui',
+      // v2 : la timeline n'est plus une fenêtre ; on oublie sa disposition enregistrée
+      // (position, réduction, onglet) et on ne garde que l'ouverture des panneaux.
+      version: 2,
+      migrate: (persisted) => {
+        const { courantOpen, widgetsOpen } = (persisted ?? {}) as Partial<PersistedUi>;
+        return {
+          ...(courantOpen === undefined ? {} : { courantOpen }),
+          ...(widgetsOpen === undefined ? {} : { widgetsOpen }),
+        };
+      },
       partialize: (state) => ({
         courantOpen: state.courantOpen,
+        widgetsOpen: state.widgetsOpen,
       }),
     },
   ),

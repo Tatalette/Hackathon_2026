@@ -1,39 +1,90 @@
-import { USE_MOCK } from '../api/client';
-import { MOCK_REFERENCE } from '../api/mock/data/reference';
 import { useUiStore } from '../store/uiStore';
+import { Disclaimer } from './Disclaimer';
 
 interface AppHeaderProps {
   offlineMap: boolean;
 }
 
 /**
- * Bandeau supérieur : titre, indicateurs de contexte, ouverture du panneau Courant.
+ * Bandeau supérieur : titre, avertissement, indicateur hors ligne, affichage des widgets et
+ * du chat.
  */
 export function AppHeader({ offlineMap }: AppHeaderProps) {
   const courantOpen = useUiStore((s) => s.courantOpen);
   const setCourantOpen = useUiStore((s) => s.setCourantOpen);
+  const widgetsOpen = useUiStore((s) => s.widgetsOpen);
+  const setWidgetsOpen = useUiStore((s) => s.setWidgetsOpen);
+  const masquee = useUiStore((s) => s.interfaceMasquee);
+  const setMasquee = useUiStore((s) => s.setInterfaceMasquee);
   return (
     <header className="app-header">
       <h1>Réseau HTB Corse — analyse N-1</h1>
+      <Disclaimer />
       <div className="app-header__badges">
-        {USE_MOCK && (
-          <span className="badge badge--warn">
-            {MOCK_REFERENCE.fromExcel
-              ? 'Mock — données Excel de référence'
-              : 'Données factices (mock)'}
-          </span>
-        )}
         {offlineMap && <span className="badge">Fond de carte hors ligne</span>}
         <button
           type="button"
-          className="courant-ouvrir"
-          aria-pressed={courantOpen}
-          onClick={() => setCourantOpen(!courantOpen)}
+          className="oeil"
+          aria-pressed={masquee}
+          aria-label="Masquer l’interface (seule la timeline reste)"
+          title={masquee ? 'Afficher l’interface' : 'Masquer l’interface'}
+          onClick={() => setMasquee(!masquee)}
         >
-          <span className="courant-ouvrir__point" aria-hidden="true" />
-          Courant
+          {masquee ? <OeilBarre /> : <Oeil />}
         </button>
+        {!masquee && (
+          <>
+            <button
+              type="button"
+              className="courant-ouvrir courant-ouvrir--neutre"
+              aria-pressed={widgetsOpen}
+              onClick={() => setWidgetsOpen(!widgetsOpen)}
+            >
+              Panneaux
+            </button>
+            <button
+              type="button"
+              className="courant-ouvrir"
+              aria-pressed={courantOpen}
+              onClick={() => setCourantOpen(!courantOpen)}
+            >
+              <span className="courant-ouvrir__point" aria-hidden="true" />
+              Chat
+            </button>
+          </>
+        )}
       </div>
     </header>
+  );
+}
+
+function Oeil() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
+      <path
+        d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinejoin="round"
+      />
+      <circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" strokeWidth="1.8" />
+    </svg>
+  );
+}
+
+function OeilBarre() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
+      <path
+        d="M10.6 5.1A9.7 9.7 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4.2M6.6 6.6A17 17 0 0 0 2 12s3.6 7 10 7a9.6 9.6 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path d="M3 3l18 18" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+    </svg>
   );
 }
