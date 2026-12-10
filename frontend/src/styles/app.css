@@ -2186,3 +2186,253 @@ input[type='checkbox'] {
     transition: none;
   }
 }
+
+/* ------------------------------------------------------------------ */
+/* Menu contextuel (clic droit sur la carte)                           */
+/* ------------------------------------------------------------------ */
+
+.ctx-menu {
+  min-width: 200px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--widget-bg);
+  backdrop-filter: blur(12px) saturate(1.4);
+  box-shadow: 0 8px 24px rgb(15 30 50 / 18%), 0 2px 6px rgb(15 30 50 / 10%);
+  animation: ctx-pop 0.12s ease-out;
+}
+
+@keyframes ctx-pop {
+  from { opacity: 0; transform: scale(0.95); }
+}
+
+.ctx-menu__coords {
+  padding: 5px 10px;
+  font-size: 10px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ctx-menu__sep {
+  height: 1px;
+  margin: 2px 6px;
+  background: var(--border);
+}
+
+.ctx-menu__item {
+  display: block;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.1s ease, color 0.1s ease;
+}
+
+.ctx-menu__item:hover {
+  background: var(--accent);
+  color: #fff;
+}
+
+.ctx-menu__item--danger:hover {
+  background: #dc2626;
+  color: #fff;
+}
+
+.ctx-menu__item--accent {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.ctx-menu__item--accent:hover {
+  background: var(--accent);
+  color: #fff;
+}
+
+.ctx-menu__item:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ------------------------------------------------------------------ */
+/* Modale de création                                                  */
+/* ------------------------------------------------------------------ */
+
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-items: center;
+  background: rgb(0 0 0 / 40%);
+  animation: modal-fade 0.15s ease-out;
+}
+
+@keyframes modal-fade {
+  from { opacity: 0; }
+}
+
+.modal {
+  width: min(420px, 90vw);
+  max-height: 85vh;
+  overflow-y: auto;
+  padding: 20px;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 20px 50px rgb(15 30 50 / 25%);
+  animation: modal-up 0.18s ease-out;
+}
+
+@keyframes modal-up {
+  from { opacity: 0; transform: translateY(12px); }
+}
+
+.modal__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+.modal__title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.modal__close {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 14px;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+
+.modal__close:hover {
+  background: #f1f4f7;
+  color: var(--text);
+}
+
+.modal__form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.modal__form label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.modal__form input,
+.modal__form select {
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  outline: 0;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.modal__form input:focus,
+.modal__form select:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgb(21 101 192 / 12%);
+}
+
+.modal__row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.modal__submit {
+  margin-top: 6px;
+  padding: 9px 16px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--accent);
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.1s ease;
+}
+
+.modal__submit:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.modal__submit:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.modal__submit:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.modal__error {
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: 7px;
+  background: #fef2f2;
+  color: #b91c1c;
+  font-size: 12px;
+}
+
+/* ------------------------------------------------------------------ */
+/* Bandeau de tracé de ligne                                           */
+/* ------------------------------------------------------------------ */
+
+.drawing-banner {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 16px;
+  border-radius: 10px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: 0 4px 16px rgb(21 101 192 / 35%);
+  animation: ctx-pop 0.15s ease-out;
+}
+
+.drawing-banner__cancel {
+  padding: 4px 10px;
+  border: 1px solid rgb(255 255 255 / 40%);
+  border-radius: 6px;
+  background: rgb(255 255 255 / 15%);
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+.drawing-banner__cancel:hover {
+  background: rgb(255 255 255 / 30%);
+}

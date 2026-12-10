@@ -38,4 +38,12 @@ export const api = {
     apiRequest<{ status: string }>(`/hta/groupes-electrogenes/${encodeURIComponent(id)}`, {
       method: 'DELETE',
     }),
+  creerPosteHta: (body: { id: string; poste_htb_id: string; tension_kv?: number; puissance_mva: number; lat?: number | null; lon?: number | null }) =>
+    apiRequest<Record<string, unknown>>('/hta/postes', { method: 'POST', body }),
+  supprimerPosteHta: (id: string) =>
+    apiRequest<{ status: string }>(`/hta/postes/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  creerLigneHta: (body: { id: string; depart_id: string; origine: string; extremite: string; longueur_km: number; section_mm2: number; materiau: string; aerien: number; tension_kv?: number; capacite_mva: number; extremite_lat?: number | null; extremite_lon?: number | null }) =>
+    apiRequest<Record<string, unknown>>('/hta/lignes', { method: 'POST', body }),
+  supprimerLigneHta: (id: string) =>
+    apiRequest<{ status: string }>(`/hta/lignes/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 };
