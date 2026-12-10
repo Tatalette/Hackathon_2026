@@ -52,13 +52,16 @@ export function useNetwork() {
   });
 }
 
-/** Jours (AAAA-MM-JJ) avec au moins une consignation : en rouge dans le choix du jour. */
+/**
+ * Jours (AAAA-MM-JJ) à signaler dans le choix du jour : `consignes` (consignation planifiée ou
+ * saisie, en rouge) et `indisponibles` (une ligne hors service sans consignation, en orange).
+ */
 export function useJoursConsignes() {
   return useQuery({
     queryKey: ['timeline', 'consignations'],
     queryFn: ({ signal }) => api.getJoursConsignes(signal),
     staleTime: Infinity,
-    select: (d) => new Set(d.jours),
+    select: (d) => ({ consignes: new Set(d.jours), indisponibles: new Set(d.indisponibles ?? []) }),
   });
 }
 

@@ -22,9 +22,12 @@ def timeline_risks(s: Service, source: Annotated[str, Query(pattern="^(histo|pre
     return s.risques(source)
 
 
-@router.get("/timeline/consignations", summary="Jours avec au moins une consignation (planifiée ou saisie)")
+@router.get("/timeline/consignations", summary="Jours avec une consignation, et jours avec une ligne indisponible")
 def timeline_consignations(s: Service) -> dict[str, list[str]]:
-    return {"jours": s.jours_consignes()}
+    # `jours` : consignation (planifiée ou saisie) ; `indisponibles` : autres jours avec une ligne hors service.
+    consignes = s.jours_consignes()
+    deja = set(consignes)
+    return {"jours": consignes, "indisponibles": [j for j in s.jours_indisponibles() if j not in deja]}
 
 
 @router.get("/events", summary="Événements prévus et chevauchements de travaux")

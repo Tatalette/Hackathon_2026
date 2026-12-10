@@ -1372,6 +1372,17 @@ fieldset.panel > legend.panel__title ~ * {
   color: #c62828;
 }
 
+/* Jour avec une ligne indisponible sans consignation (série historique surtout). */
+.chip--indispo {
+  background: #ffedd5;
+  color: #b45309;
+  font-weight: 600;
+}
+
+.chip--indispo .chip__hint {
+  color: #b45309;
+}
+
 .chip:hover:not(:disabled) {
   background: var(--tl-accent-soft);
   color: var(--tl-accent);

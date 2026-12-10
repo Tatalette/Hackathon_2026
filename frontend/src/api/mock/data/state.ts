@@ -68,12 +68,19 @@ export function mockTimelineRange() {
 }
 
 /**
- * Réponse de `GET /timeline/consignations` : jours touchés par une consignation. Comme pour l'état
- * (H4), seule la prévision a des événements planifiés ; l'historique n'a que des indisponibilités.
+ * Réponse de `GET /timeline/consignations`. Comme pour l'état (H4), seule la prévision a des
+ * événements planifiés (`jours`, consignations) ; l'historique n'a que des indisponibilités.
  */
-export function mockJoursConsignes(): { jours: string[] } {
+export function mockJoursConsignes(): { jours: string[]; indisponibles: string[] } {
+  const jours = joursDe(MOCK_REFERENCE.prev);
+  const indisponibles = [...joursDe(MOCK_REFERENCE.histo)].filter((j) => !jours.has(j));
+  return { jours: [...jours].sort(), indisponibles: indisponibles.sort() };
+}
+
+/** Jours touchés par au moins un épisode hors service d'une série. */
+function joursDe(serie: MockSerie): Set<string> {
   const jours = new Set<string>();
-  for (const episodes of Object.values(MOCK_REFERENCE.prev.indisponibilites)) {
+  for (const episodes of Object.values(serie.indisponibilites)) {
     for (const [debut, fin] of episodes) {
       const dernier = fin.slice(0, 10);
       for (let t = Date.parse(`${debut.slice(0, 10)}T00:00:00Z`); ; t += 86_400_000) {
@@ -83,5 +90,5 @@ export function mockJoursConsignes(): { jours: string[] } {
       }
     }
   }
-  return { jours: [...jours].sort() };
+  return jours;
 }

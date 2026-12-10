@@ -84,6 +84,8 @@ def test_cout_lignes(client):
 
 
 def test_jours_consignes(client):
-    jours = client.get("/timeline/consignations").json()["jours"]
+    r = client.get("/timeline/consignations").json()
+    jours, indisponibles = r["jours"], r["indisponibles"]
     assert "2027-01-06" in jours  # chantier S-C de la base jouet
-    assert jours == sorted(set(jours))
+    assert jours == sorted(set(jours)) and indisponibles == sorted(set(indisponibles))
+    assert not set(jours) & set(indisponibles)  # un jour consigné n'est pas compté deux fois

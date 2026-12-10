@@ -191,6 +191,17 @@ class ServiceReseau:
                 jour += timedelta(days=1)
         return sorted(jours)
 
+    def jours_indisponibles(self) -> list[str]:
+        """Jours (AAAA-MM-JJ) où au moins une ligne est indisponible une heure ou plus dans la série
+        (historique et prévision), qu'une consignation l'explique ou non."""
+        indispo_val = [v for v, nom in self.mapping.items() if nom != "disponible"]
+        jours: set[str] = set()
+        for source in self.cfg["timeline"]["sources"]:
+            serie = self.repo.serie_indisponibilites(source)
+            if not serie.empty:
+                jours.update(ts[:10] for ts in serie.index[serie.isin(indispo_val).any(axis=1)])
+        return sorted(jours)
+
     def risques(self, source: str) -> list[dict[str, Any]]:
         """Frise des risques sur toute une année : un point par segment homogène.
 

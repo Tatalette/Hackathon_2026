@@ -261,8 +261,9 @@ function DayMenu({ value, periods, onPick }: PartProps) {
   const { open, setOpen, ref } = useMenu();
   const listRef = useRef<HTMLDivElement>(null);
   const { year, month, day } = partsOf(value);
-  // Jours avec au moins une consignation (travaux planifiés ou saisis) : en rouge.
-  const consignes = useJoursConsignes().data;
+  // Consignation (travaux planifiés ou saisis) : en rouge ; ligne indisponible sans consignation :
+  // en orange.
+  const marques = useJoursConsignes().data;
 
   useLayoutEffect(() => {
     if (open) listRef.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus();
@@ -281,15 +282,23 @@ function DayMenu({ value, periods, onPick }: PartProps) {
           {Array.from({ length: daysInMonth(year, month) }, (_, i) => {
             const ms = withParts(value, { day: i + 1 });
             const weekday = new Date(ms).getUTCDay();
-            const consigne = consignes?.has(new Date(ms).toISOString().slice(0, 10)) ?? false;
+            const iso = new Date(ms).toISOString().slice(0, 10);
+            const consigne = marques?.consignes.has(iso) ?? false;
+            const indispo = !consigne && (marques?.indisponibles.has(iso) ?? false);
             return (
               <button
                 key={i}
                 type="button"
-                className={`chip${weekday === 0 || weekday === 6 ? ' chip--weekend' : ''}${consigne ? ' chip--consigne' : ''}`}
+                className={`chip${weekday === 0 || weekday === 6 ? ' chip--weekend' : ''}${consigne ? ' chip--consigne' : ''}${indispo ? ' chip--indispo' : ''}`}
                 aria-pressed={i + 1 === day}
-                aria-label={`${formatShortDate(ms)}${consigne ? ', consignation' : ''}`}
-                title={consigne ? 'Au moins une ligne consignée ce jour-là' : undefined}
+                aria-label={`${formatShortDate(ms)}${consigne ? ', consignation' : indispo ? ', ligne indisponible' : ''}`}
+                title={
+                  consigne
+                    ? 'Au moins une ligne consignée ce jour-là'
+                    : indispo
+                      ? 'Au moins une ligne indisponible ce jour-là (sans consignation)'
+                      : undefined
+                }
                 disabled={!covered(ms, periods)}
                 onClick={() => {
                   onPick(ms);
