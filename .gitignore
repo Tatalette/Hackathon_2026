@@ -30,6 +30,9 @@ data/csv/
 # État des alertes déjà envoyées par mail (anti-doublon), propre à chaque machine
 data/alertes_envoyees.json
 
+# Cache des prévisions météo
+data/meteo_cache/
+
 # Jeu de démonstration anonymisé : versionné (exception à la règle *.xlsx)
 !data/demo/
 !data/demo/reseau_demo.xlsx

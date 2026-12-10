@@ -76,6 +76,9 @@ Détails dans [docs/base_de_donnees.md](docs/base_de_donnees.md).
 | POST | `/compare` | Différences entre deux situations |
 | POST | `/reports` puis GET `/reports/{nom}` | Rapport docx / html / pdf |
 | POST | `/alertes/run` | Surcharges et coupures (flux DC, N-1) sur une période, envoi par mail |
+| GET | `/meteo/grille?source=prevision` | Météo horaire des 3 prochains jours sur une grille (affichage 2D/3D) |
+| GET | `/meteo/trajectoires?source=prevision` | Déplacement des orages et vents violents (GeoJSON) |
+| POST | `/meteo/alertes` | Postes et lignes exposés (orage, vent violent) et conséquences de leur perte |
 
 ### Alertes de surcharge par mail
 
@@ -88,6 +91,18 @@ uv run python scripts/run_alertes.py --debut 2027-06-15T08:00 --horizon 24 --con
 ```
 
 Sans serveur SMTP joignable, le mail est écrit dans `output/mails/*.eml`.
+
+### Météo et exposition du réseau
+
+Détails dans [docs/meteo.md](docs/meteo.md). Prévisions Open-Meteo (gratuit, sans clé) : seule une
+grille régulière est envoyée, jamais la position des postes. `source=scenario` simule un orage
+fictif qui traverse l'île (démo).
+
+```bash
+curl "localhost:8000/meteo/trajectoires?source=scenario"
+curl -X POST localhost:8000/meteo/alertes -H 'content-type: application/json' \
+     -d '{"source": "prevision", "consignations": [{"type": "ligne", "id": "Poste24-Poste34"}]}'
+```
 
 ### Organisation du code backend
 
@@ -104,9 +119,12 @@ backend/
     compare.py       différences entre deux situations
     flux_dc.py       transits par flux DC (îlot par îlot)
     surcharges.py    surcharges N et N-1, filtre des fragilités permanentes, agrégation
+    meteo.py         exposition météo des postes et lignes, suivi des cellules orageuses
+    meteo_scenario.py  orage fictif de démonstration
+    meteo_impact.py  conséquences réseau de la perte des ouvrages exposés
   notifications/     mailer.py : mail texte + HTML, SMTP, repli en fichier .eml
   data/              db.py (schéma), importer.py (Excel -> SQLite), repository.py (requêtes),
-                     parametres_lignes.py (réactances, capacités)
+                     parametres_lignes.py (réactances, capacités), meteo_open_meteo.py (prévisions)
   app/               main.py, api/ (routes), services/ (orchestration), schemas.py, errors.py
   reports/           map_render.py (carte matplotlib), builders/ (docx, html)
 ```
@@ -135,3 +153,4 @@ Le `.gitignore` les exclut, mais attention à `git add -f`.
 - [docs/architecture.md](docs/architecture.md) : schéma d'architecture et algorithme N-1
 - [docs/limites.md](docs/limites.md) : limites du prototype
 - [docs/alertes.md](docs/alertes.md) : alertes de surcharge (flux DC, N-1, mail), données fictives
+- [docs/meteo.md](docs/meteo.md) : météo, déplacement des orages, exposition du réseau, scénario de démo

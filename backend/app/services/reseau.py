@@ -50,6 +50,8 @@ class ServiceReseau:
             "secours_status": self.cfg["secours"]["status_ui"],
             "alert_levels": self.cfg["alerts"]["ui"],
             "thresholds": {**seuils, **(self.cfg.get("thresholds") or {})},
+            "meteo": {"phenomenes": (self.cfg.get("meteo") or {}).get("ui", {}),
+                      "seuils": (self.cfg.get("meteo") or {}).get("seuils", {})},
         }
 
     def network_geojson(self) -> dict[str, Any]:

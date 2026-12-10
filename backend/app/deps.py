@@ -8,6 +8,7 @@ from fastapi import Request, Security
 from fastapi.security import APIKeyHeader
 
 from .errors import ErreurApi
+from .services.meteo import ServiceMeteo
 from .services.rapports import ServiceRapports
 from .services.reseau import ServiceReseau
 from .services.surcharges import ServiceSurcharges
@@ -21,6 +22,10 @@ def service(request: Request) -> ServiceReseau:
 
 def surcharges(request: Request) -> ServiceSurcharges:
     return request.app.state.surcharges
+
+
+def meteo(request: Request) -> ServiceMeteo:
+    return request.app.state.meteo
 
 
 def rapports(request: Request) -> ServiceRapports:

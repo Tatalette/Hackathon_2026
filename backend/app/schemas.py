@@ -49,3 +49,16 @@ class AlertesIn(SituationIn):
                                   description="Durée analysée en heures (défaut : surcharges.default_horizon_h)")
     envoyer_mail: bool = Field(default=False, description="Envoyer les nouvelles alertes par mail")
     forcer: bool = Field(default=False, description="Renvoyer aussi les alertes déjà envoyées")
+
+
+class MeteoAlertesIn(BaseModel):
+    """Exposition du réseau à la météo des prochains jours, avec consignations simulées."""
+
+    source: Literal["prevision", "scenario"] = Field(
+        default="prevision", description="prevision : Open-Meteo ; scenario : orage fictif de démonstration")
+    consignations: list[ElementIn] = Field(default_factory=list, max_length=48)
+    niveau_min: Literal["vigilance", "critique"] | None = Field(
+        default=None, description="Niveau d'exposition minimal retenu (défaut : meteo.consequences_niveau_min)")
+
+    def elements(self) -> list[Element]:
+        return [c.to_core() for c in self.consignations]

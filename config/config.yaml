@@ -140,5 +140,51 @@ mail:
   subject_prefix: "[HTB Corse - prototype]"
   fallback_dir: output/mails   # mail écrit ici (.eml) si le serveur SMTP est injoignable
 
+# Météo : prévisions Open-Meteo (gratuit, sans clé) et exposition du réseau (docs/meteo.md)
+meteo:
+  api_url: https://api.open-meteo.com/v1/forecast
+  models: best_match            # ex. meteofrance_seamless (AROME + ARPEGE)
+  forecast_days: 3
+  timezone: Europe/Paris
+  timeout_s: 20
+  cache_dir: data/meteo_cache   # réponses mises en cache (non versionné)
+  cache_ttl_min: 60
+  # Grille régulière interrogée : seuls ces points génériques sont envoyés au service externe,
+  # jamais les coordonnées des postes.
+  grille:
+    lat_min: 41.30
+    lat_max: 43.10
+    lon_min: 8.40
+    lon_max: 9.70
+    pas_deg: 0.10               # environ 11 km
+  # Points d'échantillonnage le long d'une ligne pour calculer son exposition
+  pas_echantillonnage_ligne_km: 2.0
+  seuils:
+    rafales_kmh: {vigilance: 70, critique: 100}
+    codes_orage: [95, 96, 99]   # codes WMO « orage » (96, 99 : avec grêle)
+    codes_orage_critique: [96, 99]
+    cape_orage_jkg: 1000        # énergie orageuse au-delà de laquelle, avec pluie, on suppose un orage
+    pluie_orage_mm: 2.0
+  suivi_cellules:
+    distance_max_km: 80         # déplacement maximal d'une cellule d'une heure à l'autre
+  # Conséquences réseau calculées pour les expositions à partir de ce niveau
+  consequences_niveau_min: vigilance
+  ui:
+    vent_violent: {label: "Vent violent", color: "#5b8def"}
+    orage: {label: "Orage", color: "#8e44ad"}
+  # Scénario fictif pour la démo : une cellule orageuse traverse la Corse
+  scenario:
+    decalage_depart_h: 6        # départ = maintenant (arrondi à l'heure) + décalage
+    duree_h: 18
+    lat_depart: 41.55
+    lon_depart: 8.30
+    cap_deg: 40                 # direction vers laquelle la cellule se déplace (0 = nord, 90 = est)
+    vitesse_kmh: 25
+    rayon_km: 9
+    rafale_max_kmh: 120
+    cape_max_jkg: 2500
+    vent_fond_kmh: 25
+    direction_vent_fond_deg: 220
+
 reports:
   formats_disponibles: [docx, html, pdf]

@@ -15,6 +15,12 @@
 - Les postes de transit sans consommation ni reprise (H10) ont un secours « inconnu » : l'alerte est
   classée « majeur » sans chiffre en MW.
 
+## Météo (`docs/meteo.md`)
+- Exposition ≠ dégât : on signale les ouvrages dans la zone d'un orage ou de rafales fortes, sans
+  probabilité de défaillance. Tracés de lignes supposés droits, grille d'environ 11 km.
+- Prévisions réelles analysées sur le réseau complet moins les consignations simulées : les
+  données réseau ne couvrent pas les dates des prévisions.
+
 ## Données
 - Consommation hebdomadaire = pointe du soir (Q80), appliquée à toutes les heures de la semaine (H8).
 - Pas de données en 2026 : une date hors 2025 et 2027 est refusée (H14).
