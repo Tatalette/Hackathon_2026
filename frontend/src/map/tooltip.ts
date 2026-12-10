@@ -3,9 +3,17 @@
  * Libellés et couleurs viennent de `GET /config/ui`, comme partout ailleurs.
  */
 import type { PickingInfo } from '@deck.gl/core';
-import type { GroupeElectrogene, LigneFeature, LigneHtaFeature, NetworkState, PosteFeature, UiConfig } from '../types/api';
+import type {
+  GroupeElectrogene,
+  LigneFeature,
+  LigneHtaFeature,
+  NetworkState,
+  PosteFeature,
+  UiConfig,
+} from '../types/api';
 import { type StationNames, ligneLabel, stationLabel } from '../utils/placeNames';
 import type { InterconnexionFeature } from './layers/interconnexionsLayer';
+import { ID_PICTOS } from './layers/pictosLayer';
 
 const escape = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -29,7 +37,7 @@ export function createTooltip(
   return ({ object, layer }: PickingInfo) => {
     if (!object || !layer || !config) return null;
 
-    if (layer.id === 'lignes') {
+    if (layer.id === 'lignes' || layer.id === ID_PICTOS) {
       const { id, poste_a, poste_b, circuit } = (object as LigneFeature).properties;
       const ligne = lignes.get(id);
       const etat = config.states[ligne?.etat ?? 'disponible'];
@@ -70,7 +78,10 @@ export function createTooltip(
     if (layer.id === 'groupes-electrogenes') {
       const g = object as GroupeElectrogene;
       const etats: Record<string, string> = {
-        disponible: 'Disponible', en_marche: 'En marche', maintenance: 'Maintenance', hors_service: 'Hors service',
+        disponible: 'Disponible',
+        en_marche: 'En marche',
+        maintenance: 'Maintenance',
+        hors_service: 'Hors service',
       };
       return wrap(
         `<strong>${escape(g.nom)}</strong>` +

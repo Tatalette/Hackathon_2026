@@ -53,6 +53,7 @@ src/
 │   ├── MapView.tsx       MapLibre + deck.gl (MapboxOverlay, interleaved), créée une seule fois
 │   ├── basemaps/         fonds de carte : registre (index.ts), « Plan technique »,
 │   │                     « Satellite naturel », repli hors ligne, MNT partagé, masque mer
+│   │                     (demUploads.ts : pas de renvoi au GPU des altitudes inchangées)
 │   ├── places.ts         repères publics : villes (avec population) et sommets
 │   ├── etiquettes.ts     priorité des noms qui se chevauchent ; desencombrer.ts : tri à l'écran
 │   ├── labelTheme.ts     couleurs des libellés selon le fond (sombre / clair)
@@ -60,7 +61,8 @@ src/
 │   ├── terrain/          mode 3D : lecture d'altitude dans le MNT, profil du réseau, réglages
 │   ├── useNetworkLayers.ts  assemble les couches à partir des données et de l'état d'interface
 │   └── layers/           une couche deck.gl par fichier (lignes, postes, noms…)
-├── components/           en-tête (logo EDF), légende, choix des couches, messages d'état
+├── components/           en-tête (logo EDF), panneaux repliables, légende, choix des couches,
+│                         réglages du bas à gauche (Calques, 2D / 3D), messages d'état
 ├── store/uiStore.ts      état d'interface (Zustand) : couches visibles, sélection, etc.
 ├── types/api.ts          types du contrat HTTP (puis openapi.gen.ts une fois le backend publié)
 ├── utils/                fonctions pures testées : couleurs, découpage du GeoJSON, emprises

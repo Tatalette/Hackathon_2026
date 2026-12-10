@@ -84,3 +84,34 @@ describe('boiteTexte', () => {
     expect(boiteTexte(100, 50, 40, 10, 'start', 'center')).toEqual([100, 45, 140, 55]);
   });
 });
+
+describe('points obstacles', () => {
+  const point = (cle: string, x: number, y: number, priorite: number, ancre = cle): Candidat => ({
+    cle,
+    boite: [x, y, x + 10, y + 10],
+    priorite,
+    ancre,
+    obstacle: true,
+  });
+
+  it('masque le nom d’un poste posé sur le point d’une ville', () => {
+    const garde = choisirEtiquettes([
+      point('pt-ville', 100, 100, 450),
+      { ...candidat('poste', 95, 98, 200), ancre: 'poste' },
+    ]);
+    expect(garde.has('poste')).toBe(false);
+    // L'obstacle lui-même n'est jamais une étiquette.
+    expect(garde.has('pt-ville')).toBe(false);
+  });
+
+  it('ne masque pas le nom de son propre point, ni les noms de villes dessinés au-dessus', () => {
+    const garde = choisirEtiquettes([
+      point('pt-poste', 100, 100, 480, 'poste'),
+      { ...candidat('poste', 95, 98, 200), ancre: 'poste' },
+      point('pt-autre', 300, 100, 480, 'autre'),
+      { ...candidat('ville', 295, 98, 900), auDessus: true },
+    ]);
+    expect(garde.has('poste')).toBe(true);
+    expect(garde.has('ville')).toBe(true);
+  });
+});

@@ -9,7 +9,8 @@ import { EXAGGERATION } from '../map/terrain/terrain3d';
 import type { IsoDateTime } from '../types/api';
 import { CORSE_BOUNDS } from '../utils/geo';
 
-export type LayerKey = 'lignes' | 'postes' | 'noms' | 'villes' | 'sommets' | 'lignesHta' | 'groupesElec';
+export type LayerKey =
+  'lignes' | 'postes' | 'noms' | 'villes' | 'sommets' | 'lignesHta' | 'groupesElec';
 
 export const LAYER_LABELS: Record<LayerKey, string> = {
   lignes: 'Lignes HTB',
@@ -78,15 +79,29 @@ interface UiState {
   /** Filtre posé par le chat : seuls ces lignes et postes restent sur la carte. Non retenu. */
   filtre: { lignes: string[]; postes: string[] } | null;
   setFiltre: (filtre: { lignes: string[]; postes: string[] } | null) => void;
+  /** Lecture automatique de la timeline en cours : on coupe les animations coûteuses. Non retenu. */
+  lectureEnCours: boolean;
+  setLectureEnCours: (enCours: boolean) => void;
+  /** Widgets de gauche dépliés, par identifiant (absent = valeur par défaut du widget). */
+  panneauxOuverts: Record<string, boolean>;
+  setPanneauOuvert: (id: string, ouvert: boolean) => void;
 }
 
 /** Réglages retenus d'une visite à l'autre (voir `partialize`). */
-type PersistedUi = Pick<UiState, 'courantOpen' | 'widgetsOpen' | 'dayNight'>;
+type PersistedUi = Pick<UiState, 'courantOpen' | 'widgetsOpen' | 'dayNight' | 'panneauxOuverts'>;
 
 export const useUiStore = create<UiState>()(
   persist(
     (set) => ({
-      visibleLayers: { lignes: true, postes: true, noms: true, villes: true, sommets: false, lignesHta: true, groupesElec: true },
+      visibleLayers: {
+        lignes: true,
+        postes: true,
+        noms: true,
+        villes: true,
+        sommets: false,
+        lignesHta: true,
+        groupesElec: true,
+      },
       toggleLayer: (key) =>
         set((state) => ({
           visibleLayers: { ...state.visibleLayers, [key]: !state.visibleLayers[key] },
@@ -132,6 +147,11 @@ export const useUiStore = create<UiState>()(
       setInterfaceMasquee: (interfaceMasquee) => set({ interfaceMasquee }),
       filtre: null,
       setFiltre: (filtre) => set({ filtre }),
+      lectureEnCours: false,
+      setLectureEnCours: (lectureEnCours) => set({ lectureEnCours }),
+      panneauxOuverts: {},
+      setPanneauOuvert: (id, ouvert) =>
+        set((state) => ({ panneauxOuverts: { ...state.panneauxOuverts, [id]: ouvert } })),
     }),
     {
       // Seuls l'ouverture des panneaux et le cycle jour / nuit sont retenus.
@@ -151,6 +171,7 @@ export const useUiStore = create<UiState>()(
         courantOpen: state.courantOpen,
         widgetsOpen: state.widgetsOpen,
         dayNight: state.dayNight,
+        panneauxOuverts: state.panneauxOuverts,
       }),
     },
   ),

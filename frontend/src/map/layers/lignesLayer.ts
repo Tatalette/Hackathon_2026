@@ -26,6 +26,8 @@ export interface LignesLayerOptions {
   visible: boolean;
   /** Change dès que les états changent, pour que deck.gl recalcule couleurs et pointillés. */
   stateKey: unknown;
+  /** Fondu des couleurs au changement d'état (coupé pendant la lecture : il relit le GPU). */
+  animer?: boolean;
   /** Relief en 3D ; `null` en 2D. */
   terrain: Terrain3D | null;
 }
@@ -42,7 +44,7 @@ const DASH_NONE: [number, number] = [0, 0];
 const COLOR_TRANSITION_MS = 250;
 
 /** Tracé d'une ligne : à plat en 2D, posé sur le profil du relief en 3D. */
-function pathFor(terrain: Terrain3D | null) {
+export function pathFor(terrain: Terrain3D | null) {
   return (d: LigneFeature): LonLat[] | LonLatAlt[] => {
     const profile = terrain?.profile.lignes.get(d.properties.id);
     if (!terrain || !profile) return d.geometry.coordinates as LonLat[];
@@ -65,6 +67,7 @@ export function createLignesLayer({
   visible,
   stateKey,
   terrain,
+  animer = true,
 }: LignesLayerOptions) {
   return new PathLayer<LigneFeature, PathStyleExtensionProps<LigneFeature>>({
     id: ID_LIGNES,
@@ -82,7 +85,7 @@ export function createLignesLayer({
     getOffset: (d) => d.properties.offset_index * CIRCUIT_SPACING,
     getDashArray: (d) => (isOff(d) ? DASH_OFF : DASH_NONE),
     dashJustified: true,
-    transitions: { getColor: COLOR_TRANSITION_MS },
+    transitions: animer ? { getColor: COLOR_TRANSITION_MS } : {},
     updateTriggers: {
       getColor: stateKey,
       getWidth: stateKey,

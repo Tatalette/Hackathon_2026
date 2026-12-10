@@ -33,6 +33,7 @@ import {
 } from './layers/lignesLayer';
 import { createLignesHtaLayer } from './layers/lignesHtaLayer';
 import { createNomsLayer } from './layers/nomsLayer';
+import { createPictosLayer } from './layers/pictosLayer';
 import { createPlacesLayers } from './layers/placesLayers';
 import { createPostesGlowLayer, createPostesLayer } from './layers/postesLayer';
 import { SOMMETS, VILLES } from './places';
@@ -64,6 +65,7 @@ export function useNetworkLayers(
   const highlighted = useUiStore((s) => s.highlighted);
   const filtre = useUiStore((s) => s.filtre);
   const viewMode = useUiStore((s) => s.viewMode);
+  const animer = !useUiStore((s) => s.lectureEnCours);
   const split = useMemo(() => (network ? splitNetwork(network) : null), [network]);
   const htaGeo = useHtaGeometrie();
   const groupesElec = useGroupesElectrogenes();
@@ -110,6 +112,9 @@ export function useNetworkLayers(
         terrain,
       }),
     ];
+    // Points des repères sous le réseau ; leurs noms au premier plan (ajoutés en dernier).
+    const placesPoints = places.filter((l) => l.id.endsWith('-points'));
+    const placesNoms = places.filter((l) => !l.id.endsWith('-points'));
     if (!split || !config) return places;
 
     // Sans état (date pas encore choisie), tout est affiché « disponible » / « alimenté ».
@@ -166,7 +171,7 @@ export function useNetworkLayers(
     };
 
     return [
-      ...places,
+      ...placesPoints,
       createLignesHaloLayer({
         lignes: halo,
         getColor: haloColor,
@@ -184,6 +189,7 @@ export function useNetworkLayers(
         visible: visible.lignes,
         stateKey,
         terrain,
+        animer,
       }),
       createLignesTisseesLayer({
         lignes,
@@ -200,6 +206,7 @@ export function useNetworkLayers(
         visible: visible.postes,
         stateKey,
         terrain,
+        animer,
       }),
       createPostesLayer({
         postes,
@@ -207,14 +214,26 @@ export function useNetworkLayers(
         visible: visible.postes,
         stateKey,
         terrain,
+        animer,
       }),
-      createNomsLayer({ postes, names, theme, visible: visible.noms, terrain, priorites }),
       createLignesHtaLayer({ lignes: htaLignes, visible: visible.lignesHta, terrain }),
       createGroupesElecLayer({
         groupes: groupesElec.data ?? [],
         visible: visible.groupesElec,
         terrain,
       }),
+      // Pictogramme au milieu de chaque liaison hors service.
+      createPictosLayer({
+        lignes,
+        etatOf,
+        config,
+        visible: visible.lignes,
+        stateKey,
+        terrain,
+      }),
+      // Noms en dernier : au premier plan, ceux des villes tout en haut.
+      createNomsLayer({ postes, names, theme, visible: visible.noms, terrain, priorites }),
+      ...placesNoms,
     ];
   }, [
     split,
@@ -232,6 +251,7 @@ export function useNetworkLayers(
     rafales,
     calendrier,
     priorites,
+    animer,
     htaLignes,
     groupesElec.data,
   ]);

@@ -1,5 +1,10 @@
 import { ScatterplotLayer, TextLayer } from '@deck.gl/layers';
-import { type EtiquetteProps, prioriteSommet, prioriteVille } from '../etiquettes';
+import {
+  type EtiquetteProps,
+  PRIORITE_POINT_VILLE,
+  prioriteSommet,
+  prioriteVille,
+} from '../etiquettes';
 import type { Place } from '../places';
 import type { LabelTheme } from '../labelTheme';
 import { placeAltitude, type Terrain3D } from '../terrain/terrain3d';
@@ -23,8 +28,10 @@ export function createPlacesLayers({ id, places, theme, visible, terrain }: Plac
     terrain ? [d.lon, d.lat, placeAltitude(terrain, d.name)] : [d.lon, d.lat];
 
   return [
-    new ScatterplotLayer<Place>({
+    new ScatterplotLayer<Place, Partial<EtiquetteProps<Place>>>({
       id: `${id}-points`,
+      // Point de ville sur un point de poste : masqué, on les confondrait (le nom reste).
+      prioriteEtiquette: isCity ? () => PRIORITE_POINT_VILLE : undefined,
       data: places,
       visible,
       billboard: terrain !== null,
@@ -56,6 +63,8 @@ export function createPlacesLayers({ id, places, theme, visible, terrain }: Plac
       outlineColor: theme.placeOutline,
       // Noms qui se chevauchent : le moins important s'efface (voir etiquettes.ts et MapView).
       prioriteEtiquette: isCity ? prioriteVille : prioriteSommet,
+      // Les noms des villes passent au premier plan, par-dessus les points du réseau.
+      auDessusDesPoints: isCity,
       updateTriggers: { getPosition: terrain },
     }),
   ];

@@ -1,12 +1,19 @@
 /**
- * Tri des étiquettes à l'écran (voir etiquettes.ts) : projette chaque texte des couches qui
- * portent `prioriteEtiquette`, garde les plus importants qui ne se chevauchent pas, puis ne passe
- * à ces couches que les textes gardés.
+ * Tri des étiquettes à l'écran (voir etiquettes.ts) : projette chaque texte (et chaque point de
+ * ville) des couches qui portent `prioriteEtiquette`, garde les plus importants qui ne se
+ * chevauchent pas et ne touchent pas un point de poste, puis ne passe à ces couches que ceux-là.
  */
-import { type Accessor, type LayersList } from '@deck.gl/core';
-import { TextLayer } from '@deck.gl/layers';
+import { type Accessor, Layer, type LayersList } from '@deck.gl/core';
+import { ScatterplotLayer, TextLayer } from '@deck.gl/layers';
 import type { Map as MapLibreMap } from 'maplibre-gl';
-import { type Candidat, type EtiquetteProps, boiteTexte, choisirEtiquettes } from './etiquettes';
+import {
+  type Boite,
+  type Candidat,
+  type EtiquetteProps,
+  type ObstacleProps,
+  boiteTexte,
+  choisirEtiquettes,
+} from './etiquettes';
 
 /** Index des textes gardés, par identifiant de couche. */
 export type EtiquettesVisibles = Map<string, Set<number>>;
@@ -37,44 +44,93 @@ function lire<D, T>(accesseur: Accessor<D, T> | undefined, d: D, defaut: T): T {
     : accesseur;
 }
 
-type Etiquetable = TextLayer<unknown, EtiquetteProps<unknown>>;
+type Props = Partial<EtiquetteProps<unknown> & ObstacleProps<unknown>>;
+const props = (l: Layer): Props => l.props as unknown as Props;
 
-function couchesEtiquetees(layers: LayersList): Etiquetable[] {
-  return layers.filter(
-    (l): l is Etiquetable =>
-      l instanceof TextLayer &&
-      typeof (l.props as Partial<EtiquetteProps<unknown>>).prioriteEtiquette === 'function',
+/** Couches filtrées par le tri : textes et points portant `prioriteEtiquette`. */
+function estTriee(l: unknown): l is TextLayer | ScatterplotLayer {
+  return (
+    (l instanceof TextLayer || l instanceof ScatterplotLayer) &&
+    typeof props(l).prioriteEtiquette === 'function'
   );
 }
 
-/** Textes à garder pour la vue actuelle de la carte. */
+/** Couches de points qui font obstacle aux noms (points des postes). */
+function estObstacle(l: unknown): l is ScatterplotLayer {
+  return l instanceof ScatterplotLayer && props(l).obstacleEtiquette === true;
+}
+
+/** Les obstacles passent après les noms des villes et avant tout le reste. */
+const PRIORITE_OBSTACLE = 480;
+
+function ecranDe(map: MapLibreMap, position: ArrayLike<number>) {
+  return map.project([position[0] ?? 0, position[1] ?? 0]);
+}
+
+/** Boîte d'un point : rayon et contour en pixels. */
+function boitePoint(layer: ScatterplotLayer, d: unknown, map: MapLibreMap): Boite {
+  const p = layer.props as ScatterplotLayer<unknown>['props'];
+  const position = lire(p.getPosition, d, [0, 0, 0]) as unknown as ArrayLike<number>;
+  const { x, y } = ecranDe(map, position);
+  const r = lire(p.getRadius, d, 1) + lire(p.getLineWidth, d, 0);
+  return [x - r, y - r, x + r, y + r];
+}
+
+/** Boîte d'un texte, police et position comme deck.gl les dessine. */
+function boiteEtiquette(layer: TextLayer, d: unknown, map: MapLibreMap): [Boite, string] {
+  const p = layer.props as TextLayer<unknown>['props'];
+  const position = lire(p.getPosition, d, [0, 0, 0]) as unknown as ArrayLike<number>;
+  const texte = String(lire(p.getText, d, ''));
+  const taille = lire(p.getSize, d, 12);
+  const [dx, dy] = lire(p.getPixelOffset, d, [0, 0]);
+  const police = `${p.fontWeight} ${taille}px ${p.fontFamily}`;
+  const ecran = ecranDe(map, position);
+  const boite = boiteTexte(
+    ecran.x + dx,
+    ecran.y + dy,
+    largeurTexte(texte, police) + 2 * LISERE_PX,
+    taille + 2 * LISERE_PX,
+    lire(p.getTextAnchor, d, 'middle'),
+    lire(p.getAlignmentBaseline, d, 'center'),
+  );
+  return [boite, texte];
+}
+
+/** Textes et points à garder pour la vue actuelle de la carte. */
 export function etiquettesVisibles(layers: LayersList, map: MapLibreMap): EtiquettesVisibles {
   const candidats: Candidat[] = [];
-  for (const couche of couchesEtiquetees(layers)) {
-    const p = couche.props;
-    if (!p.visible || !Array.isArray(p.data)) continue;
-    p.data.forEach((d, i) => {
-      const position = lire(p.getPosition, d, [0, 0, 0]) as unknown as ArrayLike<number>;
-      const texte = String(lire(p.getText, d, ''));
-      const taille = lire(p.getSize, d, 12);
-      const [dx, dy] = lire(p.getPixelOffset, d, [0, 0]);
-      const police = `${p.fontWeight} ${taille}px ${p.fontFamily}`;
-      const ecran = map.project([position[0] ?? 0, position[1] ?? 0]);
-      const boite = boiteTexte(
-        ecran.x + dx,
-        ecran.y + dy,
-        largeurTexte(texte, police) + 2 * LISERE_PX,
-        taille + 2 * LISERE_PX,
-        lire(p.getTextAnchor, d, 'middle'),
-        lire(p.getAlignmentBaseline, d, 'center'),
-      );
-      candidats.push({
-        cle: `${couche.id}|${i}`,
-        texte,
-        boite,
-        priorite: p.prioriteEtiquette(d),
+  for (const couche of layers) {
+    if (!(couche instanceof Layer) || !couche.props.visible) continue;
+    const data = couche.props.data;
+    if (!Array.isArray(data)) continue;
+    const p = props(couche);
+    if (estObstacle(couche)) {
+      data.forEach((d, i) => {
+        candidats.push({
+          cle: `${couche.id}|${i}`,
+          boite: boitePoint(couche, d, map),
+          priorite: PRIORITE_OBSTACLE,
+          ancre: p.ancreEtiquette?.(d),
+          obstacle: true,
+        });
       });
-    });
+    } else if (estTriee(couche) && p.prioriteEtiquette) {
+      const priorite = p.prioriteEtiquette;
+      data.forEach((d, i) => {
+        const [boite, texte] =
+          couche instanceof TextLayer
+            ? boiteEtiquette(couche, d, map)
+            : [boitePoint(couche, d, map), undefined];
+        candidats.push({
+          cle: `${couche.id}|${i}`,
+          texte,
+          boite,
+          priorite: priorite(d),
+          ancre: p.ancreEtiquette?.(d),
+          auDessus: p.auDessusDesPoints === true,
+        });
+      });
+    }
   }
   const gardees = choisirEtiquettes(candidats);
   const visibles: EtiquettesVisibles = new Map();
@@ -107,7 +163,7 @@ export function filtrerEtiquettes(
 ): LayersList {
   if (!visibles) return layers;
   return layers.map((l) => {
-    if (!(l instanceof TextLayer) || !couchesEtiquetees([l]).length) return l;
+    if (!estTriee(l)) return l;
     const data = l.props.data;
     if (!Array.isArray(data)) return l;
     const set = visibles.get(l.id) ?? new Set<number>();

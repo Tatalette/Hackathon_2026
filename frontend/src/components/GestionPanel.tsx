@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { queryKeys, useGroupesElectrogenes } from '../api/queries';
 import { api } from '../api/endpoints';
 import type { GroupeElectrogene } from '../types/api';
+import { Repliable } from './Repliable';
 
 type Tab = 'groupes' | 'postes' | 'lignes';
 
@@ -16,10 +17,7 @@ export function GestionPanel() {
   const [tab, setTab] = useState<Tab>('groupes');
 
   return (
-    <fieldset className="panel gestion-panel">
-      <legend className="panel__title">
-        Gestion du réseau
-      </legend>
+    <Repliable id="gestion" titre="Gestion du réseau" className="gestion-panel">
       <div className="gestion-tabs">
         {(Object.keys(TAB_LABELS) as Tab[]).map((t) => (
           <button
@@ -34,7 +32,7 @@ export function GestionPanel() {
       {tab === 'groupes' && <GroupesTab />}
       {tab === 'postes' && <PostesTab />}
       {tab === 'lignes' && <LignesTab />}
-    </fieldset>
+    </Repliable>
   );
 }
 

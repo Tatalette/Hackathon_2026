@@ -10,23 +10,23 @@ import {
   useUiConfig,
 } from './api/queries';
 import { AppHeader } from './components/AppHeader';
-import { BaseMapSwitcher } from './components/BaseMapSwitcher';
 import { GestionPanel } from './components/GestionPanel';
 import { LayerToggles } from './components/LayerToggles';
 import { Legend } from './components/Legend';
 import { LignesPanel } from './components/LignesPanel';
+import { ReglagesCarte } from './components/ReglagesCarte';
 import { StatusOverlay } from './components/StatusOverlay';
 import { Timeline } from './components/timeline/Timeline';
 import { FULL_DAY } from './map/dayNight';
 import { corseNight } from './utils/sun';
 import { parseIso } from './utils/time';
-import { ViewControls } from './components/ViewControls';
 import { FiltreChat } from './courant/FiltreChat';
 import { PanneauCourant } from './courant/PanneauCourant';
 import type { ContexteCarte } from './courant/moteur';
 import { useThrottledValue } from './hooks/useThrottledValue';
 import { MapView } from './map/MapView';
 import { useTerrain3D } from './map/terrain/useTerrain3D';
+import { ID_PICTOS } from './map/layers/pictosLayer';
 import { createTooltip } from './map/tooltip';
 import { useDemAvailability } from './map/useDemAvailability';
 import { useNetworkLayers } from './map/useNetworkLayers';
@@ -125,7 +125,9 @@ export function App() {
   const selectLigne = useUiStore((s) => s.selectLigne);
   const onPick = useCallback(
     ({ object, layer }: PickingInfo) => {
-      const id = layer?.id === 'lignes' ? (object as LigneFeature).properties.id : null;
+      // Un clic sur un pictogramme sélectionne la ligne, comme un clic sur son tracé.
+      const surLigne = layer?.id === 'lignes' || layer?.id === ID_PICTOS;
+      const id = surLigne ? (object as LigneFeature).properties.id : null;
       selectLigne(id !== null && id === useUiStore.getState().selectedLigne ? null : id);
     },
     [selectLigne],
@@ -185,8 +187,6 @@ export function App() {
         )}
         {widgetsOpen && (
           <aside className="sidebar" aria-label="Réglages et état du réseau">
-            <ViewControls offline={offline ?? false} terrainLoading={terrain.loading} />
-            <BaseMapSwitcher offline={offline ?? false} />
             <LayerToggles />
             <GestionPanel />
             {config.data && <Legend config={config.data} />}
@@ -200,6 +200,7 @@ export function App() {
             )}
           </aside>
         )}
+        {!masquee && <ReglagesCarte offline={offline ?? false} terrainLoading={terrain.loading} />}
         {!masquee && <FiltreChat />}
         {courantOpen && <PanneauCourant contexte={contexte} />}
       </main>

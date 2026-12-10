@@ -25,6 +25,7 @@ import {
 } from './desencombrer';
 import { ID_LIGNES, ID_LIGNES_HALO } from './layers/lignesLayer';
 import { CAMERA_3D, MAX_PITCH } from './terrain/terrain3d';
+import { eviterEnvoisDemInutiles } from './basemaps/demUploads';
 import { type DayNight, FULL_DAY, applyDayNight } from './dayNight';
 
 interface MapViewProps {
@@ -173,6 +174,7 @@ export function MapView({
       pickingRadius: PICKING_RADIUS_PX,
     });
     map.addControl(overlay);
+    eviterEnvoisDemInutiles(map);
     mapRef.current = map;
     overlayRef.current = overlay;
     setRotationEnabled(map, false);
