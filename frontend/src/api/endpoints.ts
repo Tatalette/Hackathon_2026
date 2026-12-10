@@ -2,7 +2,9 @@
  * Une fonction par endpoint du backend. Aucune logique : seulement le chemin et le type de réponse.
  */
 import type {
+  CoutLignesReponse,
   GroupeElectrogene,
+  LigneCoutIn,
   HtaGeoJson,
   IsoDateTime,
   MeteoGrille,
@@ -15,6 +17,12 @@ import type {
 import { apiRequest } from './client';
 
 export const api = {
+  coutLignes: (lignes: LigneCoutIn[], signal?: AbortSignal) =>
+    apiRequest<CoutLignesReponse>('/simulation/cout-lignes', {
+      method: 'POST',
+      body: { lignes },
+      signal,
+    }),
   getUiConfig: (signal?: AbortSignal) => apiRequest<UiConfig>('/config/ui', { signal }),
   getNetwork: (signal?: AbortSignal) => apiRequest<NetworkGeoJson>('/network', { signal }),
   getNetworkState: (datetime: IsoDateTime, signal?: AbortSignal) =>

@@ -201,3 +201,37 @@ export function groupesAGenerer(
       };
     });
 }
+
+/** Poste du réseau simulé le plus proche d'un point (rattachement proposé d'un groupe). */
+export function posteLePlusProche(sim: SimNetwork, [lon, lat]: [number, number]): string {
+  let meilleur = sim.postes[0]?.id ?? '';
+  let dMin = Infinity;
+  for (const p of sim.postes) {
+    // Un degré de longitude vaut ~0,74 degré de latitude en Corse (cos 42°) : distance au carré.
+    const d = (p.lon - lon) ** 2 * 0.55 + (p.lat - lat) ** 2;
+    if (d < dMin) {
+      dMin = d;
+      meilleur = p.id;
+    }
+  }
+  return meilleur;
+}
+
+/** Groupe électrogène fictif avec les valeurs par défaut, posé en `lngLat`. */
+export function groupeParDefaut(
+  nom: string,
+  posteHtb: string,
+  [lon, lat]: [number, number],
+): Omit<GroupeElectrogene, 'id'> {
+  return {
+    nom,
+    poste_htb_id: posteHtb,
+    puissance_kw: 1000,
+    type_carburant: 'diesel',
+    autonomie_h: 48,
+    mobile: 1,
+    etat: 'disponible',
+    lat,
+    lon,
+  };
+}

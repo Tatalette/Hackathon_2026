@@ -55,10 +55,10 @@ export function SimulationBar({ onReinitialiser, onQuitter }: SimulationBarProps
   const outilActif = outil.kind !== 'aucun';
   const ouvert = deplie || outilActif || message !== null;
   const consigne =
-    outil.kind === 'deplacer'
-      ? 'Cliquez pour poser le poste · Échap pour annuler'
+    outil.kind === 'deplacer' || outil.kind === 'deplacerGroupe'
+      ? `Cliquez pour poser le ${outil.kind === 'deplacer' ? 'poste' : 'groupe'} · Échap pour annuler`
       : outil.kind === 'relier'
-        ? 'Cliquez sur le poste à relier · Échap pour annuler'
+        ? 'Cliquez sur le poste à relier (ou survolez-le et appuyez sur L) · Échap pour annuler'
         : (message ?? 'Clic droit pour modifier le réseau');
   return (
     <div

@@ -169,33 +169,35 @@ export function Timeline({ range, config, state, fetching, error, names }: Timel
         />
         {serie === 'prev' && <span className="timeline__badge">Prévision</span>}
         <div className="timeline__spacer" />
-        <button
-          type="button"
-          className="timeline__daynight"
-          aria-pressed={dayNight}
-          title={
-            dayNight
-              ? 'Cycle jour / nuit activé : la carte s’assombrit après le coucher du soleil'
-              : 'Activer le cycle jour / nuit'
-          }
-          onClick={() => setDayNight(!dayNight)}
-        >
-          <Icon name="moon" />
-          Jour / nuit
-        </button>
-        <div className="segmented segmented--small" role="radiogroup" aria-label="Pas">
-          {(Object.keys(PLAY_STEPS) as PlayStep[]).map((k) => (
-            <button
-              key={k}
-              type="button"
-              role="radio"
-              aria-checked={playStep === k}
-              className="segmented__item"
-              onClick={() => setPlayStep(k)}
-            >
-              {PLAY_STEPS[k].label}
-            </button>
-          ))}
+        <div className="timeline__reglages">
+          <button
+            type="button"
+            className="timeline__daynight"
+            aria-pressed={dayNight}
+            title={
+              dayNight
+                ? 'Cycle jour / nuit activé : la carte s’assombrit après le coucher du soleil'
+                : 'Activer le cycle jour / nuit'
+            }
+            onClick={() => setDayNight(!dayNight)}
+          >
+            <Icon name="moon" />
+            Jour / nuit
+          </button>
+          <div className="segmented segmented--small" role="radiogroup" aria-label="Pas">
+            {(Object.keys(PLAY_STEPS) as PlayStep[]).map((k) => (
+              <button
+                key={k}
+                type="button"
+                role="radio"
+                aria-checked={playStep === k}
+                className="segmented__item"
+                onClick={() => setPlayStep(k)}
+              >
+                {PLAY_STEPS[k].label}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 

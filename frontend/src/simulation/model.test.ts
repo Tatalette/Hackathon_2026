@@ -4,9 +4,11 @@ import { splitNetwork } from '../utils/network';
 import {
   type SimNetwork,
   fromNetwork,
+  groupeParDefaut,
   groupesAGenerer,
   namesOf,
   nouvelIdPoste,
+  posteLePlusProche,
   simulatedState,
   sontRelies,
   toNetwork,
@@ -96,5 +98,22 @@ describe('simulation : modèle éditable', () => {
     if (!premier) throw new Error('aucun groupe généré');
     const equipe = { ...reseau, groupes: [{ ...premier, id: 'GESim1' }] };
     expect(groupesAGenerer(equipe, etat).map((g) => g.poste_htb_id)).toEqual(['P3']);
+  });
+});
+
+describe('groupe posé au raccourci G', () => {
+  it('se rattache au poste le plus proche, aux coordonnées de la souris', () => {
+    const sim: SimNetwork = {
+      postes: [
+        { id: 'P1', name: 'Un', lon: 9.0, lat: 42.0, is_source: true },
+        { id: 'P2', name: 'Deux', lon: 9.4, lat: 42.6, is_source: false },
+      ],
+      lignes: [],
+      groupes: [],
+    };
+    const poste = posteLePlusProche(sim, [9.35, 42.55]);
+    expect(poste).toBe('P2');
+    const g = groupeParDefaut('Groupe fictif 1', poste, [9.35, 42.55]);
+    expect(g).toMatchObject({ poste_htb_id: 'P2', lon: 9.35, lat: 42.55, etat: 'disponible' });
   });
 });

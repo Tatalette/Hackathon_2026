@@ -423,6 +423,18 @@ fieldset.panel > legend.panel__title ~ * {
   flex: 1;
 }
 
+/* Cycle jour / nuit posé au-dessus du choix du pas. */
+.timeline__reglages {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.timeline__reglages .timeline__daynight {
+  justify-content: center;
+}
+
 /* Boutons segmentés (pas de lecture). */
 .timeline .segmented {
   display: inline-flex;
@@ -794,6 +806,12 @@ fieldset.panel > legend.panel__title ~ * {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+}
+
+/* Coût de construction estimé d'une ligne (mode simulation). */
+.map-tooltip__cout b {
+  color: #ffb300;
+  font-weight: 700;
 }
 
 .map-tooltip__state i {
@@ -1966,6 +1984,10 @@ input[type='checkbox'] {
 }
 
 .sim-menu__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
   padding: 7px 10px;
   border: 0;
   border-radius: 6px;
@@ -1974,6 +1996,20 @@ input[type='checkbox'] {
   font: inherit;
   text-align: left;
   cursor: pointer;
+}
+
+/* Touche équivalente, à droite de l'action du menu. */
+.sim-menu__touche {
+  min-width: 20px;
+  padding: 1px 6px;
+  border: 1px solid rgb(0 0 0 / 15%);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: rgb(0 0 0 / 4%);
+  color: var(--muted);
+  font-size: 11px;
+  font-family: inherit;
+  text-align: center;
 }
 
 .sim-menu__item:hover,

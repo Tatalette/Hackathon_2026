@@ -49,7 +49,7 @@ export function AppHeader({
           <button
             type="button"
             className="oeil oeil--texte"
-            title="Générer un groupe électrogène fictif près de chaque poste non alimenté ou à risque N-1"
+            title="Générer un groupe électrogène fictif près de chaque poste non alimenté ou à risque N-1 (Maj+G). G seul : placer un groupe sous la souris"
             onClick={onGenererGroupes}
           >
             <Eclair />

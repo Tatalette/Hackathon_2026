@@ -77,3 +77,18 @@ class ScenarioIn(BaseModel):
     nom: str = Field(default="", max_length=120)
     auteur: str = Field(default="", max_length=60)
 
+
+
+class PointIn(BaseModel):
+    lat: float = Field(ge=-90, le=90)
+    lon: float = Field(ge=-180, le=180)
+
+
+class LigneCoutIn(BaseModel):
+    id: str = Field(min_length=1, max_length=80, pattern=r"^[A-Za-z0-9_\-]+$")
+    poste_a: PointIn
+    poste_b: PointIn
+
+
+class CoutLignesIn(BaseModel):
+    lignes: list[LigneCoutIn] = Field(max_length=500)

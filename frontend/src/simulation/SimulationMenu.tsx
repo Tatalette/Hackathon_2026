@@ -7,7 +7,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { GroupeElectrogene, NetworkState } from '../types/api';
 import { ligneLabel, type StationNames, stationLabel } from '../utils/placeNames';
-import { DECALAGE_GROUPE } from './model';
+import { DECALAGE_GROUPE, groupeParDefaut, posteLePlusProche } from './model';
 import { type SimMenu, useSimulationStore } from './store';
 
 interface SimulationMenuProps {
@@ -86,10 +86,13 @@ function Item({
   label,
   onClick,
   danger = false,
+  raccourci,
 }: {
   label: string;
   onClick: () => void;
   danger?: boolean;
+  /** Touche équivalente, rappelée à droite (sur l'élément sélectionné ou survolé). */
+  raccourci?: string;
 }) {
   return (
     <button
@@ -97,11 +100,20 @@ function Item({
       role="menuitem"
       className={danger ? 'sim-menu__item sim-menu__item--danger' : 'sim-menu__item'}
       onClick={onClick}
+      aria-keyshortcuts={raccourci ? RACCOURCIS_ARIA[raccourci] : undefined}
     >
-      {label}
+      <span>{label}</span>
+      {raccourci && <kbd className="sim-menu__touche">{raccourci}</kbd>}
     </button>
   );
 }
+
+/** Noms des touches pour les lecteurs d'écran. */
+const RACCOURCIS_ARIA: Record<string, string> = {
+  M: 'M',
+  L: 'L',
+  '⌫': 'Backspace Delete',
+};
 
 /** Coordonnée saisie en français ou non (« 42,15 » ou « 42.15 ») ; `null` si invalide. */
 function lireCoordonnee(texte: string, max: number): number | null {
@@ -220,7 +232,10 @@ function MenuCarte({
   const [quoi, setQuoi] = useState<'poste' | 'groupe'>(groupe ? 'groupe' : 'poste');
   const [nom] = useState(() => useSimulationStore.getState().nomParDefaut());
   const [nomGroupe] = useState(() => useSimulationStore.getState().nomGroupeParDefaut());
-  const [rattache] = useState(() => poste ?? posteLePlusProche(lngLat));
+  const [rattache] = useState(() => {
+    const reseau = useSimulationStore.getState().reseau;
+    return poste ?? (reseau ? posteLePlusProche(reseau, lngLat) : '');
+  });
   return (
     <>
       {/* Depuis un poste, on ajoute forcément un groupe : pas de choix. */}
@@ -250,38 +265,13 @@ function MenuCarte({
       ) : (
         <GroupeForm
           titre="Nouveau groupe électrogène fictif"
-          initial={{
-            nom: nomGroupe,
-            poste_htb_id: rattache,
-            puissance_kw: 1000,
-            type_carburant: 'diesel',
-            autonomie_h: 48,
-            mobile: 1,
-            etat: 'disponible',
-            lat: lngLat[1],
-            lon: lngLat[0],
-          }}
+          initial={groupeParDefaut(nomGroupe, rattache, lngLat)}
           valider="Ajouter"
           onValider={(v) => ajouterGroupe(v)}
         />
       )}
     </>
   );
-}
-
-/** Poste du réseau simulé le plus proche d'un point (rattachement proposé d'un groupe). */
-function posteLePlusProche([lon, lat]: [number, number]): string {
-  const postes = useSimulationStore.getState().reseau?.postes ?? [];
-  let meilleur = postes[0]?.id ?? '';
-  let dMin = Infinity;
-  for (const p of postes) {
-    const d = (p.lon - lon) ** 2 * 0.55 + (p.lat - lat) ** 2;
-    if (d < dMin) {
-      dMin = d;
-      meilleur = p.id;
-    }
-  }
-  return meilleur;
 }
 
 const CARBURANTS: Record<GroupeElectrogene['type_carburant'], string> = {
@@ -498,9 +488,18 @@ function MenuGroupe({ id, edition: editionInitiale }: { id: string; edition: boo
         {poste ? ` · ${poste.name}` : ''}
       </p>
       <Item label="Modifier…" onClick={() => setEdition(true)} />
+      <Item
+        label="Déplacer"
+        raccourci="M"
+        onClick={() => {
+          s.memoriser(); // le déplacement entier compte pour une étape d'historique
+          s.setOutil({ kind: 'deplacerGroupe', id });
+        }}
+      />
       <hr className="sim-menu__separateur" />
       <Item
         label="Supprimer le groupe"
+        raccourci="⌫"
         danger
         onClick={() => {
           s.supprimerGroupe(id);
@@ -553,6 +552,7 @@ function MenuPoste({
       <Item label="Modifier (nom, coordonnées)…" onClick={() => setEdition(true)} />
       <Item
         label="Déplacer"
+        raccourci="M"
         onClick={() => {
           s.memoriser(); // le déplacement entier compte pour une étape d'historique
           s.setOutil({ kind: 'deplacer', id, depuis: [poste.lon, poste.lat] });
@@ -560,6 +560,7 @@ function MenuPoste({
       />
       <Item
         label="Relier à un autre poste"
+        raccourci="L"
         onClick={() => s.setOutil({ kind: 'relier', depuis: id })}
       />
       <Item
@@ -587,6 +588,7 @@ function MenuPoste({
       <hr className="sim-menu__separateur" />
       <Item
         label="Supprimer le poste et ses lignes"
+        raccourci="⌫"
         danger
         onClick={() => {
           s.supprimerPoste(id);
@@ -628,7 +630,12 @@ function MenuLigne({
         />
       )}
       <hr className="sim-menu__separateur" />
-      <Item label="Supprimer la ligne" danger onClick={action(() => s.supprimerLigne(id))} />
+      <Item
+        label="Supprimer la ligne"
+        raccourci="⌫"
+        danger
+        onClick={action(() => s.supprimerLigne(id))}
+      />
     </>
   );
 }

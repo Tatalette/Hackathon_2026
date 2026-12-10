@@ -18,6 +18,8 @@ export type SimOutil =
   | { kind: 'aucun' }
   /** Le poste suit la souris jusqu'au clic ; Échap le remet à `depuis`. */
   | { kind: 'deplacer'; id: string; depuis: [number, number] }
+  /** Le groupe électrogène suit la souris jusqu'au clic ; Échap le remet en place. */
+  | { kind: 'deplacerGroupe'; id: string }
   /** Clic sur un autre poste pour créer la ligne ; Échap annule. */
   | { kind: 'relier'; depuis: string };
 
@@ -49,6 +51,9 @@ interface SimulationState {
   curseur: [number, number] | null;
   /** Message bref affiché dans le bandeau (résultat d'une action). */
   notification: string | null;
+  /** Poste ou groupe sélectionné d'un clic (la ligne sélectionnée est dans `uiStore`). */
+  selection: SimSelection | null;
+  selectionner: (selection: SimSelection | null) => void;
   notifier: (message: string | null) => void;
 
   entrer: (initial: () => SimNetwork) => void;
@@ -88,9 +93,16 @@ interface SimulationState {
   nomGroupeParDefaut: () => string;
   modifierGroupe: (id: string, patch: Partial<Omit<GroupeElectrogene, 'id'>>) => void;
   supprimerGroupe: (id: string) => void;
+  /** `historique` faux pendant un geste continu (voir `memoriser`). */
+  deplacerGroupe: (id: string, lngLat: [number, number], historique?: boolean) => void;
 }
 
 const AUCUN: SimOutil = { kind: 'aucun' };
+
+export interface SimSelection {
+  kind: 'poste' | 'groupe';
+  id: string;
+}
 /** Nombre maximal d'étapes gardées pour « Annuler ». */
 const HISTORIQUE_MAX = 100;
 
@@ -124,17 +136,27 @@ export const useSimulationStore = create<SimulationState>()((set, get) => {
     curseur: null,
     notification: null,
     notifier: (notification) => set({ notification }),
+    selection: null,
+    selectionner: (selection) => set({ selection }),
 
     // On reprend les modifications précédentes si on revient en simulation.
     entrer: (initial) => set((s) => ({ active: true, reseau: s.reseau ?? initial() })),
     quitter: () =>
-      set({ active: false, outil: AUCUN, menu: null, curseur: null, notification: null }),
+      set({
+        active: false,
+        outil: AUCUN,
+        menu: null,
+        curseur: null,
+        notification: null,
+        selection: null,
+      }),
     // Réinitialiser s'annule comme une modification.
     reinitialiser: (initial) =>
       set((s) => ({
         reseau: initial,
         outil: AUCUN,
         menu: null,
+        selection: null,
         ...(s.reseau ? empiler(s, s.reseau) : {}),
       })),
     setOutil: (outil) => set({ outil, menu: null }),
@@ -257,6 +279,11 @@ export const useSimulationStore = create<SimulationState>()((set, get) => {
           g.id === id ? { ...g, ...patch, nom: (patch.nom ?? g.nom).trim() || id } : g,
         ),
       })),
+    deplacerGroupe: (id, [lon, lat], historique = true) =>
+      modifier(
+        (r) => ({ ...r, groupes: r.groupes.map((g) => (g.id === id ? { ...g, lon, lat } : g)) }),
+        historique,
+      ),
     supprimerGroupe: (id) =>
       modifier((r) => ({ ...r, groupes: r.groupes.filter((g) => g.id !== id) })),
   };
