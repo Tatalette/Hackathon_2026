@@ -68,6 +68,8 @@ def cfg(tmp_path: Path) -> dict:
     (tmp_path / "params.csv").write_text(PARAMS)
     cfg = charger_config()
     cfg["paths"] = {**cfg["paths"], "database": str(base), "reports_dir": str(tmp_path / "rapports"),
+                    "database_historique": str(tmp_path / "historique.db"),
+                    "database_simulation": str(tmp_path / "simulation.db"),
                     "line_params": str(tmp_path / "params.csv"), "alert_state": str(tmp_path / "envoyees.json")}
     cfg["network"] = {**cfg["network"], "source_stations": ["S"]}
     cfg["flux"] = {"hourly_profile": [1.0] * 24}

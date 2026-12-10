@@ -34,7 +34,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from backend.config import chemin, get_config  # noqa: E402
 from backend.core.flux_dc import S_BASE_MVA, LigneElectrique, calcul_flux  # noqa: E402
-from backend.data.db import connecter  # noqa: E402
+from backend.data.db import ouvrir_lecture_config  # noqa: E402
 from backend.data.repository import Repository  # noqa: E402
 
 OHM_PAR_KM = 0.4
@@ -58,7 +58,7 @@ def main() -> int:
     parser.add_argument("--out", type=Path, default=chemin(cfg["paths"]["line_params"]))
     args = parser.parse_args()
 
-    repo = Repository(connecter(chemin(cfg["paths"]["database"]), lecture_seule=True))
+    repo = Repository(ouvrir_lecture_config(cfg))
     reseau = repo.reseau
     z_base = cfg["network"]["tension_kv"] ** 2 / S_BASE_MVA
 

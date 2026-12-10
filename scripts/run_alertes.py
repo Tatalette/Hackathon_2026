@@ -27,9 +27,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from backend.app.errors import ErreurApi  # noqa: E402
 from backend.app.services.reseau import ServiceReseau  # noqa: E402
 from backend.app.services.surcharges import ServiceSurcharges  # noqa: E402
-from backend.config import chemin, get_config  # noqa: E402
+from backend.config import get_config  # noqa: E402
 from backend.core.models import Element, TypeElement  # noqa: E402
-from backend.data.db import connecter  # noqa: E402
+from backend.data.db import ouvrir_lecture_config  # noqa: E402
 from backend.data.repository import Repository  # noqa: E402
 
 
@@ -54,7 +54,7 @@ def main() -> int:
     args = parser.parse_args()
 
     cfg = get_config()
-    repo = Repository(connecter(chemin(cfg["paths"]["database"]), lecture_seule=True))
+    repo = Repository(ouvrir_lecture_config(cfg))
     service = ServiceSurcharges(ServiceReseau(repo, cfg), cfg)
     try:
         r = service.executer(args.debut, args.horizon, args.consigne, args.mail, args.forcer)

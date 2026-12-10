@@ -122,9 +122,30 @@ def lire_matrice_conso(brut: pd.DataFrame, m: dict[str, int]) -> tuple[pd.DataFr
     return pd.DataFrame(conso), pd.DataFrame(reprise)
 
 
-def charger_base(cx: sqlite3.Connection, d: DonneesNormalisees, fichier: str = "", sha256: str = "") -> None:
-    """Vide puis recharge toutes les tables dans une seule transaction (import idempotent)."""
+def charger_base(cx: sqlite3.Connection, d: DonneesNormalisees, fichier: str = "", sha256: str = "",
+                 cx_histo: sqlite3.Connection | None = None) -> None:
+    """Vide puis recharge toutes les tables dans une seule transaction (import idempotent).
+
+    Avec ``cx_histo``, les séries du passé (disponibilités 2025, transits) vont dans la base
+    historique ; la base principale ne garde que le prévisionnel. Sans elle, tout va dans ``cx``.
+    """
     creer_schema(cx)
+    dispo_principale, transits_principale = d.dispo, d.transits
+    if cx_histo is not None:
+        creer_schema(cx_histo, "historique")
+        dispo_principale = d.dispo[d.dispo.source != "histo"]
+        transits_principale = d.transits.iloc[0:0]
+        maintenant = datetime.now().strftime(FMT)
+        with cx_histo:
+            cx_histo.execute("DELETE FROM dispo")
+            cx_histo.execute("DELETE FROM transit")
+            cx_histo.executemany("INSERT INTO dispo(ts, ligne_id, source, valeur) VALUES (?,?,?,?)",
+                                 d.dispo.loc[d.dispo.source == "histo", ["ts", "ligne_id", "source", "valeur"]]
+                                 .itertuples(index=False, name=None))
+            cx_histo.executemany("INSERT INTO transit(ts, ligne_id, mw) VALUES (?,?,?)",
+                                 d.transits.itertuples(index=False, name=None))
+            cx_histo.execute("INSERT INTO import_log(run_at, fichier, sha256, message) VALUES (?,?,?,?)",
+                             (maintenant, fichier, sha256, f"{len(d.dispo[d.dispo.source == 'histo'])} valeurs"))
     with cx:
         for table in TABLES_DONNEES:
             cx.execute(f"DELETE FROM {table}")  # noqa: S608 - noms de tables internes, pas d'entrée utilisateur
@@ -132,9 +153,9 @@ def charger_base(cx: sqlite3.Connection, d: DonneesNormalisees, fichier: str = "
         d.lignes[["id", "poste_a", "poste_b", "circuit", "liaison", "tension_kv"]].to_sql(
             "ligne", cx, if_exists="append", index=False)
         cx.executemany("INSERT INTO dispo(ts, ligne_id, source, valeur) VALUES (?,?,?,?)",
-                       d.dispo[["ts", "ligne_id", "source", "valeur"]].itertuples(index=False, name=None))
+                       dispo_principale[["ts", "ligne_id", "source", "valeur"]].itertuples(index=False, name=None))
         cx.executemany("INSERT INTO transit(ts, ligne_id, mw) VALUES (?,?,?)",
-                       d.transits.itertuples(index=False, name=None))
+                       transits_principale.itertuples(index=False, name=None))
         d.evenements.to_sql("evenement", cx, if_exists="append", index=False)
         d.contraintes.to_sql("contrainte", cx, if_exists="append", index=False)
         d.conso.to_sql("conso_semaine", cx, if_exists="append", index=False)

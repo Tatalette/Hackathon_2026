@@ -1,13 +1,21 @@
-# Base de données
+# Bases de données
 
-Base **SQLite** (un seul fichier, `data/htb.db`, aucune installation de serveur). Elle est
-reconstruite à partir de l'Excel des coachs, mais peut être **consultée en SQL** et **modifiée sans
-code** (CSV, consignations manuelles).
+Trois bases **SQLite** (des fichiers, aucune installation de serveur) :
+
+| Fichier | Contenu | Accès de l'API | Migrations |
+|---|---|---|---|
+| `data/htb.db` (principale) | réseau, prévisionnel 2027, planning, contraintes, conso, consignations manuelles | lecture seule | `migrations/principale/` |
+| `data/historique.db` | séries horaires 2025 et transits | lecture seule | `migrations/historique/` |
+| `data/simulation.db` | scénarios de catastrophe, trajets (voir [simulation.md](simulation.md)) | lecture **et écriture** | `migrations/simulation/` |
+
+Les deux premières sont reconstruites à partir de l'Excel des coachs ; elles peuvent être
+**consultées en SQL** et **modifiées sans code** (CSV, consignations manuelles). La base de
+simulation est créée automatiquement au premier scénario.
 
 ## Démarrage rapide
 
 ```bash
-uv run python scripts/import_data.py            # Excel des coachs (data/raw/) -> data/htb.db
+uv run python scripts/import_data.py            # Excel des coachs -> data/htb.db + data/historique.db
 uv run python scripts/import_data.py --demo     # OU jeu de démonstration anonymisé (data/demo/)
 uv run python scripts/init_db.py --statut       # migrations appliquées
 ```
@@ -44,8 +52,8 @@ erDiagram
 |---|---|---|---|
 | `poste` | Postes 90 kV, coordonnées, poste source ou non | feuille `postes` + config | rechargée |
 | `ligne` | Circuits (`Poste11-Poste21_A`), liaison, tension | feuille `lignes` | rechargée |
-| `dispo` | Disponibilité horaire 0/1, `source` = `histo` (2025) ou `prev` (2027) | feuilles `lignes_dispo_*` | rechargée |
-| `transit` | Puissance horaire transitant (MW), 2025 | `lignes_puissance_histo` | rechargée |
+| `dispo` | Disponibilité horaire 0/1 du prévisionnel (`source` = `prev`, 2027) ; l'historique 2025 est dans `historique.db` | feuille `lignes_dispo_prev` | rechargée |
+| `transit` | Vide dans la base principale : les transits 2025 sont dans `historique.db` | — | — |
 | `evenement` | Travaux prévus, `coherent` = 1 si conforme à la série | `evenements_prev` | rechargée |
 | `contrainte` | Contraintes textuelles par ligne | `contraintes_texte` | rechargée |
 | `conso_semaine` | Consommation de pointe du soir par poste et semaine ISO | `contrainte_postes_antenne` | rechargée |
@@ -57,7 +65,31 @@ erDiagram
 Dates : texte ISO 8601 sans fuseau (`2027-03-10T08:00:00`). Les bornes des événements et des
 consignations manuelles sont **incluses**.
 
-## Vues prêtes à l'emploi
+## Base historique (`data/historique.db`)
+
+Tables `dispo` (source `histo`) et `transit`, plus les vues :
+
+| Vue | Usage |
+|---|---|
+| `v_indisponibilites` | incidents 2025 reconstitués (début, fin, durée) |
+| `v_statistiques_lignes` | par ligne : nombre d'incidents, heures hors service, taux d'indisponibilité |
+| `v_transits_lignes` | transit moyen et maximal par ligne |
+| `v_jours_multi_incidents` | jours avec plusieurs lignes hors service |
+
+```sql
+-- Lignes les moins disponibles en 2025
+SELECT * FROM v_statistiques_lignes ORDER BY taux_indisponibilite_pct DESC LIMIT 10;
+```
+
+Pour croiser avec le réseau dans DB Browser : `ATTACH 'data/htb.db' AS reseau;` puis
+`SELECT ... FROM v_statistiques_lignes s JOIN reseau.ligne l ON l.id = s.ligne_id`.
+
+## Base de simulation (`data/simulation.db`)
+
+Tables `scenario`, `scenario_ouvrage`, `scenario_resultat`, `trajet`, `meteo_cache` et la vue `v_scenarios` (synthèse : ouvrages perdus, postes coupés, MW, déficit,
+accès le plus long). Détails dans [simulation.md](simulation.md).
+
+## Vues prêtes à l'emploi (base principale)
 
 | Vue | Usage |
 |---|---|
@@ -119,10 +151,11 @@ Un réimport de l'Excel écrase ces tables. Pour garder vos corrections :
 
 ## Faire évoluer le schéma : migrations
 
-Les fichiers `backend/data/migrations/NNN_description.sql` sont appliqués dans l'ordre, une seule
-fois chacun (table `schema_version`). Pour ajouter une colonne ou une table :
+Les fichiers `backend/data/migrations/<base>/NNN_description.sql` sont appliqués dans l'ordre, une
+seule fois chacun (table `schema_version` de chaque base). Pour ajouter une colonne ou une table :
 
-1. créer `backend/data/migrations/004_ma_modification.sql` (ne jamais modifier une migration déjà appliquée) ;
+1. créer par exemple `backend/data/migrations/principale/004_ma_modification.sql` (ne jamais
+   modifier une migration déjà appliquée) ;
 2. lancer `uv run python scripts/init_db.py` : seule la nouvelle migration est appliquée, sans perte de données.
 
 ## Jeu de démonstration anonymisé

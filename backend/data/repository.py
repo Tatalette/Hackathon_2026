@@ -13,6 +13,7 @@ import pandas as pd
 from ..core.models import Element, Ligne, Poste, TypeElement
 from ..core.secours import DonneesSecours
 from ..core.topology import Reseau
+from .db import preparer_vues_lecture
 from .importer import FMT
 
 
@@ -26,8 +27,11 @@ class Repository:
     @cached_property
     def cx(self) -> sqlite3.Connection:
         if isinstance(self._connexion, sqlite3.Connection):  # une connexion est elle-même « callable »
-            return self._connexion
-        return self._connexion()
+            cx = self._connexion
+        else:
+            cx = self._connexion()
+        preparer_vues_lecture(cx)  # dispo_toutes / transit_tous (avec ou sans base historique)
+        return cx
 
     def _lignes(self, sql: str, params: tuple = ()) -> list[dict[str, Any]]:
         return [dict(r) for r in self.cx.execute(sql, params)]
@@ -52,10 +56,11 @@ class Repository:
     # --- Séries temporelles --------------------------------------------------
     def plages(self) -> dict[str, dict[str, str]]:
         return {r["source"]: {"debut": r["debut"], "fin": r["fin"], "pas": "PT1H"}
-                for r in self._lignes("SELECT source, MIN(ts) AS debut, MAX(ts) AS fin FROM dispo GROUP BY source")}
+                for r in self._lignes("SELECT source, MIN(ts) AS debut, MAX(ts) AS fin "
+                                      "FROM dispo_toutes GROUP BY source")}
 
     def dispo_a(self, source: str, date: datetime) -> dict[str, int]:
-        rows = self._lignes("SELECT ligne_id, valeur FROM dispo WHERE source = ? AND ts = ?",
+        rows = self._lignes("SELECT ligne_id, valeur FROM dispo_toutes WHERE source = ? AND ts = ?",
                             (source, date.strftime(FMT)))
         return {r["ligne_id"]: r["valeur"] for r in rows}
 
@@ -75,7 +80,7 @@ class Repository:
         return [Element(TypeElement(r["element_type"]), r["element_id"]) for r in rows]
 
     def transits_a(self, date: datetime) -> dict[str, float]:
-        rows = self._lignes("SELECT ligne_id, mw FROM transit WHERE ts = ?", (date.strftime(FMT),))
+        rows = self._lignes("SELECT ligne_id, mw FROM transit_tous WHERE ts = ?", (date.strftime(FMT),))
         return {r["ligne_id"]: r["mw"] for r in rows}
 
     def contraintes(self, lignes: list[str]) -> list[dict[str, Any]]:
@@ -98,5 +103,5 @@ class Repository:
 
 @lru_cache(maxsize=4)
 def _serie(cx: sqlite3.Connection, source: str) -> pd.DataFrame:
-    df = pd.read_sql_query("SELECT ts, ligne_id, valeur FROM dispo WHERE source = ?", cx, params=(source,))
+    df = pd.read_sql_query("SELECT ts, ligne_id, valeur FROM dispo_toutes WHERE source = ?", cx, params=(source,))
     return df.pivot(index="ts", columns="ligne_id", values="valeur").sort_index()

@@ -62,3 +62,18 @@ class MeteoAlertesIn(BaseModel):
 
     def elements(self) -> list[Element]:
         return [c.to_core() for c in self.consignations]
+
+
+class ScenarioIn(BaseModel):
+    type: Literal["tempete", "incendie", "inondation"]
+    lieu: str = Field(min_length=1, max_length=60, description="Ville de la config, PosteNN ou « lat,lon »")
+    date_heure: datetime | None = Field(default=None, description="Défaut : simulation.date_defaut")
+    rayon_km: float | None = Field(default=None, gt=0, le=100)
+    intensite: float | None = Field(default=None, gt=0, le=350, description="Rafales max (km/h), tempête")
+    cap_deg: float | None = Field(default=None, ge=0, lt=360)
+    vitesse_kmh: float | None = Field(default=None, gt=0, le=150)
+    duree_h: int | None = Field(default=None, ge=1, le=72)
+    mode_meteo: Literal["simule", "reel"] = "simule"
+    nom: str = Field(default="", max_length=120)
+    auteur: str = Field(default="", max_length=60)
+

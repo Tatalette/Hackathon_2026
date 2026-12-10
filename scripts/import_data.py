@@ -41,8 +41,10 @@ def main() -> int:
         return 1
     debut = time.perf_counter()
     donnees = lire_excel(fichier, cfg)
-    with connecter(base) as cx:
-        charger_base(cx, donnees, fichier.name, sha256_fichier(fichier))
+    base_histo = chemin(cfg["paths"]["database_historique"])
+    with connecter(base) as cx, connecter(base_histo) as cx_histo:
+        charger_base(cx, donnees, fichier.name, sha256_fichier(fichier), cx_histo)
+    print(f"Historique 2025 -> {base_histo}")
     print(f"Import terminé en {time.perf_counter() - debut:.1f} s -> {base}")
     for niveau, message in donnees.journal:
         print(f"  [{niveau}] {message}")

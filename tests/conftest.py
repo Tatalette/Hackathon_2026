@@ -80,7 +80,9 @@ def client(tmp_path: Path):
     with sqlite3.connect(base) as cx:
         charger_base(cx, donnees_jouet())
     cfg = charger_config()
-    cfg["paths"] = {**cfg["paths"], "database": str(base), "reports_dir": str(tmp_path / "rapports")}
+    cfg["paths"] = {**cfg["paths"], "database": str(base), "reports_dir": str(tmp_path / "rapports"),
+                    "database_historique": str(tmp_path / "historique.db"),
+                    "database_simulation": str(tmp_path / "simulation.db")}
     cfg["network"] = {**cfg["network"], "source_stations": ["S"]}
     cfg["api"] = {**cfg["api"], "api_key": ""}
     return TestClient(creer_app(cfg))

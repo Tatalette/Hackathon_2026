@@ -11,6 +11,7 @@ from .errors import ErreurApi
 from .services.meteo import ServiceMeteo
 from .services.rapports import ServiceRapports
 from .services.reseau import ServiceReseau
+from .services.scenarios import ServiceScenarios
 from .services.surcharges import ServiceSurcharges
 
 _entete_cle = APIKeyHeader(name="X-API-Key", auto_error=False)
@@ -26,6 +27,10 @@ def surcharges(request: Request) -> ServiceSurcharges:
 
 def meteo(request: Request) -> ServiceMeteo:
     return request.app.state.meteo
+
+
+def scenarios(request: Request) -> ServiceScenarios:
+    return request.app.state.scenarios
 
 
 def rapports(request: Request) -> ServiceRapports:

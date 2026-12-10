@@ -5,7 +5,9 @@
 
 paths:
   source_xlsx: data/raw/reseau_et_contraintes_reference.xlsx
-  database: data/htb.db
+  database: data/htb.db                       # réseau + prévisionnel 2027 (lecture seule pour l'API)
+  database_historique: data/historique.db     # séries 2025 et transits (lecture seule pour l'API)
+  database_simulation: data/simulation.db     # scénarios de catastrophe, trajets (seule base écrite par l'API)
   reports_dir: output/reports
   csv_dir: data/csv                 # export / import CSV (non versionné : données réelles)
   demo_xlsx: data/demo/reseau_demo.xlsx  # jeu de démonstration anonymisé (versionné)
@@ -185,6 +187,46 @@ meteo:
     cape_max_jkg: 2500
     vent_fond_kmh: 25
     direction_vent_fond_deg: 220
+
+# Scénarios de catastrophe naturelle (POST /scenarios) -> base data/simulation.db
+simulation:
+  # Date utilisée quand l'utilisateur n'en donne pas (vide = maintenant). En 2027 : avec les travaux prévus.
+  date_defaut: "2027-03-10T18:00"
+  # Une tempête fait tomber les ouvrages dont l'exposition atteint ce niveau (vigilance | critique)
+  niveau_perte_tempete: critique
+  defauts:
+    tempete: {rayon_km: 12, intensite: 130, cap_deg: 40, vitesse_kmh: 25, duree_h: 6}
+    incendie: {rayon_km: 6}
+    inondation: {rayon_km: 4}
+  # Lieux acceptés par POST /scenarios (coordonnées publiques des villes, sans lien avec les postes)
+  zones:
+    Bastia: [42.697, 9.450]
+    Ajaccio: [41.919, 8.738]
+    Corte: [42.306, 9.150]
+    Porto-Vecchio: [41.591, 9.279]
+    Calvi: [42.567, 8.757]
+    Bonifacio: [41.387, 9.159]
+    L'Île-Rousse: [42.635, 8.937]
+    Propriano: [41.676, 8.903]
+    Sartène: [41.621, 8.975]
+    Ghisonaccia: [42.016, 9.405]
+    Aléria: [42.105, 9.513]
+    Saint-Florent: [42.681, 9.303]
+    Cap Corse: [42.960, 9.420]
+  circulation:
+    mode: estimation              # estimation (hors ligne) | osrm (itinéraire routier réel)
+    osrm_url: https://router.project-osrm.org
+    timeout_s: 5
+    arrondi_deg: 0.05             # position du poste arrondie (~5 km) avant envoi à OSRM
+    vitesse_kmh: 50               # vitesse moyenne pour l'estimation
+    sinuosite: 1.4                # distance routière ≈ 1,4 × vol d'oiseau (routes de montagne)
+    penalite_zone: 1.5            # durée × 1,5 pour un poste dans la zone sinistrée
+    # Centres d'intervention (HYPOTHÈSE : à remplacer par les vraies bases des équipes)
+    centres_intervention:
+      Ajaccio: [41.919, 8.738]
+      Bastia: [42.697, 9.450]
+      Corte: [42.306, 9.150]
+      Porto-Vecchio: [41.591, 9.279]
 
 reports:
   formats_disponibles: [docx, html, pdf]

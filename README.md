@@ -75,6 +75,7 @@ Détails dans [docs/base_de_donnees.md](docs/base_de_donnees.md).
 | POST | `/simulation/second-loss` | Même analyse après une seconde perte |
 | POST | `/compare` | Différences entre deux situations |
 | POST | `/reports` puis GET `/reports/{nom}` | Rapport docx / html / pdf |
+| POST / GET | `/scenarios`, `/scenarios/{id}` | Catastrophes simulées (tempête, incendie, inondation) |
 | POST | `/alertes/run` | Surcharges et coupures (flux DC, N-1) sur une période, envoi par mail |
 | GET | `/meteo/grille?source=prevision` | Météo horaire des 3 prochains jours sur une grille (affichage 2D/3D) |
 | GET | `/meteo/trajectoires?source=prevision` | Déplacement des orages et vents violents (GeoJSON) |
@@ -149,7 +150,8 @@ Le `.gitignore` les exclut, mais attention à `git add -f`.
 - [docs/conception.md](docs/conception.md) : arborescence, schéma SQLite, contrat de l'API, points risqués
 - [docs/hypotheses.md](docs/hypotheses.md) : hypothèses et points à valider avec EDF
 - [docs/exploration_donnees.md](docs/exploration_donnees.md) : rapport généré par l'étape 1
-- [docs/base_de_donnees.md](docs/base_de_donnees.md) : schéma, vues SQL, modification des données, jeu de démo
+- [docs/base_de_donnees.md](docs/base_de_donnees.md) : les 3 bases, vues SQL, modification des données, jeu de démo
+- [docs/simulation.md](docs/simulation.md) : catastrophes naturelles, circulation (contrat pour le chat du front)
 - [docs/architecture.md](docs/architecture.md) : schéma d'architecture et algorithme N-1
 - [docs/limites.md](docs/limites.md) : limites du prototype
 - [docs/alertes.md](docs/alertes.md) : alertes de surcharge (flux DC, N-1, mail), données fictives
