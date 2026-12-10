@@ -1,70 +1,72 @@
 /**
  * Carte MapLibre + deck.gl (via MapboxOverlay en mode entrelacé).
  *
- * La carte est créée une seule fois ; seules les couches deck.gl changent ensuite.
- * `preserveDrawingBuffer` est activé dès maintenant pour l'export PNG (fond + couches
- * dans le même canvas grâce au mode entrelacé).
+ * La carte est créée une seule fois ; ensuite seuls le style du fond (au changement de fond)
+ * et les couches deck.gl sont mis à jour. `preserveDrawingBuffer` est activé pour l'export PNG
+ * (fond + couches dans le même canvas grâce au mode entrelacé).
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { Map as MapLibreMap, NavigationControl, ScaleControl } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { MapboxOverlay } from '@deck.gl/mapbox';
 import type { LayersList } from '@deck.gl/core';
 import { CORSE_BOUNDS, CORSE_FIT_PADDING, CORSE_MAX_BOUNDS } from '../utils/geo';
-import { resolveBaseStyle } from './baseStyle';
+import { type BaseMapId, styleFor } from './basemaps';
 
 interface MapViewProps {
   layers: LayersList;
-  /** Prévient le parent si l'on a basculé sur le fond hors ligne. */
-  onOfflineChange?: (offline: boolean) => void;
+  baseMap: BaseMapId;
+  /** Vrai si les tuiles de relief sont injoignables : on affiche alors le fond hors ligne. */
+  offline: boolean;
 }
 
-export function MapView({ layers, onOfflineChange }: MapViewProps) {
+export function MapView({ layers, baseMap, offline }: MapViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<MapLibreMap | null>(null);
   const overlayRef = useRef<MapboxOverlay | null>(null);
-  const [ready, setReady] = useState(false);
 
-  // Création unique de la carte.
+  // Création unique de la carte, avec le fond demandé au premier rendu.
+  const initialStyle = useRef(styleFor(baseMap, offline));
   useEffect(() => {
-    let map: MapLibreMap | null = null;
-    let cancelled = false;
-
-    void resolveBaseStyle().then(({ style, offline }) => {
-      if (cancelled || !containerRef.current) return;
-      onOfflineChange?.(offline);
-
-      map = new MapLibreMap({
-        container: containerRef.current,
-        style,
-        bounds: CORSE_BOUNDS,
-        fitBoundsOptions: { padding: CORSE_FIT_PADDING },
-        maxBounds: CORSE_MAX_BOUNDS,
-        dragRotate: false,
-        attributionControl: { compact: true },
-        canvasContextAttributes: { preserveDrawingBuffer: true, antialias: true },
-      });
-      map.addControl(new NavigationControl({ showCompass: false }), 'top-right');
-      map.addControl(new ScaleControl({ unit: 'metric' }), 'bottom-right');
-
-      const overlay = new MapboxOverlay({ interleaved: true, layers: [] });
-      map.addControl(overlay);
-      overlayRef.current = overlay;
-      setReady(true);
+    if (!containerRef.current) return;
+    const map = new MapLibreMap({
+      container: containerRef.current,
+      style: initialStyle.current,
+      bounds: CORSE_BOUNDS,
+      fitBoundsOptions: { padding: CORSE_FIT_PADDING },
+      maxBounds: CORSE_MAX_BOUNDS,
+      dragRotate: false,
+      attributionControl: { compact: true },
+      canvasContextAttributes: { preserveDrawingBuffer: true, antialias: true },
     });
+    map.addControl(new NavigationControl({ showCompass: false }), 'top-right');
+    map.addControl(new ScaleControl({ unit: 'metric' }), 'bottom-right');
+
+    const overlay = new MapboxOverlay({ interleaved: true, layers: [] });
+    map.addControl(overlay);
+    mapRef.current = map;
+    overlayRef.current = overlay;
 
     return () => {
-      cancelled = true;
       overlayRef.current = null;
-      map?.remove();
+      mapRef.current = null;
+      map.remove();
     };
-    // onOfflineChange est volontairement ignoré : la carte ne doit être créée qu'une fois.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Changement de fond : on remplace le style ; deck.gl ré-insère ses couches de lui-même.
+  const appliedStyle = useRef<string>(`${baseMap}:${offline}`);
+  useEffect(() => {
+    const key = `${baseMap}:${offline}`;
+    if (key === appliedStyle.current) return;
+    appliedStyle.current = key;
+    mapRef.current?.setStyle(styleFor(baseMap, offline));
+  }, [baseMap, offline]);
 
   // Mise à jour des couches à chaque changement de données ou de visibilité.
   useEffect(() => {
-    if (ready) overlayRef.current?.setProps({ layers });
-  }, [layers, ready]);
+    overlayRef.current?.setProps({ layers });
+  }, [layers]);
 
   return <div ref={containerRef} className="map-container" aria-label="Carte du réseau HTB" />;
 }
