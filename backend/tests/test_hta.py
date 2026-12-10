@@ -178,7 +178,8 @@ def client_hta(base_hta: str, tmp_path):
 
     cfg = charger_config()
     cfg["paths"] = {**cfg["paths"], "database_bt": base_hta, "database": str(tmp_path / "absente.db"),
-                    "database_historique": str(tmp_path / "h.db"), "database_simulation": str(tmp_path / "s.db")}
+                    "database_historique": str(tmp_path / "h.db"), "database_simulation": str(tmp_path / "s.db"),
+                    "database_meteo": str(tmp_path / "m.db")}
     cfg["api"] = {**cfg["api"], "api_key": ""}
     return TestClient(creer_app(cfg))
 

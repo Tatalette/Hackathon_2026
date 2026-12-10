@@ -29,7 +29,7 @@ def test_seconde_perte(client):
 
 
 def test_erreurs(client):
-    hors_plage = client.post("/simulation", json={"datetime": "2026-06-01T00:00:00"})
+    hors_plage = client.post("/simulation", json={"datetime": "2024-06-01T00:00:00"})
     assert hors_plage.status_code == 422 and hors_plage.json()["error"]["code"] == "DATE_HORS_PLAGE"
     inconnu = client.post("/simulation", json={"datetime": CHANTIER, "consignations": [{"type": "ligne", "id": "X-Y"}]})
     assert inconnu.status_code == 404

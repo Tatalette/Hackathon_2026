@@ -56,14 +56,6 @@ export function pasGrille(g: MeteoGrille): { dLat: number; dLon: number } {
   return { dLat, dLon };
 }
 
-/** Indice de l'instant le plus proche de `maintenant` (premier instant à venir, sinon 0). */
-export function indiceMaintenant(g: MeteoGrille, maintenant: Date = new Date()): number {
-  const heure = new Date(maintenant);
-  heure.setMinutes(0, 0, 0);
-  const k = g.instants.findIndex((iso) => new Date(iso).getTime() >= heure.getTime());
-  return k < 0 ? 0 : k;
-}
-
 /* ------------------------------------------------------------------ */
 /* Icônes                                                              */
 /* ------------------------------------------------------------------ */

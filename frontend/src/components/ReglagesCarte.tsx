@@ -1,6 +1,7 @@
 import vignettePlan from '../assets/fond-plan.jpg';
 import vignetteSatellite from '../assets/fond-satellite.jpg';
 import { EXAGGERATION } from '../map/terrain/terrain3d';
+import { BoutonMeteo } from '../meteo/BoutonMeteo';
 import { useUiStore } from '../store/uiStore';
 import { Bascule } from './Bascule';
 
@@ -14,9 +15,9 @@ interface ReglagesCarteProps {
 }
 
 /**
- * Réglages posés en bas à gauche de la carte : le bouton « Calques » (aperçu de l'autre fond,
- * un clic bascule de l'un à l'autre) et, à côté, l'interrupteur 2D / 3D avec l'exagération
- * du relief en 3D.
+ * Réglages posés en bas à gauche de la carte : le bouton Météo au-dessus du bouton « Calques »
+ * (aperçu de l'autre fond, un clic bascule de l'un à l'autre) et, à côté, l'interrupteur 2D / 3D
+ * avec l'exagération du relief en 3D.
  */
 export function ReglagesCarte({ offline, terrainLoading, simulation }: ReglagesCarteProps) {
   const baseMap = useUiStore((s) => s.baseMap);
@@ -34,31 +35,34 @@ export function ReglagesCarte({ offline, terrainLoading, simulation }: ReglagesC
 
   return (
     <div className="reglages-carte">
-      <button
-        type="button"
-        className="calques"
-        onClick={() => setBaseMap(satellite ? 'technique' : 'naturel')}
-        disabled={offline}
-        aria-label={`Calques : passer au fond ${cible}`}
-        title={
-          offline ? 'Relief injoignable : fond simplifié hors ligne.' : `Passer au fond ${cible}`
-        }
-      >
-        <img
-          className="calques__apercu"
-          src={satellite ? vignettePlan : vignetteSatellite}
-          alt=""
-          width={80}
-          height={80}
-        />
-        <span className="calques__libelle">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M12 3 2.5 8 12 13l9.5-5z" />
-            <path d="m2.5 12 9.5 5 9.5-5M2.5 16l9.5 5 9.5-5" />
-          </svg>
-          Calques
-        </span>
-      </button>
+      <div className="reglages-carte__pile">
+        <BoutonMeteo />
+        <button
+          type="button"
+          className="calques"
+          onClick={() => setBaseMap(satellite ? 'technique' : 'naturel')}
+          disabled={offline}
+          aria-label={`Calques : passer au fond ${cible}`}
+          title={
+            offline ? 'Relief injoignable : fond simplifié hors ligne.' : `Passer au fond ${cible}`
+          }
+        >
+          <img
+            className="calques__apercu"
+            src={satellite ? vignettePlan : vignetteSatellite}
+            alt=""
+            width={80}
+            height={80}
+          />
+          <span className="calques__libelle">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 3 2.5 8 12 13l9.5-5z" />
+              <path d="m2.5 12 9.5 5 9.5-5M2.5 16l9.5 5 9.5-5" />
+            </svg>
+            Calques
+          </span>
+        </button>
+      </div>
 
       <div
         className="reglages-carte__vue"

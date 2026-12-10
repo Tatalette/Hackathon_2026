@@ -10,6 +10,9 @@ import { MOCK_UI_CONFIG } from './data/uiConfig';
 
 type Handler = (body: unknown, query: URLSearchParams) => unknown;
 
+/** Réseau du mode simulation, gardé en mémoire le temps de la session (comme le ferait la base). */
+let reseauSimule: unknown = null;
+
 const MOCK_LATENCY_MS = 250;
 /** L'état réseau est redemandé à chaque cran de la timeline : le backend répond en < 10 ms. */
 const FAST_ROUTES = new Set(['GET /network/state']);
@@ -21,6 +24,21 @@ const routes: Record<string, Handler> = {
   'GET /network/state': (_body, query) => buildMockState(query.get('datetime')),
   'GET /timeline/range': () => mockTimelineRange(),
   'GET /meteo/grille': () => buildMockMeteoGrille(),
+  'GET /meteo/plage': () => {
+    const { instants, modele } = buildMockMeteoGrille();
+    return {
+      debut: instants[0] ?? null,
+      fin: instants[instants.length - 1] ?? null,
+      maintenant: new Date().toISOString().slice(0, 19),
+      modele,
+      mis_a_jour_le: null,
+    };
+  },
+  'GET /simulation/reseau': () => reseauSimule,
+  'PUT /simulation/reseau': (body) => {
+    reseauSimule = structuredClone(body);
+    return { enregistre_le: new Date().toISOString().slice(0, 19) };
+  },
 };
 
 export async function handleMockRequest<T>(

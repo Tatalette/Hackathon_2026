@@ -1,15 +1,18 @@
 import { useCallback, useEffect, useMemo } from 'react';
 import type { PickingInfo } from '@deck.gl/core';
 import { LineLayer } from '@deck.gl/layers';
+import { api } from './api/endpoints';
 import { errorMessage } from './api/errors';
 import {
   VARIABLE_RAFALES,
+  queryKeys,
   useNetwork,
   useNetworkState,
   useRafalesGrille,
   useTimelineRange,
   useUiConfig,
 } from './api/queries';
+import { queryClient } from './api/queryClient';
 import { AppHeader } from './components/AppHeader';
 import { CreationModal } from './components/CreationModal';
 import { DrawingBanner } from './components/DrawingBanner';
@@ -32,7 +35,6 @@ import { useTerrain3D } from './map/terrain/useTerrain3D';
 import { ID_PICTOS } from './map/layers/pictosLayer';
 import { createTooltip } from './map/tooltip';
 import { useDemAvailability } from './map/useDemAvailability';
-import { MeteoPanel } from './meteo/MeteoPanel';
 import { useMeteo } from './meteo/useMeteo';
 import { useMeteoLayers } from './meteo/useMeteoLayers';
 import { useNetworkLayers } from './map/useNetworkLayers';
@@ -40,6 +42,11 @@ import { useUiStore } from './store/uiStore';
 import { fromNetwork, namesOf, simulatedState, toNetwork } from './simulation/model';
 import { SimulationBar } from './simulation/SimulationBar';
 import { SimulationMenu } from './simulation/SimulationMenu';
+import {
+  chargerReseauSimule,
+  reinitialiserSimulation,
+  useEnregistrementSimulation,
+} from './simulation/persistance';
 import { useSimulationStore } from './simulation/store';
 import type { LigneFeature } from './types/api';
 import { splitNetwork } from './utils/network';
@@ -97,6 +104,7 @@ export function App() {
   const realNames = useMemo(() => nameStationFeatures(realSplit?.postes ?? []), [realSplit]);
 
   // Mode simulation : le réseau affiché est la copie modifiée localement, son état recalculé.
+  useEnregistrementSimulation();
   const simActive = useSimulationStore((s) => s.active);
   const simReseau = useSimulationStore((s) => s.reseau);
   const simulation = simActive && simReseau ? simReseau : null;
@@ -198,21 +206,30 @@ export function App() {
   const basculerSimulation = useMemo(() => {
     if (!network.data) return undefined;
     const reel = network.data;
-    return () => {
+    return async () => {
       const sim = useSimulationStore.getState();
       if (sim.active) {
         sim.quitter();
         return;
       }
+      // Première entrée depuis le chargement de la page : on reprend le réseau simulé enregistré.
+      const enregistre = sim.reseau ? null : await chargerReseauSimule();
       setBaseMap('technique');
       setViewMode('2d');
       selectLigne(null);
-      sim.entrer(() => fromNetwork(reel, realNames));
+      useSimulationStore.getState().entrer(() => enregistre ?? fromNetwork(reel, realNames));
     };
   }, [network.data, realNames, setBaseMap, setViewMode, selectLigne]);
-  const reinitialiser = useCallback(() => {
-    if (network.data)
-      useSimulationStore.getState().reinitialiser(fromNetwork(network.data, realNames));
+  // Réinitialiser : la base de simulation redevient une copie du réseau réel, relu au backend.
+  const reinitialiser = useCallback(async () => {
+    const reel = await queryClient
+      .fetchQuery({
+        queryKey: queryKeys.network,
+        queryFn: ({ signal }) => api.getNetwork(signal),
+        staleTime: 0,
+      })
+      .catch(() => network.data);
+    if (reel) await reinitialiserSimulation(fromNetwork(reel, realNames));
   }, [network.data, realNames]);
 
   // Clic droit (simulation seulement ; en mode normal la carte n'est pas modifiable).
@@ -346,7 +363,6 @@ export function App() {
         )}
         {widgetsOpen && (
           <aside className="sidebar" aria-label="Réglages et état du réseau">
-            {config.data && <MeteoPanel config={config.data.meteo} vue3d={viewMode === '3d'} />}
             <LayerToggles />
             {config.data && <Legend config={config.data} />}
             {config.data && (

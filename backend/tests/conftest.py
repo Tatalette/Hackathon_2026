@@ -82,7 +82,8 @@ def client(tmp_path: Path):
     cfg = charger_config()
     cfg["paths"] = {**cfg["paths"], "database": str(base), "reports_dir": str(tmp_path / "rapports"),
                     "database_historique": str(tmp_path / "historique.db"),
-                    "database_simulation": str(tmp_path / "simulation.db")}
+                    "database_simulation": str(tmp_path / "simulation.db"),
+                    "database_meteo": str(tmp_path / "meteo.db")}
     cfg["network"] = {**cfg["network"], "source_stations": ["S"]}
     cfg["api"] = {**cfg["api"], "api_key": ""}
     return TestClient(creer_app(cfg))

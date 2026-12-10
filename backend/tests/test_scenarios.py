@@ -1,5 +1,7 @@
 """Catastrophes simulées, base de simulation et circulation (réseau jouet de conftest)."""
 
+import sqlite3
+
 from backend.app.services.circulation import ServiceCirculation
 from backend.core.catastrophe import distance_point_segment_km, lignes_incendie, postes_inondation
 
@@ -55,3 +57,29 @@ def test_api_erreurs(client):
     assert r.status_code == 422 and r.json()["error"]["code"] == "LIEU_INCONNU"
     assert client.get("/scenarios/999").status_code == 404
 
+
+
+def test_reseau_du_mode_simulation_enregistre_dans_la_base_de_simulation(client, tmp_path):
+    assert client.get("/simulation/reseau").json() is None
+    reseau = {
+        "postes": [{"id": "S", "name": "Source", "lon": 9.0, "lat": 42.0, "is_source": True},
+                   {"id": "Sim1", "name": "Nouveau poste 1", "lon": 9.2, "lat": 42.1, "is_source": False}],
+        "lignes": [{"id": "S-Sim1", "poste_a": "S", "poste_b": "Sim1", "hors_service": True, "origine": None},
+                   {"id": "Sim1-S", "poste_a": "Sim1", "poste_b": "S", "hors_service": None,
+                    "origine": {"kind": "ligne", "tension_kv": 90}}],
+    }
+    r = client.put("/simulation/reseau", json=reseau)
+    assert r.status_code == 200 and r.json()["lignes"] == 2
+    lu = client.get("/simulation/reseau").json()
+    assert {k: lu[k] for k in ("postes", "lignes")} == reseau
+    # Écrit dans simulation.db, jamais dans la base réelle
+    with sqlite3.connect(tmp_path / "simulation.db") as cx:
+        assert cx.execute("SELECT COUNT(*) FROM sim_poste").fetchone()[0] == 2
+    with sqlite3.connect(tmp_path / "jouet.db") as cx:
+        assert not cx.execute("SELECT 1 FROM sqlite_master WHERE name = 'sim_poste'").fetchall()
+    # Ligne vers un poste absent : refusée, l'enregistrement précédent est conservé
+    invalide = {**reseau, "lignes": [{"id": "S-X", "poste_a": "S", "poste_b": "X"}]}
+    assert client.put("/simulation/reseau", json=invalide).status_code == 422
+    assert len(client.get("/simulation/reseau").json()["lignes"]) == 2
+    assert client.delete("/simulation/reseau").json() == {"status": "ok"}
+    assert client.get("/simulation/reseau").json() is None

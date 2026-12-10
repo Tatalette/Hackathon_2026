@@ -70,6 +70,7 @@ def cfg(tmp_path: Path) -> dict:
     cfg["paths"] = {**cfg["paths"], "database": str(base), "reports_dir": str(tmp_path / "rapports"),
                     "database_historique": str(tmp_path / "historique.db"),
                     "database_simulation": str(tmp_path / "simulation.db"),
+                    "database_meteo": str(tmp_path / "meteo.db"),
                     "line_params": str(tmp_path / "params.csv"), "alert_state": str(tmp_path / "envoyees.json")}
     cfg["network"] = {**cfg["network"], "source_stations": ["S"]}
     cfg["flux"] = {"hourly_profile": [1.0] * 24}
@@ -130,7 +131,7 @@ def test_disjoncteur_transfo_supprime_la_consommation(service: ServiceSurcharges
 
 def test_erreurs(service: ServiceSurcharges) -> None:
     with pytest.raises(ErreurApi, match="Aucune donnée"):
-        service.executer(datetime(2026, 1, 1), 1)
+        service.executer(datetime(2024, 1, 1), 1)
     with pytest.raises(ErreurApi) as exc:
         service.executer(CHANTIER, 1, [Element.ligne("X-Y")])
     assert exc.value.code == "ELEMENT_INCONNU"

@@ -108,10 +108,13 @@ Sans serveur SMTP joignable, le mail est écrit dans `output/mails/*.eml`.
 ### Météo et exposition du réseau
 
 Détails dans [docs/meteo.md](docs/meteo.md). Prévisions Open-Meteo (gratuit, sans clé) : seule une
-grille régulière est envoyée, jamais la position des postes. `source=scenario` simule un orage
-fictif qui traverse l'île (démo).
+grille régulière est envoyée, jamais la position des postes. Les heures de m-3 à j+5 sont
+conservées dans `data/meteo.db`, tenue à jour par l'API (tâche de fond horaire). `source=scenario`
+simule un orage fictif qui traverse l'île (démo).
 
 ```bash
+curl "localhost:8000/meteo/plage"
+curl "localhost:8000/meteo/grille?variables=wind_gusts_10m&debut=2026-10-20T00:00:00&fin=2026-10-22T23:00:00"
 curl "localhost:8000/meteo/trajectoires?source=scenario"
 curl -X POST localhost:8000/meteo/alertes -H 'content-type: application/json' \
      -d '{"source": "prevision", "consignations": [{"type": "ligne", "id": "Poste24-Poste34"}]}'

@@ -1,5 +1,5 @@
 /**
- * Couches deck.gl de la météo, à l'instant choisi dans le panneau Météo (heures, éventuellement
+ * Couches deck.gl de la météo, à l'heure affichée (heures, éventuellement
  * fractionnaires : les champs sont interpolés entre deux heures, l'animation est continue).
  *
  *  - 2D, façon carte météo : icônes d'orage et de vent violent seulement (rien par temps calme),

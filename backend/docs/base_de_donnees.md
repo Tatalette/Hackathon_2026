@@ -1,16 +1,17 @@
 # Bases de données
 
-Trois bases **SQLite** (des fichiers, aucune installation de serveur) :
+Bases **SQLite** (des fichiers, aucune installation de serveur) :
 
 | Fichier | Contenu | Accès de l'API | Migrations |
 |---|---|---|---|
 | `data/htb.db` (principale) | réseau, prévisionnel 2027, planning, contraintes, conso, consignations manuelles | lecture seule | `migrations/principale/` |
-| `data/historique.db` | séries horaires 2025 et transits | lecture seule | `migrations/historique/` |
-| `data/simulation.db` | scénarios de catastrophe, trajets (voir [simulation.md](simulation.md)) | lecture **et écriture** | `migrations/simulation/` |
+| `data/historique.db` | séries horaires 2025, 2026 (copie fictive de 2025) et transits | lecture seule | `migrations/historique/` |
+| `data/simulation.db` | scénarios de catastrophe, trajets (voir [simulation.md](simulation.md)), réseau du mode simulation de l'interface | lecture **et écriture** | `migrations/simulation/` |
+| `data/meteo.db` | météo horaire Open-Meteo de m-3 à j+5 (voir [meteo.md](meteo.md)) | lecture **et écriture** | `migrations/meteo/` |
 
 Les deux premières sont reconstruites à partir de l'Excel des coachs ; elles peuvent être
 **consultées en SQL** et **modifiées sans code** (CSV, consignations manuelles). La base de
-simulation est créée automatiquement au premier scénario.
+simulation est créée automatiquement au premier scénario, la base météo au démarrage de l'API.
 
 ## Démarrage rapide
 
@@ -84,10 +85,38 @@ SELECT * FROM v_statistiques_lignes ORDER BY taux_indisponibilite_pct DESC LIMIT
 Pour croiser avec le réseau dans DB Browser : `ATTACH 'data/htb.db' AS reseau;` puis
 `SELECT ... FROM v_statistiques_lignes s JOIN reseau.ligne l ON l.id = s.ligne_id`.
 
+**2026, année fictive** (présentation) : copie heure pour heure de 2025 (disponibilités des lignes
+et transits), dans les mêmes tables et la même série `histo`. L'historique couvre donc 2025 et
+2026 (`timeline.sources.histo: [2025, 2026]`). La copie est refaite à chaque import de l'Excel,
+d'après `timeline.annees_fictives` (`{2026: 2025}`), ou à la demande, sans réimporter :
+
+```bash
+uv run python scripts/generer_annees_fictives.py
+```
+
 ## Base de simulation (`data/simulation.db`)
 
 Tables `scenario`, `scenario_ouvrage`, `scenario_resultat`, `trajet`, `meteo_cache` et la vue `v_scenarios` (synthèse : ouvrages perdus, postes coupés, MW, déficit,
 accès le plus long). Détails dans [simulation.md](simulation.md).
+
+Le **mode simulation de l'interface** y enregistre le réseau HTB modifié (postes ajoutés, déplacés,
+renommés, lignes ajoutées, supprimées ou forcées en / hors service) : tables `sim_poste`,
+`sim_ligne` (`hors_service` NULL = suit la timeline) et `sim_reseau_maj` (date du dernier
+enregistrement). Il est rechargé en revenant en simulation ; la base réelle n'est jamais modifiée.
+Routes : `GET` / `PUT` / `DELETE /simulation/reseau`.
+
+## Base météo (`data/meteo.db`)
+
+Table `meteo_horaire` : une ligne par heure et par nœud de la grille Open-Meteo (jamais la position
+des postes), avec vent moyen, rafales, direction, pluie, CAPE et code temps. Elle couvre de m-3
+(92 jours) à j+5 ; les heures passées sont des analyses, les heures à venir des prévisions.
+Table `meteo_maj` : journal des téléchargements (période, nature `recent` ou `historique`,
+nombre de lignes, statut). Tenue à jour par l'API (voir [meteo.md](meteo.md)).
+
+```sql
+-- Rafale maximale de chaque jour enregistré
+SELECT substr(ts, 1, 10) AS jour, MAX(wind_gusts_10m) FROM meteo_horaire GROUP BY jour;
+```
 
 ## Vues prêtes à l'emploi (base principale)
 

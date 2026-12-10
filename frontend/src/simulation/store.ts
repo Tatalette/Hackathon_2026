@@ -1,6 +1,6 @@
 /**
  * État du mode simulation : réseau modifié localement, outil en cours (déplacer, relier) et
- * menu contextuel ouvert. Rien n'est persistant ni envoyé au backend.
+ * menu contextuel ouvert. Le réseau est enregistré dans la base de simulation (voir persistance.ts).
  */
 import { create } from 'zustand';
 import { type SimNetwork, type SimPoste, nouvelIdPoste, sontRelies } from './model';

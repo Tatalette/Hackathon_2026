@@ -218,3 +218,35 @@ export interface MeteoGrille {
   unites: Record<string, string>;
   valeurs: Record<string, number[][][]>;
 }
+
+/** `GET /meteo/plage` : période couverte par la météo enregistrée (m-3 → j+5). */
+export interface MeteoPlage {
+  debut: string | null;
+  fin: string | null;
+  maintenant: string;
+  modele: string;
+  mis_a_jour_le: string | null;
+}
+
+/** Fenêtre de la grille demandée au backend (heures locales ISO, bornes incluses). */
+export interface FenetreMeteo {
+  debut: string;
+  fin: string;
+}
+
+/* ------------------------------------------------------------------ */
+/* GET / PUT /simulation/reseau : réseau du mode simulation            */
+/* ------------------------------------------------------------------ */
+
+export interface SimReseauApi {
+  postes: { id: string; name: string; lon: number; lat: number; is_source: boolean }[];
+  lignes: {
+    id: string;
+    poste_a: string;
+    poste_b: string;
+    hors_service: boolean | null;
+    origine: LigneProperties | null;
+  }[];
+  /** Date du dernier enregistrement (réponse du GET seulement). */
+  enregistre_le?: IsoDateTime;
+}

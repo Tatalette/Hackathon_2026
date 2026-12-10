@@ -1,5 +1,5 @@
 /**
- * Mode simulation : copie locale et modifiable du réseau. Rien n'est envoyé au backend ;
+ * Mode simulation : copie modifiable du réseau, enregistrée dans la base de simulation ;
  * le réseau réel reste intact et réapparaît en quittant la simulation.
  * Fonctions pures : passage réseau ⇄ modèle éditable, et état du réseau simulé.
  */

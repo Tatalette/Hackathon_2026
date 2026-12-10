@@ -6,7 +6,7 @@ Les grilles sont fabriquées à la main pour que les résultats se vérifient de
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import httpx
@@ -29,7 +29,7 @@ from backend.core.meteo import (
     valeurs_au_point,
 )
 from backend.core.meteo_scenario import ScenarioOrage
-from backend.data.meteo_open_meteo import ClientOpenMeteo, MeteoIndisponible
+from backend.data.meteo_open_meteo import ClientOpenMeteo, Limiteur, MeteoIndisponible, tranches
 
 from .test_alertes import cfg, service  # noqa: F401  (fixtures partagées : base jouet)
 
@@ -126,64 +126,82 @@ def test_scenario_suivi_vitesse_et_cap() -> None:
 
 def _reponse_open_meteo(requete: httpx.Request) -> httpx.Response:
     lats = requete.url.params["latitude"].split(",")
-    corps = [{"hourly": {"time": ["2026-12-10T00:00", "2026-12-10T01:00"],
+    jour = requete.url.params["start_date"]
+    corps = [{"hourly": {"time": [f"{jour}T00:00", f"{jour}T01:00"],
                          **{v: [float(k), float(k) + 0.5] for v in VARIABLES}}} for k in range(len(lats))]
     return httpx.Response(200, json=corps)
 
 
-def _cfg_client(tmp_path: Path) -> dict:
-    return {"api_url": "https://meteo.test/v1/forecast", "forecast_days": 3, "models": "best_match",
-            "timezone": "Europe/Paris", "cache_ttl_min": 60}
+def _cfg_client() -> dict:
+    return {"api_url": "https://meteo.test/v1/forecast", "models": "best_match", "timezone": "Europe/Paris"}
 
 
-def test_client_ordre_des_points_cache_et_confidentialite(tmp_path: Path) -> None:
+def test_client_ordre_des_points_periode_et_confidentialite() -> None:
     appels = []
 
     def transport(req: httpx.Request) -> httpx.Response:
         appels.append(req)
         return _reponse_open_meteo(req)
 
-    client = ClientOpenMeteo(_cfg_client(tmp_path), tmp_path, httpx.Client(transport=httpx.MockTransport(transport)))
+    client = ClientOpenMeteo(_cfg_client(), httpx.Client(transport=httpx.MockTransport(transport)))
     lats, lons = np.array([41.9, 42.0]), np.array([9.0, 9.1, 9.2])
-    g = client.previsions(lats, lons)
+    g = client.periode(lats, lons, date(2026, 12, 9), date(2026, 12, 15))
     assert g.champs["wind_gusts_10m"].shape == (2, 2, 3)
     assert g.champs["wind_gusts_10m"][1, 1, 2] == 5.5        # 6e point (42.0, 9.2), 2e heure
     # Seuls les points de grille partent vers le service externe.
     assert appels[0].url.params["latitude"] == "41.9000,41.9000,41.9000,42.0000,42.0000,42.0000"
-    client.previsions(lats, lons)
-    assert len(appels) == 1                                   # 2e appel servi par le cache
+    assert (appels[0].url.params["start_date"], appels[0].url.params["end_date"]) == ("2026-12-09", "2026-12-15")
+    with pytest.raises(ValueError):
+        client.periode(lats, lons, date(2026, 12, 1), date(2026, 12, 15))   # plus de 14 jours
 
 
-def test_client_injoignable(tmp_path: Path) -> None:
+def test_client_injoignable() -> None:
     def panne(req: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError("hors ligne", request=req)
 
-    reglages = {**_cfg_client(tmp_path), "cache_ttl_min": 0}
-    lats, lons = np.array([42.0]), np.array([9.0])
-    en_panne = ClientOpenMeteo(reglages, tmp_path, httpx.Client(transport=httpx.MockTransport(panne)))
+    en_panne = ClientOpenMeteo(_cfg_client(), httpx.Client(transport=httpx.MockTransport(panne)))
     with pytest.raises(MeteoIndisponible):
-        en_panne.previsions(lats, lons)
-    en_service = httpx.Client(transport=httpx.MockTransport(_reponse_open_meteo))
-    ClientOpenMeteo(reglages, tmp_path, en_service).previsions(lats, lons)
-    assert en_panne.previsions(lats, lons).champs["wind_gusts_10m"].shape == (2, 1, 1)   # cache périmé réutilisé
+        en_panne.periode(np.array([42.0]), np.array([9.0]), date(2026, 12, 10), date(2026, 12, 10))
+
+
+def test_limiteur_et_tranches() -> None:
+    t = [0.0]
+    attentes = []
+
+    def dormir(s: float) -> None:
+        attentes.append(s)
+        t[0] += s
+
+    lim = Limiteur(500, horloge=lambda: t[0], dormir=dormir)
+    lim.attendre(300)
+    lim.attendre(200)
+    assert attentes == []
+    lim.attendre(100)                           # 600 > 500 sur la minute : attente
+    assert attentes and t[0] >= 60
+    assert tranches(date(2026, 9, 9), date(2026, 10, 6)) == [
+        (date(2026, 9, 23), date(2026, 10, 6)), (date(2026, 9, 9), date(2026, 9, 22))]
 
 
 # --- Service et API sur la base jouet -------------------------------------------------------
 
 class ClientFixe:
-    """Remplace Open-Meteo : renvoie toujours la même grille."""
+    """Remplace Open-Meteo : renvoie toujours la même grille, quelle que soit la période."""
+
+    modele = "test"
 
     def __init__(self, g: GrilleMeteo):
         self.g = g
+        self.periodes: list[tuple[date, date]] = []
 
-    def previsions(self, lats, lons) -> GrilleMeteo:
+    def periode(self, lats, lons, debut: date, fin: date) -> GrilleMeteo:
+        self.periodes.append((debut, fin))
         return self.g
 
 
 @pytest.fixture
 def cfg_meteo(cfg: dict, tmp_path: Path) -> dict:  # noqa: F811
     cfg["meteo"] = {**cfg["meteo"], "grille": {"lat_min": 41.8, "lat_max": 42.2, "lon_min": 8.9, "lon_max": 9.4,
-                                               "pas_deg": 0.1}, "cache_dir": str(tmp_path / "cache"),
+                                               "pas_deg": 0.1},
                     "api_url": "http://127.0.0.1:1/injoignable", "timeout_s": 1}
     return cfg
 
@@ -227,3 +245,65 @@ def test_api_meteo(cfg_meteo: dict) -> None:
     rep = client.post("/meteo/alertes", json={"source": "prevision"})
     assert rep.status_code == 503 and rep.json()["error"]["code"] == "METEO_INDISPONIBLE"
     assert client.get("/meteo/grille?variables=inconnue").json()["error"]["code"] == "VARIABLE_INCONNUE"
+
+
+# --- Base météo : m-3 → j+5 -----------------------------------------------------------------
+
+class ClientPeriode:
+    """Open-Meteo simulé : rafale = jour du mois, pour chaque heure des jours demandés."""
+
+    modele = "open-meteo:test"
+
+    def __init__(self) -> None:
+        self.periodes: list[tuple[date, date]] = []
+        self.en_panne = False
+
+    def periode(self, lats, lons, debut: date, fin: date) -> GrilleMeteo:
+        if self.en_panne:
+            raise MeteoIndisponible("hors ligne")
+        self.periodes.append((debut, fin))
+        n = ((fin - debut).days + 1) * 24
+        instants = tuple(datetime.combine(debut, datetime.min.time()) + timedelta(hours=k) for k in range(n))
+        champs = {v: np.zeros((n, len(lats), len(lons))) for v in VARIABLES}
+        champs["wind_gusts_10m"] = np.array([np.full((len(lats), len(lons)), t.day) for t in instants], dtype=float)
+        return GrilleMeteo(instants, lats, lons, champs, "prevision", self.modele)
+
+
+def test_base_meteo_de_m3_a_j5(service: ServiceSurcharges, cfg_meteo: dict, tmp_path: Path) -> None:  # noqa: F811
+    cfg_meteo["paths"] = {**cfg_meteo["paths"], "database_meteo": str(tmp_path / "meteo.db")}
+    cfg_meteo["meteo"] = {**cfg_meteo["meteo"], "jours_passes": 20, "forecast_days": 6}
+    horloge = [datetime(2026, 12, 10, 14, 25)]
+    client = ClientPeriode()
+    meteo = ServiceMeteo(service, cfg_meteo, client, horloge=lambda: horloge[0])
+
+    # Première demande : hier → j+5 téléchargé et enregistré
+    plage = meteo.plage_dict()
+    assert client.periodes == [(date(2026, 12, 9), date(2026, 12, 15))]
+    assert (plage["debut"], plage["fin"]) == ("2026-12-09T00:00:00", "2026-12-15T23:00:00")
+    # Historique : jours manquants par tranches de 14 jours, de la plus récente à la plus ancienne
+    assert meteo.completer_historique() == 2
+    assert client.periodes[1:] == [(date(2026, 11, 25), date(2026, 12, 8)), (date(2026, 11, 20), date(2026, 11, 24))]
+    assert meteo.completer_historique() == 0                       # rien de plus à télécharger
+    assert meteo.plage_dict()["debut"] == "2026-11-20T00:00:00"     # m-3 (ici 20 jours)
+
+    # Une fenêtre quelconque de la période, servie depuis la base
+    g = meteo.grille_dict("prevision", ["wind_gusts_10m"], debut=datetime(2026, 11, 30, 22),
+                          fin=datetime(2026, 12, 1, 1))
+    assert g["instants"][0] == "2026-11-30T22:00:00" and len(g["instants"]) == 4
+    assert [v[0][0] for v in g["valeurs"]["wind_gusts_10m"]] == [30, 30, 1, 1]
+    assert len(client.periodes) == 3                                # aucun appel : moins d'une heure
+    with pytest.raises(Exception, match="8 jours"):
+        meteo.grille_dict("prevision", debut=datetime(2026, 11, 20), fin=datetime(2026, 12, 15))
+
+    # Une heure plus tard, Open-Meteo en panne : la base est servie telle quelle
+    horloge[0] += timedelta(hours=1)
+    client.en_panne = True
+    assert meteo.grille_dict("prevision", ["wind_gusts_10m"])["instants"][0] == "2026-12-10T00:00:00"
+
+    # Le lendemain, les jours au-delà de m-3 sont supprimés
+    horloge[0] += timedelta(days=1)
+    client.en_panne = False
+    meteo.assurer_a_jour()
+    meteo.completer_historique()
+    assert meteo.plage_dict()["debut"] == "2026-11-21T00:00:00"
+    assert meteo.plage_dict()["fin"] == "2026-12-16T23:00:00"

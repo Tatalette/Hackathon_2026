@@ -108,13 +108,13 @@ exactement avec ces altitudes. Hors ligne, la 3D se limite à incliner la carte.
 
 ### Météo
 
-Le panneau **Météo** (colonne de gauche) affiche la météo du backend (`GET /meteo/grille`, toutes
-les variables) sur la carte. Elle a sa propre échelle de temps, indépendante de la timeline du
-réseau : les 72 h de prévision Open-Meteo, ou les heures du scénario d'orage fictif (démonstration).
-Le temps est **continu** : curseur au pas de 6 minutes, flèches d'heure en heure et lecture fluide
-(une heure toutes les 1,5 s). Entre deux heures, les valeurs sont interpolées (direction du vent
-sur le cercle, code temps à l'heure la plus proche) et les orages, suivis d'une heure à l'autre,
-glissent au lieu de sauter ; un orage qui naît ou se dissipe apparaît ou s'efface en fondu.
+Le bouton **Météo**, au-dessus de « Calques » en bas à gauche, affiche ou masque la météo du
+backend (`GET /meteo/grille`, toutes les variables) sur la carte : éclairé quand elle est affichée,
+assombri sinon. La carte montre l'heure courante, prise dans la prévision Open-Meteo que le
+backend enregistre de m-3 à j+5 (`GET /meteo/plage`) ; la grille est chargée par fenêtre de trois
+jours (veille, jour et lendemain). Entre deux heures, les valeurs sont interpolées (direction du
+vent sur le cercle, code temps à l'heure la plus proche) et les orages, suivis d'une heure à
+l'autre, glissent au lieu de sauter ; un orage qui naît ou se dissipe apparaît ou s'efface en fondu.
 
 - **2D, façon carte météo** : une icône par zone d'environ 30 km sur l'île, seulement pour
   l'orage et le vent violent (rien par temps calme), avec la rafale en km/h écrite en blanc, sans
@@ -139,7 +139,7 @@ glissent au lieu de sauter ; un orage qui naît ou se dissipe apparaît ou s'eff
   (« +2 » s'il y en a d'autres). Sa couleur suit la rafale de l'ouvrage le plus exposé : jaune de
   70 à 90 km/h, orange de 90 à 110 km/h, rouge au-delà de 110 km/h ; ses traits et ses cibles
   prennent la même couleur. En 2D, une cible marque chaque ouvrage menacé ; en 3D, le panneau
-  flotte au-dessus du sol et des traits le relient aux ouvrages, dont la cible bat doucement. Le calcul suit le temps continu du panneau Météo : les panneaux apparaissent et
+  flotte au-dessus du sol et des traits le relient aux ouvrages, dont la cible bat doucement. Le calcul suit le temps continu de la météo : les panneaux apparaissent et
   disparaissent avec le vent.
 
 La précision des données reste celle de la grille du backend (0,1°, environ 11 km). Une grille

@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from ..core.models import Element, TypeElement
 
@@ -77,3 +77,39 @@ class ScenarioIn(BaseModel):
     nom: str = Field(default="", max_length=120)
     auteur: str = Field(default="", max_length=60)
 
+
+
+class SimPosteIn(BaseModel):
+    id: str = Field(min_length=1, max_length=64)
+    name: str = Field(max_length=200)
+    lon: float = Field(ge=-180, le=180)
+    lat: float = Field(ge=-90, le=90)
+    is_source: bool
+
+
+class SimLigneIn(BaseModel):
+    id: str = Field(min_length=1, max_length=130)
+    poste_a: str
+    poste_b: str
+    hors_service: bool | None = None
+    origine: dict | None = None
+
+
+class SimReseauIn(BaseModel):
+    """Réseau HTB modifié dans le mode simulation de l'interface (copie complète)."""
+
+    postes: list[SimPosteIn] = Field(max_length=5000)
+    lignes: list[SimLigneIn] = Field(max_length=20000)
+
+    @model_validator(mode="after")
+    def _coherent(self) -> SimReseauIn:
+        ids = [p.id for p in self.postes]
+        if len(set(ids)) != len(ids):
+            raise ValueError("identifiants de postes en double")
+        if len({lg.id for lg in self.lignes}) != len(self.lignes):
+            raise ValueError("identifiants de lignes en double")
+        connus = set(ids)
+        inconnus = {x for lg in self.lignes for x in (lg.poste_a, lg.poste_b)} - connus
+        if inconnus:
+            raise ValueError(f"lignes reliées à des postes absents : {', '.join(sorted(inconnus))}")
+        return self
