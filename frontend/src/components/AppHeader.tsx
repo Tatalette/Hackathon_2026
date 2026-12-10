@@ -35,10 +35,7 @@ export function AppHeader({
     <header className="app-header">
       <div className="app-header__marque">
         <img className="app-header__logo" src={logoEdf} alt="EDF" />
-        <h1>
-          Réseau HTB Corse
-          <span className="app-header__sous-titre">Analyse N-1</span>
-        </h1>
+        <h1>Réseau HTB Corse</h1>
       </div>
       <div className="app-header__badges">
         {offlineMap && <span className="badge">Fond de carte hors ligne</span>}

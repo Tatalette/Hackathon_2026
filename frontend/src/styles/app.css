@@ -1858,12 +1858,6 @@ fieldset.panel > legend.panel__title ~ * {
   letter-spacing: -0.01em;
 }
 
-.app-header__sous-titre {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--edf-bleu-clair);
-}
-
 /* Titres des widgets : bleu EDF, repère orange. */
 .panel__title {
   display: flex;
