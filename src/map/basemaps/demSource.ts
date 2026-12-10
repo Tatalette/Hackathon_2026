@@ -38,6 +38,15 @@ export const demRasterSource: RasterDEMSourceSpecification = {
   attribution: DEM_ATTRIBUTION,
 };
 
+/** Identifiant de la source utilisée par `map.setTerrain` en 3D. */
+export const TERRAIN_SOURCE_ID = 'relief-3d';
+
+/**
+ * Source dédiée au terrain 3D. MapLibre recommande de ne pas réutiliser pour le terrain la source
+ * de l'ombrage ; elle partage néanmoins le cache des tuiles.
+ */
+export const terrainSource: RasterDEMSourceSpecification = { ...demRasterSource };
+
 /** Source vectorielle des courbes de niveau : [mineure, majeure] en mètres selon le zoom. */
 export const contourSource: VectorSourceSpecification = {
   type: 'vector',

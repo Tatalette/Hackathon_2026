@@ -14,11 +14,14 @@ import { createNomsLayer } from './layers/nomsLayer';
 import { createPlacesLayers } from './layers/placesLayers';
 import { createPostesLayer } from './layers/postesLayer';
 import { SOMMETS, VILLES } from './places';
+import type { Terrain3D } from './terrain/terrain3d';
 
 export function useNetworkLayers(
   network: NetworkGeoJson | undefined,
   config: UiConfig | undefined,
   offline: boolean,
+  /** Relief en 3D ; `null` en 2D (ou tant que les altitudes ne sont pas calculées). */
+  terrain: Terrain3D | null,
 ) {
   const visible = useUiStore((s) => s.visibleLayers);
   const baseMap = useUiStore((s) => s.baseMap);
@@ -29,8 +32,20 @@ export function useNetworkLayers(
 
   return useMemo(() => {
     const places = [
-      ...createPlacesLayers({ id: 'villes', places: VILLES, theme, visible: visible.villes }),
-      ...createPlacesLayers({ id: 'sommets', places: SOMMETS, theme, visible: visible.sommets }),
+      ...createPlacesLayers({
+        id: 'villes',
+        places: VILLES,
+        theme,
+        visible: visible.villes,
+        terrain,
+      }),
+      ...createPlacesLayers({
+        id: 'sommets',
+        places: SOMMETS,
+        theme,
+        visible: visible.sommets,
+        terrain,
+      }),
     ];
     if (!split || !config) return places;
 
@@ -45,13 +60,15 @@ export function useNetworkLayers(
         lignes: split.lignes,
         getColor: () => ligneColor,
         visible: visible.lignes,
+        terrain,
       }),
       createPostesLayer({
         postes: split.postes,
         getColor: () => posteColor,
         visible: visible.postes,
+        terrain,
       }),
-      createNomsLayer({ postes: split.postes, theme, visible: visible.noms }),
+      createNomsLayer({ postes: split.postes, theme, visible: visible.noms, terrain }),
     ];
-  }, [split, config, visible, theme]);
+  }, [split, config, visible, theme, terrain]);
 }

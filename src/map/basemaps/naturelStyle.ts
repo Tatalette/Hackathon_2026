@@ -3,7 +3,7 @@
  * bathymétrie bleue et ombrage du relief. Rendu proche d'une vue aérienne, sans imagerie.
  */
 import type { StyleSpecification } from 'maplibre-gl';
-import { demRasterSource } from './demSource';
+import { demRasterSource, TERRAIN_SOURCE_ID, terrainSource } from './demSource';
 import { seaMaskLayer } from './seaMask';
 
 export const NATUREL_SEA = '#2f6f9f';
@@ -11,7 +11,7 @@ export const NATUREL_SEA = '#2f6f9f';
 export function buildNaturelStyle(): StyleSpecification {
   return {
     version: 8,
-    sources: { dem: demRasterSource },
+    sources: { dem: demRasterSource, [TERRAIN_SOURCE_ID]: terrainSource },
     layers: [
       { id: 'fond', type: 'background', paint: { 'background-color': NATUREL_SEA } },
       {

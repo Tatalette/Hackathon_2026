@@ -1,26 +1,33 @@
 import { ScatterplotLayer, TextLayer } from '@deck.gl/layers';
 import type { Place } from '../places';
 import type { LabelTheme } from '../labelTheme';
+import { placeAltitude, type Terrain3D } from '../terrain/terrain3d';
 
 export interface PlacesLayersOptions {
   id: 'villes' | 'sommets';
   places: Place[];
   theme: LabelTheme;
   visible: boolean;
+  /** Relief en 3D ; `null` en 2D. */
+  terrain: Terrain3D | null;
 }
 
 /**
  * Repères du fond de carte (villes, sommets) : un petit cercle + un libellé au-dessus.
  * Les sommets sont plus discrets que les villes pour ne pas concurrencer le réseau.
  */
-export function createPlacesLayers({ id, places, theme, visible }: PlacesLayersOptions) {
+export function createPlacesLayers({ id, places, theme, visible, terrain }: PlacesLayersOptions) {
   const isCity = id === 'villes';
+  const getPosition = (d: Place): [number, number] | [number, number, number] =>
+    terrain ? [d.lon, d.lat, placeAltitude(terrain, d.name)] : [d.lon, d.lat];
+
   return [
     new ScatterplotLayer<Place>({
       id: `${id}-points`,
       data: places,
       visible,
-      getPosition: (d) => [d.lon, d.lat],
+      billboard: terrain !== null,
+      getPosition,
       getRadius: isCity ? 3.5 : 2.5,
       radiusUnits: 'pixels',
       getFillColor: [255, 255, 255, 255],
@@ -28,12 +35,13 @@ export function createPlacesLayers({ id, places, theme, visible }: PlacesLayersO
       getLineColor: [20, 30, 45, 255],
       lineWidthUnits: 'pixels',
       getLineWidth: 1.5,
+      updateTriggers: { getPosition: terrain },
     }),
     new TextLayer<Place>({
       id: `${id}-noms`,
       data: places,
       visible,
-      getPosition: (d) => [d.lon, d.lat],
+      getPosition,
       getText: (d) => d.name,
       getSize: isCity ? 13 : 11,
       getColor: isCity ? theme.placeText : theme.placeTextMuted,
@@ -45,6 +53,7 @@ export function createPlacesLayers({ id, places, theme, visible }: PlacesLayersO
       fontSettings: { sdf: true },
       outlineWidth: 4,
       outlineColor: theme.placeOutline,
+      updateTriggers: { getPosition: terrain },
     }),
   ];
 }

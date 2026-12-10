@@ -29,4 +29,4 @@ export function styleFor(id: BaseMapId, offline: boolean): StyleSpecification {
   return offline ? buildOfflineStyle() : BASEMAPS[id].build();
 }
 
-export { isDemReachable } from './demSource';
+export { isDemReachable, TERRAIN_SOURCE_ID } from './demSource';

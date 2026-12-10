@@ -235,3 +235,27 @@ body,
   font-size: 12px;
   color: var(--muted);
 }
+
+/* Curseur (exagération du relief). */
+.slider {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 10px;
+}
+
+.slider__label {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.slider__label strong {
+  color: var(--text);
+}
+
+.slider input {
+  width: 100%;
+  accent-color: #f0b429;
+}

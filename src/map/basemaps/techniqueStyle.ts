@@ -3,7 +3,7 @@
  * Lisible et sobre : le réseau électrique ressort par contraste.
  */
 import type { StyleSpecification } from 'maplibre-gl';
-import { contourSource, demRasterSource } from './demSource';
+import { contourSource, demRasterSource, TERRAIN_SOURCE_ID, terrainSource } from './demSource';
 import { seaMaskLayer } from './seaMask';
 
 export const TECHNIQUE_SEA = '#0b2540';
@@ -11,7 +11,7 @@ export const TECHNIQUE_SEA = '#0b2540';
 export function buildTechniqueStyle(): StyleSpecification {
   return {
     version: 8,
-    sources: { dem: demRasterSource, contours: contourSource },
+    sources: { dem: demRasterSource, contours: contourSource, [TERRAIN_SOURCE_ID]: terrainSource },
     layers: [
       { id: 'fond', type: 'background', paint: { 'background-color': TECHNIQUE_SEA } },
       {
