@@ -5,8 +5,11 @@ une consommation reçoit des postes sources HTA dimensionnés sur sa pointe rée
 consommation hebdomadaire du poste module les charges. Tout le reste est inventé, mais
 dimensionné comme le ferait un exploitant :
 
-* départs radiaux partant du poste source, découpés en tronçons, avec des postes de distribution
-  HTA/BT (charges) aux nœuds ;
+* chaque commune (table ``commune`` de la base principale) est rattachée au poste HTB alimenté le plus
+  proche ; la pointe du poste est répartie entre ses communes au prorata de la population, et une
+  grande commune est découpée en quartiers ;
+* les départs relient des communes de proche en proche, du poste source vers la plus éloignée : chaque
+  nœud est une commune, chaque départ se termine sur une commune et chaque commune est desservie ;
 * sections choisies d'après le courant à transporter (marge pour les reprises en secours), puis
   renforcées tant que la tension en bout de départ est trop basse à la pointe ;
 * bouclages normalement ouverts entre extrémités de départs voisins (réalimentation après incident) ;
@@ -45,7 +48,6 @@ SEED = 2026
 DEBUT = datetime(2027, 3, 10)
 JOURS = 7
 
-TYPES_ZONE = ["urbain", "rural", "montagne"]
 REGIMES_NEUTRE = ["compense", "impédant", "isolé"]
 TYPES_POSTE_DISTRIB = ["cabine", "pylone", "prefabrique", "souterrain"]
 CAUSES_INCIDENT = [
@@ -122,83 +124,175 @@ def generer_postes_hta(postes_htb: list[PosteHTB], rng: random.Random) -> list[d
             postes.append({
                 "id": f"PHTA-{htb.id}-{i:02d}", "poste_htb_id": htb.id, "tension_kv": tension,
                 "puissance_mva": puissance, "lat": round(lat, 5), "lon": round(lon, 5),
-                "consigne_pu": rng.choice([1.02, 1.03, 1.04]), "_pointe_mw": part,
+                "consigne_pu": rng.choice([1.02, 1.03, 1.04]),
             })
     return postes
 
 
-def generer_departs(postes_hta: list[dict], rng: random.Random) -> list[dict]:
-    departs = []
+UNITE_MAX_KW = 3500.0       # au-delà, une commune est découpée en quartiers desservis par des départs distincts
+DEPART_MAX_KW = 6000.0      # charge de pointe maximale d'un départ
+DEPART_MAX_COMMUNES = 7
+CHARGE_MIN_COMMUNE_KW = 40.0
+DETOUR = 1.2                # longueur de ligne / distance à vol d'oiseau
+ECART_MAX_KM = 12.0         # une commune plus éloignée de toutes celles d'un départ ouvre un nouveau départ
+
+
+@dataclass(frozen=True)
+class CommuneHTA:
+    code_insee: str
+    nom: str
+    lat: float
+    lon: float
+    population: int
+    surface_ha: float | None = None
+
+    @property
+    def zone(self) -> str:
+        """Urbain, rural ou montagne d'après la densité (hab/km²)."""
+        densite = self.population / (self.surface_ha / 100) if self.surface_ha else 0
+        return "urbain" if densite >= 300 else "rural" if densite >= 25 else "montagne"
+
+
+def lire_communes(base_htb: Path) -> list[CommuneHTA]:
+    """Communes importées dans la base principale (scripts/import_communes.py)."""
+    cx = sqlite3.connect(f"{base_htb.resolve().as_uri()}?mode=ro", uri=True)
+    try:
+        lignes = cx.execute("SELECT code_insee, nom, lat, lon, COALESCE(population, 0), surface_ha FROM commune "
+                            "ORDER BY code_insee").fetchall()
+    except sqlite3.OperationalError:
+        lignes = []
+    finally:
+        cx.close()
+    if not lignes:
+        raise FileNotFoundError("Aucune commune dans la base principale. Lancer d'abord : "
+                                "uv run python scripts/import_communes.py")
+    return [CommuneHTA(*r) for r in lignes]
+
+
+def generer_unites(communes: list[CommuneHTA], postes_htb: list[PosteHTB],
+                   rng: random.Random) -> dict[str, list[dict]]:
+    """Points de livraison par poste HTB : chaque commune est rattachée au poste alimenté le plus proche ;
+    la pointe du poste est répartie entre ses communes au prorata de la population ; une grande commune
+    est découpée en quartiers (un par tranche de ``UNITE_MAX_KW``)."""
+    par_poste: dict[str, list[CommuneHTA]] = {p.id: [] for p in postes_htb}
+    for c in communes:
+        plus_proche = min(postes_htb, key=lambda p: (_km(c.lat, c.lon, p.lat, p.lon), p.id))
+        par_poste[plus_proche.id].append(c)
+    unites: dict[str, list[dict]] = {}
+    for htb in postes_htb:
+        rattachees = par_poste[htb.id]
+        poids = {c.code_insee: max(c.population, 30) for c in rattachees}
+        total = sum(poids.values()) or 1
+        unites[htb.id] = []
+        for c in rattachees:
+            kw = max(CHARGE_MIN_COMMUNE_KW, htb.pointe_mw * 1000 * poids[c.code_insee] / total)
+            n = math.ceil(kw / UNITE_MAX_KW)
+            rayon = min(2.5, 0.4 * math.sqrt(n)) if n > 1 else 0.0  # km, étalement des quartiers
+            for i in range(n):
+                lat, lon = (_deplacer(c.lat, c.lon, rng.uniform(0.3, 1.0) * rayon, 2 * math.pi * i / n)
+                            if n > 1 else (c.lat, c.lon))
+                unites[htb.id].append({"commune": c, "kw": kw / n, "lat": lat, "lon": lon,
+                                       "quartier": i + 1 if n > 1 else None})
+    return unites
+
+
+def _angle(lat0: float, lon0: float, lat: float, lon: float) -> float:
+    return math.atan2((lon - lon0) * math.cos(math.radians(lat0)), lat - lat0)
+
+
+def generer_departs_et_lignes(postes_hta: list[dict], unites: dict[str, list[dict]],
+                              rng: random.Random) -> tuple[list[dict], list[dict], list[dict]]:
+    """Départs reliant des communes de proche en proche, du poste source vers la plus éloignée.
+
+    Chaque nœud est une commune (ou un quartier) : aucun départ ne se termine hors d'une commune, et
+    chaque commune est sur au moins un départ.
+    """
+    departs, lignes, postes = [], [], []
+    par_htb: dict[str, list[dict]] = {}
     for ps in postes_hta:
-        nb = min(10, max(2, round(ps["_pointe_mw"] / rng.uniform(2.5, 4.0))))
-        zones = rng.choices(TYPES_ZONE, weights=[30, 50, 20], k=nb)
-        poids = [rng.uniform(0.5, 1.5) * {"urbain": 1.6, "rural": 1.0, "montagne": 0.5}[z] for z in zones]
-        decalage = rng.uniform(0, 2 * math.pi)
-        for i in range(1, nb + 1):
-            zone = zones[i - 1]
-            did = f"DEP-{ps['id']}-{i:02d}"
-            departs.append({
-                "id": did, "poste_hta_id": ps["id"], "nom": f"Départ HTA {zone[:3].upper()} {did[-5:]}",
-                "longueur_km": round({"urbain": rng.uniform(2, 10), "rural": rng.uniform(8, 25),
-                                      "montagne": rng.uniform(12, 35)}[zone], 2),
-                "nb_postes_distribution": 0,   # fixé à la création des postes de distribution
-                "type_zone": zone, "regime_neutre": rng.choices(REGIMES_NEUTRE, weights=[70, 20, 10])[0],
-                "_pointe_kw": ps["_pointe_mw"] * 1000 * poids[i - 1] / sum(poids),
-                "_cap": decalage + 2 * math.pi * (i - 1) / nb + rng.uniform(-0.3, 0.3),
-                "_tension": ps["tension_kv"],
-            })
-    return departs
-
-
-def generer_lignes_et_postes(departs: list[dict], postes_hta: dict[str, dict],
-                             rng: random.Random) -> tuple[list[dict], list[dict]]:
-    """Tronçons (géométrie, sections provisoires) et postes de distribution avec leur pointe."""
-    lignes, postes = [], []
-    for dep in departs:
-        ps = postes_hta[dep["poste_hta_id"]]
-        nb_troncons = rng.randint(3, 10)
-        longueurs = [rng.uniform(0.5, 1.5) for _ in range(nb_troncons)]
-        longueurs = [dep["longueur_km"] * x / sum(longueurs) for x in longueurs]
-        lat, lon, noeud = ps["lat"], ps["lon"], ps["id"]
-        troncons = []
-        for j, longueur in enumerate(longueurs, start=1):
-            lat, lon = _deplacer(lat, lon, longueur, dep["_cap"] + rng.uniform(-0.35, 0.35))
-            extremite = f"N-{dep['id']}-{j:02d}"
-            aerien = 1 if dep["type_zone"] != "urbain" or rng.random() < 0.2 else 0
-            annee = rng.randint(1970, 2024)
-            troncons.append({
-                "id": "", "depart_id": dep["id"], "origine": noeud, "extremite": extremite,
-                "longueur_km": round(longueur, 3), "section_mm2": SECTIONS[0],
-                "materiau": "cuivre" if annee < 1985 and rng.random() < 0.5 else "aluminium",
-                "aerien": aerien, "tension_kv": dep["_tension"], "annee_pose": annee, "ordre": j,
-                "_lat": lat, "_lon": lon,
-            })
-            noeud = extremite
-        # Postes de distribution ajoutés jusqu'à atteindre la pointe du départ : chacun appelle 45 à 65 %
-        # de sa puissance, et le nombre de clients découle de la charge (1,8 à 3,2 kW par client).
-        zone, total, nb = dep["type_zone"], 0.0, 0
-        while total < dep["_pointe_kw"] or nb == 0:
-            t = rng.choice(troncons)
-            kva = rng.choice({"urbain": [250, 400, 630, 1000], "rural": [100, 160, 250, 400],
-                              "montagne": [50, 100, 160, 250]}[zone])
-            pointe = kva * rng.uniform(0.45, 0.65)
-            postes.append({
-                "id": "", "ligne_id": t, "type_poste": rng.choices(TYPES_POSTE_DISTRIB, weights={
-                    "urbain": [40, 5, 30, 25], "rural": [20, 50, 20, 10], "montagne": [10, 60, 25, 5]}[zone])[0],
-                "puissance_kva": kva, "nb_clients_bt": max(1, round(pointe / rng.uniform(1.8, 3.2))),
-                "lat": round(t["_lat"] + rng.uniform(-0.003, 0.003), 5),
-                "lon": round(t["_lon"] + rng.uniform(-0.003, 0.003), 5),
-                "pointe_kw": round(pointe, 1),
-            })
-            total, nb = total + pointe, nb + 1
-        dep["nb_postes_distribution"] = nb
-        lignes += troncons
+        par_htb.setdefault(ps["poste_htb_id"], []).append(ps)
+    for htb_id, sources in par_htb.items():
+        a_desservir = unites.get(htb_id, [])
+        if not a_desservir:
+            continue
+        # Partage des communes entre les postes sources du même poste HTB, par secteur angulaire.
+        lat0, lon0 = sources[0]["lat"], sources[0]["lon"]
+        a_desservir = sorted(a_desservir, key=lambda u: _angle(lat0, lon0, u["lat"], u["lon"]))
+        total, cumul, groupes = sum(u["kw"] for u in a_desservir), 0.0, [[] for _ in sources]
+        for u in a_desservir:
+            groupes[min(len(sources) - 1, int(cumul / total * len(sources)))].append(u)
+            cumul += u["kw"]
+        for ps, groupe in zip(sources, groupes, strict=True):
+            # Secteurs : on balaie les communes par angle et on ferme un départ quand il est plein.
+            groupe.sort(key=lambda u: _angle(ps["lat"], ps["lon"], u["lat"], u["lon"]))
+            chaines, courant, charge = [], [], 0.0
+            for u in groupe:
+                isolee = courant and min(_km(u["lat"], u["lon"], v["lat"], v["lon"]) for v in courant) > ECART_MAX_KM
+                if courant and (charge + u["kw"] > DEPART_MAX_KW or len(courant) >= DEPART_MAX_COMMUNES or isolee):
+                    chaines.append(courant)
+                    courant, charge = [], 0.0
+                courant.append(u)
+                charge += u["kw"]
+            if courant:
+                chaines.append(courant)
+            for chaine in chaines:
+                departs_ps = sum(1 for d in departs if d["poste_hta_id"] == ps["id"]) + 1
+                did = f"DEP-{ps['id']}-{departs_ps:02d}"
+                chaine.sort(key=lambda u: _km(ps["lat"], ps["lon"], u["lat"], u["lon"]))
+                zone = max(chaine, key=lambda u: u["kw"])["commune"].zone
+                lat, lon, noeud, longueur_tot = ps["lat"], ps["lon"], ps["id"], 0.0
+                for j, u in enumerate(chaine, start=1):
+                    c = u["commune"]
+                    longueur = max(0.3, _km(lat, lon, u["lat"], u["lon"]) * DETOUR)
+                    longueur_tot += longueur
+                    annee = rng.randint(1970, 2024)
+                    extremite = f"N-{did}-{j:02d}"
+                    t = {
+                        "id": "", "depart_id": did, "origine": noeud, "extremite": extremite,
+                        "longueur_km": round(longueur, 3), "section_mm2": SECTIONS[0],
+                        "materiau": "cuivre" if annee < 1985 and rng.random() < 0.5 else "aluminium",
+                        "aerien": 1 if c.zone != "urbain" or rng.random() < 0.2 else 0,
+                        "tension_kv": ps["tension_kv"], "annee_pose": annee, "ordre": j,
+                        "commune_insee": c.code_insee,
+                        "commune_nom": c.nom + (f" (quartier {u['quartier']})" if u["quartier"] else ""),
+                        "_lat": u["lat"], "_lon": u["lon"],
+                    }
+                    lignes.append(t)
+                    postes += _postes_distribution(t, u["kw"], c, rng)
+                    lat, lon, noeud = u["lat"], u["lon"], extremite
+                departs.append({
+                    "id": did, "poste_hta_id": ps["id"],
+                    "nom": f"Départ HTA vers {chaine[-1]['commune'].nom}",
+                    "longueur_km": round(longueur_tot, 2),
+                    "nb_postes_distribution": sum(1 for p in postes if p["ligne_id"]["depart_id"] == did),
+                    "type_zone": zone, "regime_neutre": rng.choices(REGIMES_NEUTRE, weights=[70, 20, 10])[0],
+                })
     for n, lig in enumerate(lignes, start=1):
         lig["id"] = f"LHTA-{n:06d}"
     for n, pd_ in enumerate(postes, start=1):
         pd_["id"] = f"PD-{n:06d}"
         pd_["ligne_id"] = pd_["ligne_id"]["id"]
-    return lignes, postes
+    return departs, lignes, postes
+
+
+def _postes_distribution(troncon: dict, charge_kw: float, commune: CommuneHTA, rng: random.Random) -> list[dict]:
+    """Postes HTA/BT d'une commune (ou d'un quartier) : chacun appelle 45 à 65 % de sa puissance, et le
+    nombre de clients découle de la charge (1,8 à 3,2 kW par client à la pointe)."""
+    zone, total, postes = commune.zone, 0.0, []
+    while total < charge_kw or not postes:
+        kva = rng.choice({"urbain": [250, 400, 630, 1000], "rural": [100, 160, 250, 400],
+                          "montagne": [50, 100, 160, 250]}[zone])
+        pointe = min(kva * rng.uniform(0.45, 0.65), max(charge_kw - total, 5.0))
+        postes.append({
+            "id": "", "ligne_id": troncon, "type_poste": rng.choices(TYPES_POSTE_DISTRIB, weights={
+                "urbain": [40, 5, 30, 25], "rural": [20, 50, 20, 10], "montagne": [10, 60, 25, 5]}[zone])[0],
+            "puissance_kva": kva, "nb_clients_bt": max(1, round(pointe / rng.uniform(1.8, 3.2))),
+            "lat": round(troncon["_lat"] + rng.uniform(-0.003, 0.003), 5),
+            "lon": round(troncon["_lon"] + rng.uniform(-0.003, 0.003), 5),
+            "pointe_kw": round(pointe, 1), "commune_insee": commune.code_insee,
+        })
+        total += pointe
+    return postes
 
 
 def _appliquer_section(lig: dict, section: float) -> None:
@@ -257,7 +351,7 @@ def generer_bouclages(lignes: list[dict], departs: dict[str, dict], rng: random.
         if rng.random() > proba[departs[dep_id]["type_zone"]]:
             continue
         candidats = [(round(_km(fin["_lat"], fin["_lon"], lig["_lat"], lig["_lon"]), 3), lig) for lig in lignes
-                     if lig["depart_id"] != dep_id and lig["tension_kv"] == fin["tension_kv"] and lig["ordre"] >= 2]
+                     if lig["depart_id"] != dep_id and lig["tension_kv"] == fin["tension_kv"]]
         candidats = [c for c in candidats if c[0] <= DISTANCE_MAX_BOUCLAGE_KM]
         if not candidats:
             continue
@@ -362,18 +456,21 @@ def _inserer(cx: sqlite3.Connection, table: str, lignes: list[dict]) -> None:
 
 
 def peupler_base(chemin_db: Path | str | None = None, postes_htb: list[PosteHTB] | None = None,
-                 debut: datetime = DEBUT, jours: int = JOURS, cfg: Mapping | None = None) -> Path:
+                 debut: datetime = DEBUT, jours: int = JOURS, cfg: Mapping | None = None,
+                 communes: list[CommuneHTA] | None = None) -> Path:
     cfg = cfg or get_config()
     chemin_db = Path(chemin_db) if chemin_db else chemin(cfg["paths"].get("database_bt", "data/bt.db"))
-    postes_htb = postes_htb if postes_htb is not None else lire_postes_htb(chemin(cfg["paths"]["database"]))
+    base_htb = chemin(cfg["paths"]["database"])
+    postes_htb = postes_htb if postes_htb is not None else lire_postes_htb(base_htb)
+    communes = communes if communes is not None else lire_communes(base_htb)
     limites = LimitesHTA.depuis_config(cfg.get("hta", {}))
     rng = random.Random(SEED)
 
     postes_hta = generer_postes_hta(postes_htb, rng)
     ps_dict = {p["id"]: p for p in postes_hta}
-    departs = generer_departs(postes_hta, rng)
+    departs, lignes, postes_distrib = generer_departs_et_lignes(postes_hta, generer_unites(communes, postes_htb, rng),
+                                                                rng)
     dep_dict = {d["id"]: d for d in departs}
-    lignes, postes_distrib = generer_lignes_et_postes(departs, ps_dict, rng)
     dimensionner(lignes, postes_distrib, ps_dict, dep_dict)
     bouclages = generer_bouclages(lignes, dep_dict, rng)
     facteurs = [{"poste_htb_id": p.id, "semaine": s, "facteur": round(f, 4)}
@@ -404,7 +501,8 @@ def peupler_base(chemin_db: Path | str | None = None, postes_htb: list[PosteHTB]
         cx.close()
 
     print(f"Base HTA créée : {chemin_db}")
-    for nom, n in (("postes sources HTA", len(postes_hta)), ("départs", len(departs)), ("tronçons", len(lignes)),
+    for nom, n in (("communes desservies", len({lg["commune_insee"] for lg in lignes})),
+                   ("postes sources HTA", len(postes_hta)), ("départs", len(departs)), ("tronçons", len(lignes)),
                    ("postes de distribution", len(postes_distrib)), ("bouclages", len(bouclages)),
                    ("états horaires", len(etats)), ("incidents", len(incidents))):
         print(f"  {nom:25s} : {n:>8,}")

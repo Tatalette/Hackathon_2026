@@ -62,7 +62,7 @@ Détails dans [docs/base_de_donnees.md](docs/base_de_donnees.md).
 | Ajouter une consignation à la main | `uv run python scripts/consignations.py ajouter --ligne ... --debut ... --fin ...` |
 | Corriger une table dans Excel | `scripts/export_csv.py` puis `scripts/import_csv.py` |
 | Régénérer le jeu de démo anonymisé | `uv run python scripts/make_demo_dataset.py` |
-| Générer le réseau HTA fictif (tensions calculées) | `uv run python scripts/generate_hta.py` |
+| Générer le réseau HTA fictif (tensions calculées, une ligne par commune ; après `import_communes.py`) | `uv run python scripts/generate_hta.py` |
 | Importer les communes de Corse (geo.api.gouv.fr) | `uv run python scripts/import_communes.py` (hors ligne : `--fichier`) |
 
 ### Endpoints

@@ -55,9 +55,9 @@ def departs(repo: Repo, poste_hta_id: str | None = None) -> list[dict[str, Any]]
     return repo.departs(poste_hta_id)
 
 
-@router.get("/lignes", summary="Lignes (tronçons) HTA")
-def lignes(repo: Repo, depart_id: str | None = None) -> list[dict[str, Any]]:
-    return repo.lignes(depart_id)
+@router.get("/lignes", summary="Lignes (tronçons) HTA, par départ ou par commune desservie")
+def lignes(repo: Repo, depart_id: str | None = None, commune_insee: str | None = None) -> list[dict[str, Any]]:
+    return repo.lignes(depart_id, commune_insee)
 
 
 @router.get("/postes-distribution", summary="Postes de distribution HTA/BT")
