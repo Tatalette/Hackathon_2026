@@ -2,6 +2,8 @@
  * État d'interface (pas de données métier : celles-ci viennent du backend via TanStack Query).
  */
 import { create } from 'zustand';
+import { persist } from 'zustand/middleware';
+import type { IsoDateTime } from '../types/api';
 
 export type LayerKey = 'lignes' | 'postes' | 'noms';
 
@@ -11,15 +13,68 @@ export const LAYER_LABELS: Record<LayerKey, string> = {
   noms: 'Noms des postes',
 };
 
+/** Position libre de la timeline dans la zone carte (px) ; `width` nul : largeur automatique. */
+export interface WindowGeometry {
+  left: number;
+  top: number;
+  width: number | null;
+}
+
 interface UiState {
   visibleLayers: Record<LayerKey, boolean>;
   toggleLayer: (key: LayerKey) => void;
+  /** Date-heure consultée sur la timeline ; `null` tant que la période n'est pas connue. */
+  datetime: IsoDateTime | null;
+  setDatetime: (datetime: IsoDateTime) => void;
+  timelineCollapsed: boolean;
+  setTimelineCollapsed: (collapsed: boolean) => void;
+  /** `null` : timeline ancrée en bas de la carte (position par défaut). */
+  timelineGeometry: WindowGeometry | null;
+  setTimelineGeometry: (geometry: WindowGeometry | null) => void;
+
+  /** Ligne sélectionnée (clic dans la liste ou sur la carte) : mise en évidence durable. */
+  selectedLigne: string | null;
+  /** Ligne survolée dans la liste : mise en évidence temporaire sur la carte. */
+  hoveredLigne: string | null;
+  selectLigne: (id: string | null) => void;
+  hoverLigne: (id: string | null) => void;
+
+  /** Demande de cadrage de la carte ; `nonce` permet de recadrer deux fois sur la même emprise. */
+  focusRequest: { bounds: [[number, number], [number, number]]; nonce: number } | null;
+  focusOn: (bounds: [[number, number], [number, number]]) => void;
 }
 
-export const useUiStore = create<UiState>()((set) => ({
-  visibleLayers: { lignes: true, postes: true, noms: true },
-  toggleLayer: (key) =>
-    set((state) => ({
-      visibleLayers: { ...state.visibleLayers, [key]: !state.visibleLayers[key] },
-    })),
-}));
+export const useUiStore = create<UiState>()(
+  persist(
+    (set) => ({
+      visibleLayers: { lignes: true, postes: true, noms: true },
+      toggleLayer: (key) =>
+        set((state) => ({
+          visibleLayers: { ...state.visibleLayers, [key]: !state.visibleLayers[key] },
+        })),
+      datetime: null,
+      setDatetime: (datetime) => set({ datetime }),
+      timelineCollapsed: false,
+      setTimelineCollapsed: (timelineCollapsed) => set({ timelineCollapsed }),
+      timelineGeometry: null,
+      setTimelineGeometry: (timelineGeometry) => set({ timelineGeometry }),
+
+      selectedLigne: null,
+      hoveredLigne: null,
+      selectLigne: (selectedLigne) => set({ selectedLigne }),
+      hoverLigne: (hoveredLigne) => set({ hoveredLigne }),
+
+      focusRequest: null,
+      focusOn: (bounds) =>
+        set((state) => ({ focusRequest: { bounds, nonce: (state.focusRequest?.nonce ?? 0) + 1 } })),
+    }),
+    {
+      // Seule la disposition de la timeline est retenue d'une visite à l'autre.
+      name: 'htb-corse-ui',
+      partialize: (state) => ({
+        timelineCollapsed: state.timelineCollapsed,
+        timelineGeometry: state.timelineGeometry,
+      }),
+    },
+  ),
+);

@@ -86,6 +86,42 @@ export interface Element {
 }
 
 /* ------------------------------------------------------------------ */
+/* GET /network/state?datetime=                                        */
+/* ------------------------------------------------------------------ */
+
+/** Série de données d'où provient l'état : historique (2025) ou prévision (2027). */
+export type SourceSerie = 'histo' | 'prev';
+
+/** D'où vient l'état d'une ligne : la série horaire, un événement planifié ou une consignation fictive. */
+export type OrigineEtat = 'serie' | 'evenement' | 'fictif';
+
+export interface Contrainte {
+  numero: number;
+  texte: string;
+}
+
+export interface LigneState {
+  id: string;
+  etat: EtatLigne;
+  origine: OrigineEtat;
+  /** Transit en MW, `null` si inconnu (prévision) ou ligne hors service. */
+  transit_mw: number | null;
+  contraintes: Contrainte[];
+}
+
+export interface PosteState {
+  id: string;
+  alimente: boolean;
+}
+
+export interface NetworkState {
+  datetime: IsoDateTime;
+  source: SourceSerie;
+  lignes: LigneState[];
+  postes: PosteState[];
+}
+
+/* ------------------------------------------------------------------ */
 /* GET /timeline/range                                                 */
 /* ------------------------------------------------------------------ */
 

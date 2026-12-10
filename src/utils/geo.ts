@@ -12,3 +12,23 @@ export const CORSE_BOUNDS: [[number, number], [number, number]] = [
 
 /** Marge (pixels) autour de l'île lors du cadrage initial. */
 export const CORSE_FIT_PADDING = 24;
+
+/** Emprise `[[ouest, sud], [est, nord]]` d'une liste de coordonnées `[lon, lat]`. */
+export function boundsOf(
+  coords: readonly (readonly number[])[],
+): [[number, number], [number, number]] {
+  let w = Infinity;
+  let s = Infinity;
+  let e = -Infinity;
+  let n = -Infinity;
+  for (const [lon = NaN, lat = NaN] of coords) {
+    w = Math.min(w, lon);
+    e = Math.max(e, lon);
+    s = Math.min(s, lat);
+    n = Math.max(n, lat);
+  }
+  return [
+    [w, s],
+    [e, n],
+  ];
+}
