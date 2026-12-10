@@ -97,7 +97,7 @@ export function App() {
         : null,
     [config.data, split, lignes, names, networkState.data],
   );
-  const layers = useNetworkLayers(
+  const { layers, apparition } = useNetworkLayers(
     network.data,
     config.data,
     networkState.data,
@@ -136,6 +136,7 @@ export function App() {
         {offline !== undefined && (
           <MapView
             layers={layers}
+            apparition={apparition}
             baseMap={baseMap}
             offline={offline}
             viewMode={viewMode}

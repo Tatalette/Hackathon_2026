@@ -1,13 +1,12 @@
+import logoEdf from '../assets/logo-edf.png';
 import { useUiStore } from '../store/uiStore';
-import { Disclaimer } from './Disclaimer';
 
 interface AppHeaderProps {
   offlineMap: boolean;
 }
 
 /**
- * Bandeau supérieur : titre, avertissement, indicateur hors ligne, affichage des widgets et
- * du chat.
+ * Bandeau supérieur : logo EDF et titre, indicateur hors ligne, affichage des widgets et du chat.
  */
 export function AppHeader({ offlineMap }: AppHeaderProps) {
   const courantOpen = useUiStore((s) => s.courantOpen);
@@ -18,8 +17,13 @@ export function AppHeader({ offlineMap }: AppHeaderProps) {
   const setMasquee = useUiStore((s) => s.setInterfaceMasquee);
   return (
     <header className="app-header">
-      <h1>Réseau HTB Corse — analyse N-1</h1>
-      <Disclaimer />
+      <div className="app-header__marque">
+        <img className="app-header__logo" src={logoEdf} alt="EDF" />
+        <h1>
+          Réseau HTB Corse
+          <span className="app-header__sous-titre">Analyse N-1</span>
+        </h1>
+      </div>
       <div className="app-header__badges">
         {offlineMap && <span className="badge">Fond de carte hors ligne</span>}
         <button

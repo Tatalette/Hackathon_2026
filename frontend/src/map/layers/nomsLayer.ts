@@ -1,4 +1,5 @@
 import { TextLayer } from '@deck.gl/layers';
+import type { EtiquetteProps } from '../etiquettes';
 import type { PosteFeature } from '../../types/api';
 import { type StationNames, stationLabel } from '../../utils/placeNames';
 import type { LonLat } from '../../utils/terrain';
@@ -13,11 +14,20 @@ export interface NomsLayerOptions {
   visible: boolean;
   /** Relief en 3D ; `null` en 2D. */
   terrain: Terrain3D | null;
+  /** Importance de chaque poste (voir etiquettes.ts) : départage les noms qui se chevauchent. */
+  priorites: Map<string, number>;
 }
 
 /** Nom des postes, placé à droite du point avec un liseré contrasté pour rester lisible. */
-export function createNomsLayer({ postes, names, theme, visible, terrain }: NomsLayerOptions) {
-  return new TextLayer<PosteFeature>({
+export function createNomsLayer({
+  postes,
+  names,
+  theme,
+  visible,
+  terrain,
+  priorites,
+}: NomsLayerOptions) {
+  return new TextLayer<PosteFeature, EtiquetteProps<PosteFeature>>({
     id: 'noms-postes',
     data: postes,
     visible,
@@ -39,6 +49,9 @@ export function createNomsLayer({ postes, names, theme, visible, terrain }: Noms
     fontSettings: { sdf: true },
     outlineWidth: 4,
     outlineColor: theme.posteOutline,
+    // Noms qui se chevauchent (entre eux ou avec les villes) : le moins important s'efface
+    // (voir etiquettes.ts et MapView).
+    prioriteEtiquette: (d) => priorites.get(d.properties.id) ?? 0,
     updateTriggers: { getColor: theme, getPosition: terrain, getText: names },
   });
 }

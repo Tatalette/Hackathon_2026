@@ -1,4 +1,5 @@
 import { ScatterplotLayer, TextLayer } from '@deck.gl/layers';
+import { type EtiquetteProps, prioriteSommet, prioriteVille } from '../etiquettes';
 import type { Place } from '../places';
 import type { LabelTheme } from '../labelTheme';
 import { placeAltitude, type Terrain3D } from '../terrain/terrain3d';
@@ -37,7 +38,7 @@ export function createPlacesLayers({ id, places, theme, visible, terrain }: Plac
       getLineWidth: 1.5,
       updateTriggers: { getPosition: terrain },
     }),
-    new TextLayer<Place>({
+    new TextLayer<Place, EtiquetteProps<Place>>({
       id: `${id}-noms`,
       data: places,
       visible,
@@ -53,6 +54,8 @@ export function createPlacesLayers({ id, places, theme, visible, terrain }: Plac
       fontSettings: { sdf: true },
       outlineWidth: 4,
       outlineColor: theme.placeOutline,
+      // Noms qui se chevauchent : le moins important s'efface (voir etiquettes.ts et MapView).
+      prioriteEtiquette: isCity ? prioriteVille : prioriteSommet,
       updateTriggers: { getPosition: terrain },
     }),
   ];

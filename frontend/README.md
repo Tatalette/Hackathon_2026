@@ -40,7 +40,7 @@ npm run dev                  # http://localhost:5173
 ```
 src/
 ├── main.tsx              point d'entrée : React + QueryClientProvider
-├── App.tsx               mise en page (en-tête, barre latérale, carte, avertissement)
+├── App.tsx               mise en page (en-tête, carte plein écran, widgets flottants)
 ├── courant/              assistant « Courant » : panneau de questions qui pilote la carte (voir plus bas)
 ├── api/
 │   ├── client.ts         apiRequest<T>() : URL, JSON, erreurs → ApiError, aiguillage vers le mock
@@ -53,13 +53,14 @@ src/
 │   ├── MapView.tsx       MapLibre + deck.gl (MapboxOverlay, interleaved), créée une seule fois
 │   ├── basemaps/         fonds de carte : registre (index.ts), « Plan technique »,
 │   │                     « Satellite naturel », repli hors ligne, MNT partagé, masque mer
-│   ├── places.ts         repères publics : villes et sommets
+│   ├── places.ts         repères publics : villes (avec population) et sommets
+│   ├── etiquettes.ts     priorité des noms qui se chevauchent ; desencombrer.ts : tri à l'écran
 │   ├── labelTheme.ts     couleurs des libellés selon le fond (sombre / clair)
 │   ├── useDemAvailability.ts  teste une fois si les tuiles de relief répondent
 │   ├── terrain/          mode 3D : lecture d'altitude dans le MNT, profil du réseau, réglages
 │   ├── useNetworkLayers.ts  assemble les couches à partir des données et de l'état d'interface
 │   └── layers/           une couche deck.gl par fichier (lignes, postes, noms…)
-├── components/           en-tête, légende, choix des couches, messages d'état, avertissement
+├── components/           en-tête (logo EDF), légende, choix des couches, messages d'état
 ├── store/uiStore.ts      état d'interface (Zustand) : couches visibles, sélection, etc.
 ├── types/api.ts          types du contrat HTTP (puis openapi.gen.ts une fois le backend publié)
 ├── utils/                fonctions pures testées : couleurs, découpage du GeoJSON, emprises

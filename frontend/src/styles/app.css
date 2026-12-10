@@ -4,7 +4,13 @@
   --text: #1d2329;
   --muted: #5f6b76;
   --border: #d8dde3;
-  --accent: #1565c0;
+  /* Identité EDF : bleu (titres, éléments actifs), orange (décor, jamais en texte fin sur
+     blanc : contraste insuffisant), bleu clair (liens, focus). */
+  --edf-bleu: #001a70;
+  --edf-orange: #fe5815;
+  --edf-orange-texte: #c43c00;
+  --edf-bleu-clair: #1057c8;
+  --accent: var(--edf-bleu-clair);
   --warn-bg: #fff4e5;
   --warn-text: #8a4b00;
   font-family:
@@ -261,18 +267,6 @@ fieldset.panel > legend.panel__title ~ * {
   color: #8e1b1b;
 }
 
-/* Avertissement, dans l'en-tête. */
-.disclaimer {
-  flex: 1;
-  min-width: 0;
-  font-size: 12px;
-  text-align: center;
-  color: var(--warn-text);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 /* Boutons exclusifs (choix du fond de carte). */
 .segmented {
   display: flex;
@@ -300,10 +294,10 @@ fieldset.panel > legend.panel__title ~ * {
 }
 
 .segmented__item.is-active {
-  background: var(--panel);
-  color: var(--text);
+  background: var(--edf-bleu);
+  color: #fff;
   font-weight: 600;
-  box-shadow: 0 1px 3px rgb(0 0 0 / 15%);
+  box-shadow: 0 1px 3px rgb(0 26 112 / 30%);
 }
 
 .segmented__item:disabled {
@@ -338,7 +332,7 @@ fieldset.panel > legend.panel__title ~ * {
 
 .slider input {
   width: 100%;
-  accent-color: #f0b429;
+  accent-color: var(--edf-orange);
 }
 
 .sr-only {
@@ -540,12 +534,13 @@ fieldset.panel > legend.panel__title ~ * {
 .lignes-panel__title {
   display: flex;
   align-items: baseline;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 8px;
   margin-bottom: 0;
 }
 
 .lignes-panel__when {
+  margin-left: auto;
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0;
@@ -1595,4 +1590,89 @@ fieldset.panel > legend.panel__title ~ * {
 .oeil[aria-pressed='true'] {
   border-color: var(--accent);
   color: var(--accent);
+}
+
+/* ------------------------------------------------------------------ */
+/* Identité EDF                                                        */
+/* ------------------------------------------------------------------ */
+
+/* En-tête : logo, titre en bleu EDF, liseré orange en bas. */
+.app-header {
+  border-bottom: 0;
+  box-shadow: 0 1px 0 var(--border);
+}
+
+.app-header::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -3px;
+  height: 3px;
+  background: linear-gradient(90deg, var(--edf-orange), #ff8a3d 45%, rgb(254 88 21 / 0%));
+  pointer-events: none;
+}
+
+.app-header__marque {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.app-header__logo {
+  display: block;
+  height: 40px;
+  width: auto;
+}
+
+.app-header h1 {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding-left: 14px;
+  border-left: 1px solid var(--border);
+  color: var(--edf-bleu);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.app-header__sous-titre {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--edf-bleu-clair);
+}
+
+/* Titres des widgets : bleu EDF, repère orange. */
+.panel__title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--edf-bleu);
+}
+
+.panel__title::before {
+  content: '';
+  flex-shrink: 0;
+  width: 3px;
+  height: 12px;
+  border-radius: 2px;
+  background: var(--edf-orange);
+}
+
+/* Cases à cocher et focus clavier aux couleurs EDF. */
+input[type='checkbox'] {
+  accent-color: var(--edf-bleu-clair);
+}
+
+:where(button, input, select, textarea, a):focus-visible {
+  outline: 2px solid var(--edf-bleu-clair);
+  outline-offset: 2px;
+}
+
+/* Bouton « Panneaux » et œil : bleu EDF quand ils sont actifs. */
+.courant-ouvrir--neutre[aria-pressed='true'],
+.oeil[aria-pressed='true'] {
+  border-color: var(--edf-bleu);
+  color: var(--edf-bleu);
 }

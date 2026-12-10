@@ -1,8 +1,8 @@
 /**
  * Apparition du réseau « en toile » : au passage 2D ⇄ 3D (et au premier affichage), les liaisons
  * se tracent de proche en proche depuis le poste au centre du maillage, comme une toile qui se
- * tisse. Chaque poste apparaît quand la vague l'atteint, puis ses liaisons partent vers ses
- * voisins. Fonctions pures, testées ; l'horloge est dans `useApparition`.
+ * tisse entre les postes (eux restent affichés). Fonctions pures, testées ; l'horloge est dans
+ * `MapView`, qui ne change que l'heure de la couche à chaque image.
  */
 import type { LigneFeature, PosteFeature } from '../types/api';
 
@@ -21,7 +21,7 @@ export interface ApparitionLigne {
 
 export interface Calendrier {
   lignes: Map<string, ApparitionLigne>;
-  /** Instant où chaque poste apparaît (ms). */
+  /** Instant où la vague atteint chaque poste (ms). */
   postes: Map<string, number>;
   /** Fin de l'animation (ms). */
   fin: number;
@@ -102,45 +102,27 @@ export function calendrierApparition(lignes: LigneFeature[], postes: PosteFeatur
   return { lignes: tempsLignes, postes: tempsPostes, fin: (profMax + 1) * pas };
 }
 
-/** Ralenti en fin de tracé. */
-const adoucir = (t: number) => 1 - (1 - t) ** 3;
-
-/** Part déjà tracée d'une ligne à l'instant `t` (0 à 1). */
-export function avancement(a: ApparitionLigne | undefined, t: number): number {
-  if (!a) return 1;
-  return adoucir(Math.min(1, Math.max(0, (t - a.debut) / a.duree)));
-}
-
-type Point = number[];
-
 /**
- * Portion d'un tracé : la part `f` depuis son début, ou depuis sa fin si `depuisFin`. Le sens du
- * tracé est conservé (le décalage des circuits A / B en dépend). Altitude interpolée en 3D.
+ * Instant (ms) où la vague atteint chaque point d'un tracé : de `debut` au premier point à
+ * `debut + duree` au dernier (l'inverse si `depuisB`), avec un ralenti en fin de tracé. La carte
+ * graphique n'affiche que les morceaux déjà atteints : chaque image ne change que l'heure.
  */
-export function portionTrace<P extends Point>(trace: P[], f: number, depuisFin: boolean): P[] {
-  if (f >= 1 || trace.length < 2) return trace;
-  if (f <= 0) return [];
-  const pts = depuisFin ? [...trace].reverse() : trace;
+export function horodatage(trace: number[][], a: ApparitionLigne | undefined): number[] {
+  if (!a) return trace.map(() => 0);
   // Longueurs en degrés, longitude ramenée à la latitude : assez juste pour un ordre de tracé.
-  const k = Math.cos(((pts[0]?.[1] ?? 42) * Math.PI) / 180);
-  const seg = pts.slice(1).map((p, i) => {
-    const q = pts[i] as P;
-    return Math.hypot(((p[0] ?? 0) - (q[0] ?? 0)) * k, (p[1] ?? 0) - (q[1] ?? 0));
-  });
-  let reste = seg.reduce((s, x) => s + x, 0) * f;
-  const sortie: P[] = [pts[0] as P];
-  for (let i = 0; i < seg.length; i++) {
-    const l = seg[i] as number;
-    const q = pts[i] as P;
-    const p = pts[i + 1] as P;
-    if (reste >= l) {
-      sortie.push(p);
-      reste -= l;
-      continue;
-    }
-    const r = l === 0 ? 0 : reste / l;
-    sortie.push(q.map((v, j) => v + ((p[j] ?? v) - v) * r) as P);
-    break;
+  const k = Math.cos(((trace[0]?.[1] ?? 42) * Math.PI) / 180);
+  const cumul = [0];
+  for (let i = 1; i < trace.length; i++) {
+    const p = trace[i] as number[];
+    const q = trace[i - 1] as number[];
+    const l = Math.hypot(((p[0] ?? 0) - (q[0] ?? 0)) * k, (p[1] ?? 0) - (q[1] ?? 0));
+    cumul.push((cumul[i - 1] as number) + l);
   }
-  return depuisFin ? sortie.reverse() : sortie;
+  const total = cumul[cumul.length - 1] || 1;
+  return cumul.map((c) => {
+    const f = a.depuisB ? 1 - c / total : c / total;
+    // Part tracée = 1 - (1 - u)³ (u : part du temps) ; on en déduit l'instant u de chaque point.
+    const u = 1 - Math.cbrt(1 - f);
+    return a.debut + a.duree * u;
+  });
 }

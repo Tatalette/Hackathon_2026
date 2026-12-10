@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildMockNetwork } from '../api/mock/data/network';
 import { splitNetwork } from '../utils/network';
-import { avancement, calendrierApparition, portionTrace } from './apparition';
+import { calendrierApparition, horodatage } from './apparition';
 
 const { lignes, postes } = splitNetwork(buildMockNetwork());
 
@@ -34,40 +34,31 @@ describe('calendrierApparition', () => {
   });
 });
 
-describe('avancement', () => {
-  const a = { debut: 100, duree: 200, depuisB: false };
-  it('vaut 0 avant le départ, 1 à la fin, et croît entre les deux', () => {
-    expect(avancement(a, 50)).toBe(0);
-    expect(avancement(a, 300)).toBe(1);
-    expect(avancement(a, 150)).toBeGreaterThan(0);
-    expect(avancement(a, 150)).toBeLessThan(avancement(a, 250));
-  });
-});
-
-describe('portionTrace', () => {
+describe('horodatage', () => {
   const trace = [
-    [9, 42, 100],
-    [9, 42.5, 200],
-    [9, 43, 300],
+    [9, 42],
+    [9, 42.5],
+    [9, 43],
   ];
+  const a = { debut: 100, duree: 300, depuisB: false };
 
-  it('rend le tracé entier à 1 et rien à 0', () => {
-    expect(portionTrace(trace, 1, false)).toBe(trace);
-    expect(portionTrace(trace, 0, false)).toEqual([]);
+  it('va du début à la fin de la liaison, en croissant', () => {
+    const t = horodatage(trace, a);
+    expect(t).toHaveLength(3);
+    expect(t[0]).toBe(100);
+    expect(t[2]).toBeCloseTo(400);
+    expect(t[1]).toBeGreaterThan(100);
+    // Ralenti en fin de tracé : la première moitié est tracée en moins de la moitié du temps.
+    expect(t[1]).toBeLessThan(250);
   });
 
-  it('coupe au bon endroit, altitude comprise', () => {
-    expect(portionTrace(trace, 0.25, false)).toEqual([
-      [9, 42, 100],
-      [9, 42.25, 150],
-    ]);
+  it('depuis poste_b, le dernier point apparaît en premier', () => {
+    const t = horodatage(trace, { ...a, depuisB: true });
+    expect(t[2]).toBe(100);
+    expect(t[0]).toBeCloseTo(400);
   });
 
-  it('depuis la fin, garde le sens du tracé', () => {
-    expect(portionTrace(trace, 0.75, true)).toEqual([
-      [9, 42.25, 150],
-      [9, 42.5, 200],
-      [9, 43, 300],
-    ]);
+  it('sans calendrier, tout est affiché d’emblée', () => {
+    expect(horodatage(trace, undefined)).toEqual([0, 0, 0]);
   });
 });
