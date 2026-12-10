@@ -14,7 +14,7 @@ from ..config import chemin, get_config
 from ..data.db import connecter, ouvrir_lecture_config
 from ..data.repository import Repository
 from ..data.simulation_repo import SimulationRepository
-from .api import alertes, meteo, network, reports, scenarios, simulation, timeline
+from .api import alertes, courant, meteo, network, reports, scenarios, simulation, timeline
 from .deps import verifier_cle
 from .errors import installer_gestionnaires
 from .services.circulation import ServiceCirculation
@@ -48,7 +48,7 @@ def creer_app(cfg: dict[str, Any] | None = None) -> FastAPI:
     app.state.scenarios = ServiceScenarios(app.state.service, app.state.meteo, depot_simulation,
                                            ServiceCirculation(cfg["simulation"]["circulation"]), cfg)
 
-    for module in (network, timeline, simulation, reports, alertes, meteo, scenarios):
+    for module in (network, timeline, simulation, reports, alertes, meteo, scenarios, courant):
         app.include_router(module.router)
 
     @app.get("/health", tags=["système"], summary="Vérification que l'API répond")

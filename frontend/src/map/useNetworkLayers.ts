@@ -1,16 +1,26 @@
 /**
  * Assemble les couches deck.gl à partir des données du backend et de l'état d'interface.
- * L'ordre du tableau est l'ordre de dessin : repères du fond, halo de sélection, lignes,
- * postes, puis noms.
+ * L'ordre du tableau est l'ordre de dessin : repères du fond, halo de sélection, liaisons
+ * SACOI / SARCO (mode « tension »), lignes, postes, puis noms.
+ * Les lignes sont colorées selon `colorMode` : état (défaut), tension ou rafale prévue.
  */
 import { useMemo } from 'react';
-import type { EtatLigne, NetworkGeoJson, NetworkState, StatutPoste, UiConfig } from '../types/api';
+import type {
+  EtatLigne,
+  LigneFeature,
+  NetworkGeoJson,
+  NetworkState,
+  StatutPoste,
+  UiConfig,
+} from '../types/api';
 import { hexToRgba, type Rgba } from '../utils/color';
 import { splitNetwork } from '../utils/network';
 import type { StationNames } from '../utils/placeNames';
 import { useUiStore } from '../store/uiStore';
 import { BASEMAPS } from './basemaps';
+import { couleurTension, couleurVent } from './colorModes';
 import { LABEL_THEMES } from './labelTheme';
+import { createInterconnexionsLayer } from './layers/interconnexionsLayer';
 import { createLignesHaloLayer, createLignesLayer } from './layers/lignesLayer';
 import { createNomsLayer } from './layers/nomsLayer';
 import { createPlacesLayers } from './layers/placesLayers';
@@ -21,6 +31,8 @@ import type { Terrain3D } from './terrain/terrain3d';
 /** Halo bleu (couleur d'accent) : plus marqué pour la sélection que pour le survol. */
 const HALO_SELECTED: Rgba = [21, 101, 192, 110];
 const HALO_HOVERED: Rgba = [21, 101, 192, 60];
+/** Halo ambre : lignes mises en avant par l'assistant Courant. */
+const HALO_COURANT: Rgba = [255, 179, 0, 120];
 
 export function useNetworkLayers(
   network: NetworkGeoJson | undefined,
@@ -31,11 +43,15 @@ export function useNetworkLayers(
   offline: boolean,
   /** Relief en 3D ; `null` en 2D (ou tant que les altitudes ne sont pas calculées). */
   terrain: Terrain3D | null,
+  /** Rafale maximale prévue demain par ligne (km/h) ; `null` si non chargée. */
+  rafales: Map<string, number> | null,
 ) {
   const visible = useUiStore((s) => s.visibleLayers);
   const baseMap = useUiStore((s) => s.baseMap);
   const selected = useUiStore((s) => s.selectedLigne);
   const hovered = useUiStore((s) => s.hoveredLigne);
+  const colorMode = useUiStore((s) => s.colorMode);
+  const highlighted = useUiStore((s) => s.highlighted);
   const split = useMemo(() => (network ? splitNetwork(network) : null), [network]);
 
   // Le fond hors ligne est clair : on garde alors le thème « light ».
@@ -73,23 +89,40 @@ export function useNetworkLayers(
       ]),
     ) as Record<StatutPoste, Rgba>;
     const etatOf = (id: string): EtatLigne => etats.get(id) ?? 'disponible';
-    const stateKey = state?.datetime ?? null;
+    // deck.gl compare les déclencheurs élément par élément : nouvelle date, mode ou prévision.
+    const stateKey = [state?.datetime ?? null, colorMode, rafales];
+    const ligneColor = (d: LigneFeature): Rgba => {
+      if (colorMode === 'tension') return hexToRgba(couleurTension(d.properties.tension_kv));
+      if (colorMode === 'vent')
+        return hexToRgba(couleurVent(rafales?.get(d.properties.id), config));
+      return ligneColors[etatOf(d.properties.id)];
+    };
 
+    const misEnAvant = new Set(highlighted);
     const halo = split.lignes.filter(
-      (l) => l.properties.id === selected || l.properties.id === hovered,
+      (l) =>
+        l.properties.id === selected ||
+        l.properties.id === hovered ||
+        misEnAvant.has(l.properties.id),
     );
+    const haloColor = (d: LigneFeature): Rgba => {
+      if (d.properties.id === selected) return HALO_SELECTED;
+      if (d.properties.id === hovered) return HALO_HOVERED;
+      return HALO_COURANT;
+    };
 
     return [
       ...places,
       createLignesHaloLayer({
         lignes: halo,
-        getColor: (d) => (d.properties.id === selected ? HALO_SELECTED : HALO_HOVERED),
+        getColor: haloColor,
         visible: visible.lignes,
         terrain,
       }),
+      createInterconnexionsLayer({ visible: visible.lignes && colorMode === 'tension', terrain }),
       createLignesLayer({
         lignes: split.lignes,
-        getColor: (d) => ligneColors[etatOf(d.properties.id)],
+        getColor: ligneColor,
         isOff: (d) => etatOf(d.properties.id) !== 'disponible',
         visible: visible.lignes,
         stateKey,
@@ -104,5 +137,18 @@ export function useNetworkLayers(
       }),
       createNomsLayer({ postes: split.postes, names, theme, visible: visible.noms, terrain }),
     ];
-  }, [split, config, state, names, visible, theme, terrain, selected, hovered]);
+  }, [
+    split,
+    config,
+    state,
+    names,
+    visible,
+    theme,
+    terrain,
+    selected,
+    hovered,
+    colorMode,
+    highlighted,
+    rafales,
+  ]);
 }

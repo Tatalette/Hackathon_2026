@@ -140,6 +140,12 @@ body,
   border-radius: 2px;
 }
 
+.legend__swatch--dashed {
+  height: 0;
+  border-top: 3px dashed currentColor;
+  border-radius: 0;
+}
+
 .legend__swatch--dot {
   width: 12px;
   height: 12px;

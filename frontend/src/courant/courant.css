@@ -1,0 +1,419 @@
+/* Panneau Courant : troisième colonne de la mise en page, à droite de la carte.
+   Couleurs et typographie de l'application (variables de styles/app.css). */
+
+.app.app--courant {
+  grid-template-columns: 280px 1fr 360px;
+  grid-template-areas:
+    'header header header'
+    'sidebar map courant'
+    'footer footer footer';
+}
+
+.courant {
+  grid-area: courant;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--panel);
+  border-left: 1px solid var(--border);
+  --courant-accent: #e8590c;
+  --courant-doux: #eef3f9;
+}
+
+.courant__entete {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 14px 16px 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.courant__entete h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.courant__entete p {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.courant__outils {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.courant__bandeau {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+  padding: 8px 16px;
+  background: #fff8e1;
+  border-bottom: 1px solid #f3dfa2;
+  font-size: 13px;
+}
+
+.courant__fil {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.courant__accueil h3 {
+  margin: 8px 0 12px;
+  font-size: 18px;
+  line-height: 1.3;
+}
+
+.courant__accueil ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.courant__pied {
+  padding: 12px 16px 14px;
+  border-top: 1px solid var(--border);
+}
+
+/* Boutons */
+
+.courant-icone {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.courant-icone:hover {
+  background: var(--courant-doux);
+  color: var(--text);
+}
+
+.courant-bouton-texte {
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.courant-bouton-texte:hover:not(:disabled) {
+  background: var(--courant-doux);
+}
+
+.courant-pastille {
+  padding: 7px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    background 0.15s;
+}
+
+.courant-pastille:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--courant-doux);
+}
+
+.courant button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.courant button:focus-visible,
+.courant textarea:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Échanges */
+
+.courant-echange {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  animation: courant-entree 0.35s ease-out both;
+}
+
+.courant-bulle {
+  align-self: flex-end;
+  max-width: 85%;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 14px 14px 4px 14px;
+  background: var(--courant-doux);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.courant-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.courant-note--erreur {
+  color: #b42318;
+}
+
+.courant-reponse {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--border);
+  border-radius: 8px;
+  animation: courant-entree 0.35s ease-out both;
+}
+
+.courant-reponse--active {
+  border-left-color: var(--courant-accent);
+}
+
+.courant-reponse h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.courant-reponse__texte {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.courant-reponse__statut {
+  margin: 0;
+  color: var(--courant-accent);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.courant-liste {
+  align-self: stretch;
+}
+
+.courant-liste h4 {
+  margin: 0 0 4px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.courant-liste ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.courant-liste button {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 6px 4px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.courant-liste li:last-child button {
+  border-bottom: 0;
+}
+
+.courant-liste button:hover,
+.courant-liste button[aria-pressed='true'] {
+  background: var(--courant-doux);
+}
+
+.courant-liste b {
+  white-space: nowrap;
+}
+
+.courant-relances {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.courant-relances > span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.courant-relances > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.courant-source {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+/* Saisie et attente */
+
+.courant-champ {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 6px 6px 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel);
+}
+
+.courant-champ:focus-within {
+  border-color: var(--accent);
+}
+
+.courant-champ textarea {
+  flex: 1;
+  min-height: 24px;
+  padding: 6px 0;
+  border: 0;
+  outline: none;
+  resize: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+.courant .courant-champ textarea:focus-visible {
+  outline: none;
+}
+
+.courant-champ__envoyer {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--courant-accent);
+  color: #fff;
+  cursor: pointer;
+}
+
+.courant__attente {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  color: var(--muted);
+}
+
+.courant__attente .courant-bouton-texte {
+  margin-left: auto;
+}
+
+.courant-pulsation {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--courant-accent);
+  animation: courant-pulsation 1.1s ease-in-out infinite;
+}
+
+/* Bouton d'ouverture dans l'en-tête quand le panneau est fermé. */
+.courant-ouvrir {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.courant-ouvrir:hover {
+  border-color: var(--accent);
+}
+
+.courant-ouvrir[aria-pressed='true'] {
+  border-color: var(--courant-accent, #e8590c);
+  color: #b4400a;
+}
+
+.courant-ouvrir__point {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #e8590c;
+}
+
+@keyframes courant-entree {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes courant-pulsation {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.8);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .courant-echange,
+  .courant-reponse,
+  .courant-pulsation {
+    animation: none;
+  }
+
+  .courant-pastille {
+    transition: none;
+  }
+}

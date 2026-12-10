@@ -1,41 +1,59 @@
+import { useUiStore } from '../store/uiStore';
+import { type ClasseCouleur, type ColorMode, classesLignes } from '../map/colorModes';
 import type { UiConfig, UiEntry } from '../types/api';
 
 interface LegendProps {
   config: UiConfig;
 }
 
-/** Légende permanente ; libellés et couleurs viennent exclusivement de `GET /config/ui`. */
+/** Titre du groupe « Lignes » selon la couleur choisie (par l'utilisateur ou par Courant). */
+const LIGNES_TITRES: Record<ColorMode, string> = {
+  etat: 'Lignes',
+  tension: 'Lignes, par tension',
+  vent: 'Lignes, rafales prévues demain',
+};
+
+/**
+ * Légende permanente. Par défaut, libellés et couleurs viennent de `GET /config/ui` ; quand
+ * l'assistant Courant colore les lignes par tension ou par vent, la légende des lignes suit.
+ */
 export function Legend({ config }: LegendProps) {
+  const colorMode = useUiStore((s) => s.colorMode);
   return (
     <section className="panel" aria-label="Légende">
       <h2 className="panel__title">Légende</h2>
-      <LegendGroup title="Lignes" entries={config.states} shape="line" />
-      <LegendGroup title="Postes" entries={config.poste_status} shape="dot" />
+      <div className="legend__group">
+        <h3>{LIGNES_TITRES[colorMode]}</h3>
+        <LegendList entries={classesLignes(colorMode, config)} shape="line" />
+      </div>
+      <div className="legend__group">
+        <h3>Postes</h3>
+        <LegendList entries={Object.values(config.poste_status)} shape="dot" />
+      </div>
     </section>
   );
 }
 
-interface LegendGroupProps {
-  title: string;
-  entries: Record<string, UiEntry>;
+interface LegendListProps {
+  entries: (UiEntry | ClasseCouleur)[];
   shape: 'line' | 'dot';
 }
 
-function LegendGroup({ title, entries, shape }: LegendGroupProps) {
+export function LegendList({ entries, shape }: LegendListProps) {
   return (
-    <div className="legend__group">
-      <h3>{title}</h3>
-      <ul>
-        {Object.entries(entries).map(([key, { label, color }]) => (
-          <li key={key}>
+    <ul>
+      {entries.map((entry) => {
+        const dashed = 'dashed' in entry && entry.dashed === true;
+        return (
+          <li key={entry.label}>
             <span
-              className={`legend__swatch legend__swatch--${shape}`}
-              style={{ background: color }}
+              className={`legend__swatch legend__swatch--${shape}${dashed ? ' legend__swatch--dashed' : ''}`}
+              style={dashed ? { color: entry.color } : { background: entry.color }}
             />
-            {label}
+            {entry.label}
           </li>
-        ))}
-      </ul>
-    </div>
+        );
+      })}
+    </ul>
   );
 }

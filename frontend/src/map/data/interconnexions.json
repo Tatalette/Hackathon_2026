@@ -1,0 +1,117 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "sacoi-corse",
+    "nom": "SACOI – tronçon corse",
+    "tension_kv": 200,
+    "courant": "continu",
+    "pose": "aerien"
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      9.47,
+      42.54
+     ],
+     [
+      9.4,
+      42.3
+     ],
+     [
+      9.33,
+      42.05
+     ],
+     [
+      9.22,
+      41.8
+     ],
+     [
+      9.19,
+      41.55
+     ],
+     [
+      9.16,
+      41.4
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "sacoi-italie",
+    "nom": "SACOI – vers l’Italie",
+    "tension_kv": 200,
+    "courant": "continu",
+    "pose": "sous-marin"
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      9.47,
+      42.54
+     ],
+     [
+      9.57,
+      42.6
+     ],
+     [
+      9.8,
+      42.7
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "sacoi-sardaigne",
+    "nom": "SACOI – vers la Sardaigne",
+    "tension_kv": 200,
+    "courant": "continu",
+    "pose": "sous-marin"
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      9.16,
+      41.4
+     ],
+     [
+      9.15,
+      41.27
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "sarco",
+    "nom": "SARCO – vers la Sardaigne",
+    "tension_kv": 150,
+    "courant": "alternatif",
+    "pose": "sous-marin"
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      9.16,
+      41.4
+     ],
+     [
+      9.2,
+      41.27
+     ]
+    ]
+   }
+  }
+ ]
+}

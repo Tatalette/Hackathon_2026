@@ -33,6 +33,7 @@ npm run dev                  # http://localhost:5173
 | `VITE_API_URL`       | `http://localhost:8000`   | URL du backend FastAPI, sans slash final                             |
 | `VITE_USE_MOCK`      | `true` (dans l'exemple)   | `true` : réponses factices locales (`src/api/mock`), aucun backend requis |
 | `VITE_DEM_TILES_URL` | tuiles Terrarium AWS      | tuiles d'altitude du relief ; si injoignables, repli sur le fond hors ligne |
+| `VITE_COURANT_MOTEUR`  | `mots-cles`             | Courant : `mots-cles` (local) ou `serveur` (`POST /courant/spec`, LLM côté backend) |
 
 ## Architecture du front
 
@@ -40,6 +41,7 @@ npm run dev                  # http://localhost:5173
 src/
 ├── main.tsx              point d'entrée : React + QueryClientProvider
 ├── App.tsx               mise en page (en-tête, barre latérale, carte, avertissement)
+├── courant/              assistant « Courant » : panneau de questions qui pilote la carte (voir plus bas)
 ├── api/
 │   ├── client.ts         apiRequest<T>() : URL, JSON, erreurs → ApiError, aiguillage vers le mock
 │   ├── errors.ts         ApiError + message lisible
@@ -99,6 +101,51 @@ donc l'altitude dans les tuiles du MNT (`map/terrain/`) : postes et repères re�
 et chaque ligne est échantillonnée tous les 250 m pour épouser le relief. Les couches du réseau sont
 dessinées au premier plan, car le maillage du terrain, simplifié selon le zoom, ne coïncide pas
 exactement avec ces altitudes. Hors ligne, la 3D se limite à incliner la carte.
+
+### Assistant Courant
+
+Panneau à droite de la carte (bouton « Courant » dans l'en-tête pour l'ouvrir ou le fermer). On pose
+une question en langage courant ; Courant répond en une ou deux phrases et **agit sur la carte
+principale**, sans en générer d'autre :
+
+| Question (exemples)                    | Ce que fait la carte                                                      |
+|----------------------------------------|---------------------------------------------------------------------------|
+| « Montre-moi le réseau haute tension » | lignes colorées par tension, liaisons SACOI / SARCO affichées, vue Corse  |
+| « Et le vent de demain ? »             | lignes colorées par rafale prévue, lignes exposées mises en avant et cadrées |
+| « Des lignes hors service ? »          | couleurs par état à la date de la timeline, lignes hors service cadrées   |
+| « Les lignes autour d'Ajaccio »        | lignes de la zone (20 km) mises en avant et cadrées                       |
+
+La légende de la barre latérale suit la couleur choisie. Les lignes citées dans une réponse sont
+cliquables (sélection et cadrage) ; « Afficher sur la carte » réapplique une réponse plus
+ancienne, « Revenir à l'état du réseau » rend la carte normale.
+
+```
+courant/
+├── PanneauCourant.tsx    panneau : accueil, fil des échanges, réponses, saisie
+├── Champ.tsx             zone de saisie (Entrée envoie, Maj + Entrée passe à la ligne)
+├── store.ts              conversation (Zustand) ; applique l'action de chaque réponse à la carte
+├── courant.css           styles du panneau (variables de styles/app.css)
+└── moteur/
+    ├── detection.ts      intention (réseau, vent, état, lieu) et commune citée, par mots-clés
+    ├── reponses.ts       textes, liste de lignes et action sur la carte, calculés sur les données
+    ├── vent.ts           prévision : GET /meteo/grille (même cache que la carte)
+    ├── serveur.ts        moteur LLM via le backend (préparé, non activé)
+    └── spec.ts           contrat d'une réponse
+```
+
+- **Les chiffres viennent des données, jamais d'un modèle** : réseau (`GET /network`), état
+  (`GET /network/state`), rafales (`GET /meteo/grille`, maximum de la journée de demain le long de
+  chaque ligne, `utils/rafales.ts`). Seuils de vigilance et critique : `GET /config/ui`.
+- **Couleurs « tension » et « vent »** : `map/colorModes.ts` (le backend ne les fournit pas encore).
+  SACOI et SARCO ne font pas partie de `GET /network` : tracés indicatifs dans
+  `map/data/interconnexions.json`.
+- **Moteur LLM préparé, non activé** : `POST /courant/spec` (backend) répond 503 tant que
+  `COURANT_LLM_ACTIF` n'est pas `true`. Le LLM ne renvoie que l'intention, la commune et les
+  textes ; la liste et l'action sur la carte restent calculées par le front. Pour l'activer :
+  `uv add anthropic` dans `backend/`, `COURANT_LLM_ACTIF=true` et `ANTHROPIC_API_KEY` dans
+  l'environnement **du backend**, puis `VITE_COURANT_MOTEUR=serveur`. Aucune clé dans le front.
+- Accessibilité : fil en `role="log"` (annoncé aux lecteurs d'écran), boutons au clavier,
+  animations coupées avec `prefers-reduced-motion`.
 
 ### Contrat API
 

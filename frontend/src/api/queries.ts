@@ -2,7 +2,7 @@
  * Hooks TanStack Query. Les données de référence (config, topologie) ne changent pas pendant
  * une session : elles sont mises en cache sans expiration.
  */
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, queryOptions, useQuery } from '@tanstack/react-query';
 import type { IsoDateTime } from '../types/api';
 import { api } from './endpoints';
 
@@ -11,7 +11,24 @@ export const queryKeys = {
   network: ['network'] as const,
   timelineRange: ['timeline', 'range'] as const,
   networkState: (datetime: IsoDateTime | null) => ['network', 'state', datetime] as const,
+  rafales: ['meteo', 'grille', 'prevision', 'wind_gusts_10m'] as const,
 };
+
+/** Rafales prévues (km/h) : utilisé par la carte et par l'assistant Courant. */
+export const VARIABLE_RAFALES = 'wind_gusts_10m';
+/** La prévision est recalculée côté serveur toutes les heures environ. */
+const PREVISION_STALE_MS = 30 * 60 * 1000;
+
+export const rafalesQuery = queryOptions({
+  queryKey: queryKeys.rafales,
+  queryFn: ({ signal }) => api.getMeteoGrille('prevision', [VARIABLE_RAFALES], signal),
+  staleTime: PREVISION_STALE_MS,
+});
+
+/** Grille des rafales, chargée seulement quand elle sert (`enabled`). */
+export function useRafalesGrille(enabled: boolean) {
+  return useQuery({ ...rafalesQuery, enabled });
+}
 
 export function useUiConfig() {
   return useQuery({
