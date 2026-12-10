@@ -8,6 +8,7 @@ paths:
   database: data/htb.db                       # réseau + prévisionnel 2027 (lecture seule pour l'API)
   database_historique: data/historique.db     # séries 2025 et transits (lecture seule pour l'API)
   database_simulation: data/simulation.db     # scénarios de catastrophe, trajets (seule base écrite par l'API)
+  database_bt: data/bt.db                    # réseau basse tension (données fictives générées)
   reports_dir: output/reports
   csv_dir: data/csv                 # export / import CSV (non versionné : données réelles)
   demo_xlsx: data/demo/reseau_demo.xlsx  # jeu de démonstration anonymisé (versionné)

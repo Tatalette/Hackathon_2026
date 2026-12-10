@@ -11,10 +11,11 @@ from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from ..config import chemin, get_config
+from ..data.bt_repository import BTRepository
 from ..data.db import connecter, ouvrir_lecture_config
 from ..data.repository import Repository
 from ..data.simulation_repo import SimulationRepository
-from .api import alertes, meteo, network, reports, scenarios, simulation, timeline
+from .api import alertes, bt, meteo, network, reports, scenarios, simulation, timeline
 from .deps import verifier_cle
 from .errors import installer_gestionnaires
 from .services.circulation import ServiceCirculation
@@ -48,7 +49,13 @@ def creer_app(cfg: dict[str, Any] | None = None) -> FastAPI:
     app.state.scenarios = ServiceScenarios(app.state.service, app.state.meteo, depot_simulation,
                                            ServiceCirculation(cfg["simulation"]["circulation"]), cfg)
 
-    for module in (network, timeline, simulation, reports, alertes, meteo, scenarios):
+    base_bt = chemin(cfg["paths"].get("database_bt", "data/bt.db"))
+    if base_bt.exists():
+        app.state.bt_repo = BTRepository(lambda: connecter(base_bt, lecture_seule=True))
+    else:
+        app.state.bt_repo = None
+
+    for module in (network, timeline, simulation, reports, alertes, meteo, scenarios, bt):
         app.include_router(module.router)
 
     @app.get("/health", tags=["système"], summary="Vérification que l'API répond")
