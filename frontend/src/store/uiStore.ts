@@ -10,19 +10,46 @@ import type { IsoDateTime } from '../types/api';
 import { CORSE_BOUNDS } from '../utils/geo';
 
 export type LayerKey =
-  'lignes' | 'postes' | 'noms' | 'villes' | 'sommets' | 'lignesHta' | 'groupesElec';
+  'lignes' | 'postes' | 'noms' | 'villes' | 'communes' | 'sommets' | 'lignesHta' | 'groupesElec';
 
 export const LAYER_LABELS: Record<LayerKey, string> = {
   lignes: 'Lignes HTB',
   postes: 'Postes',
   noms: 'Noms des postes',
   villes: 'Villes',
+  communes: 'Communes',
   sommets: 'Sommets',
   lignesHta: 'Lignes HTA',
   groupesElec: 'Groupes élec.',
 };
 
 export type ViewMode = '2d' | '3d';
+
+export type CreationType = 'groupe' | 'poste' | 'ligneHtb' | 'ligneHta';
+
+export interface ContextMenuState {
+  screenX: number;
+  screenY: number;
+  lat: number;
+  lon: number;
+  target: { layerId: string; id: string; data: unknown } | null;
+}
+
+export interface CreationModalState {
+  type: CreationType;
+  lat: number;
+  lon: number;
+  fromLat?: number;
+  fromLon?: number;
+  fromId?: string;
+}
+
+export interface LineDrawingState {
+  type: 'htb' | 'hta';
+  fromLat: number;
+  fromLon: number;
+  fromId: string;
+}
 
 interface UiState {
   visibleLayers: Record<LayerKey, boolean>;
@@ -85,6 +112,21 @@ interface UiState {
   /** Widgets de gauche dépliés, par identifiant (absent = valeur par défaut du widget). */
   panneauxOuverts: Record<string, boolean>;
   setPanneauOuvert: (id: string, ouvert: boolean) => void;
+
+  /** Menu contextuel (clic droit sur la carte). */
+  contextMenu: ContextMenuState | null;
+  openContextMenu: (menu: ContextMenuState) => void;
+  closeContextMenu: () => void;
+
+  /** Modale de création (poste, ligne, groupe). */
+  creationModal: CreationModalState | null;
+  openCreationModal: (modal: CreationModalState) => void;
+  closeCreationModal: () => void;
+
+  /** Mode tracé de ligne : clic sur un poste puis clic pour finir. */
+  lineDrawing: LineDrawingState | null;
+  startLineDrawing: (drawing: LineDrawingState) => void;
+  cancelLineDrawing: () => void;
 }
 
 /** Réglages retenus d'une visite à l'autre (voir `partialize`). */
@@ -98,6 +140,7 @@ export const useUiStore = create<UiState>()(
         postes: true,
         noms: true,
         villes: true,
+        communes: true,
         sommets: false,
         lignesHta: true,
         groupesElec: true,
@@ -152,6 +195,18 @@ export const useUiStore = create<UiState>()(
       panneauxOuverts: {},
       setPanneauOuvert: (id, ouvert) =>
         set((state) => ({ panneauxOuverts: { ...state.panneauxOuverts, [id]: ouvert } })),
+
+      contextMenu: null,
+      openContextMenu: (contextMenu) => set({ contextMenu }),
+      closeContextMenu: () => set({ contextMenu: null }),
+
+      creationModal: null,
+      openCreationModal: (creationModal) => set({ creationModal, contextMenu: null }),
+      closeCreationModal: () => set({ creationModal: null, lineDrawing: null }),
+
+      lineDrawing: null,
+      startLineDrawing: (lineDrawing) => set({ lineDrawing, contextMenu: null }),
+      cancelLineDrawing: () => set({ lineDrawing: null }),
     }),
     {
       // Seuls l'ouverture des panneaux et le cycle jour / nuit sont retenus.

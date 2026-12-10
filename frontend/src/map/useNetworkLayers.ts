@@ -36,7 +36,7 @@ import { createNomsLayer } from './layers/nomsLayer';
 import { createPictosLayer } from './layers/pictosLayer';
 import { createPlacesLayers } from './layers/placesLayers';
 import { createPostesGlowLayer, createPostesLayer } from './layers/postesLayer';
-import { SOMMETS, VILLES } from './places';
+import { COMMUNES, SOMMETS, VILLES } from './places';
 import type { Terrain3D } from './terrain/terrain3d';
 
 /** Halo bleu (couleur d'accent) : plus marqué pour la sélection que pour le survol. */
@@ -101,6 +101,13 @@ export function useNetworkLayers(
         places: VILLES,
         theme,
         visible: visible.villes,
+        terrain,
+      }),
+      ...createPlacesLayers({
+        id: 'communes',
+        places: COMMUNES,
+        theme,
+        visible: visible.communes && !filtre,
         terrain,
       }),
       ...createPlacesLayers({

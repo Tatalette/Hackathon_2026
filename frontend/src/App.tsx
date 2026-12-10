@@ -11,6 +11,9 @@ import {
   useUiConfig,
 } from './api/queries';
 import { AppHeader } from './components/AppHeader';
+import { CreationModal } from './components/CreationModal';
+import { DrawingBanner } from './components/DrawingBanner';
+import { MapContextMenu as ContextMenuPopup } from './components/MapContextMenu';
 import { LayerToggles } from './components/LayerToggles';
 import { Legend } from './components/Legend';
 import { LignesPanel } from './components/LignesPanel';
@@ -369,6 +372,9 @@ export function App() {
         )}
         {!masquee && <FiltreChat />}
         {courantOpen && <PanneauCourant contexte={contexte} />}
+        <ContextMenuPopup />
+        <CreationModal />
+        <DrawingBanner />
       </main>
     </div>
   );

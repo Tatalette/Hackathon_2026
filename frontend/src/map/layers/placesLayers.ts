@@ -10,7 +10,7 @@ import type { LabelTheme } from '../labelTheme';
 import { placeAltitude, type Terrain3D } from '../terrain/terrain3d';
 
 export interface PlacesLayersOptions {
-  id: 'villes' | 'sommets';
+  id: 'villes' | 'communes' | 'sommets';
   places: Place[];
   theme: LabelTheme;
   visible: boolean;
@@ -24,6 +24,7 @@ export interface PlacesLayersOptions {
  */
 export function createPlacesLayers({ id, places, theme, visible, terrain }: PlacesLayersOptions) {
   const isCity = id === 'villes';
+  const isCommune = id === 'communes';
   const getPosition = (d: Place): [number, number] | [number, number, number] =>
     terrain ? [d.lon, d.lat, placeAltitude(terrain, d.name)] : [d.lon, d.lat];
 
@@ -36,13 +37,13 @@ export function createPlacesLayers({ id, places, theme, visible, terrain }: Plac
       visible,
       billboard: terrain !== null,
       getPosition,
-      getRadius: isCity ? 3.5 : 2.5,
+      getRadius: isCity ? 3.5 : isCommune ? 2 : 2.5,
       radiusUnits: 'pixels',
-      getFillColor: [255, 255, 255, 255],
+      getFillColor: isCommune ? [255, 255, 255, 180] : [255, 255, 255, 255],
       stroked: true,
-      getLineColor: [20, 30, 45, 255],
+      getLineColor: isCommune ? [20, 30, 45, 160] : [20, 30, 45, 255],
       lineWidthUnits: 'pixels',
-      getLineWidth: 1.5,
+      getLineWidth: isCommune ? 1 : 1.5,
       updateTriggers: { getPosition: terrain },
     }),
     new TextLayer<Place, EtiquetteProps<Place>>({
@@ -51,12 +52,12 @@ export function createPlacesLayers({ id, places, theme, visible, terrain }: Plac
       visible,
       getPosition,
       getText: (d) => d.name,
-      getSize: isCity ? 13 : 11,
+      getSize: isCity ? 13 : isCommune ? 10 : 11,
       getColor: isCity ? theme.placeText : theme.placeTextMuted,
-      getPixelOffset: [0, -10],
+      getPixelOffset: [0, isCommune ? -8 : -10],
       getAlignmentBaseline: 'bottom',
       fontFamily: 'system-ui, sans-serif',
-      fontWeight: isCity ? 700 : 500,
+      fontWeight: isCity ? 700 : isCommune ? 400 : 500,
       characterSet: 'auto',
       fontSettings: { sdf: true },
       outlineWidth: 4,
