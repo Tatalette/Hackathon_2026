@@ -144,6 +144,25 @@ mail:
   fallback_dir: output/mails   # mail écrit ici (.eml) si le serveur SMTP est injoignable
 
 # Météo : prévisions Open-Meteo (gratuit, sans clé) et exposition du réseau (docs/meteo.md)
+hta:
+  # Réseau HTA fictif (data/bt.db) : seuils du calcul des tensions et des reprises par bouclage.
+  # Tension en p.u. de la tension nominale (15 ou 20 kV) ; intensité en fraction de l'intensité max.
+  cos_phi: 0.93
+  tension:
+    min_normal_pu: 0.95     # en dessous : tension basse (vigilance)
+    min_secours_pu: 0.90    # en dessous : reprise refusée (critique)
+    max_pu: 1.05
+  intensite:
+    vigilance: 0.90
+    max: 1.00               # au-delà : surcharge, reprise refusée
+
+communes:
+  # API Découpage administratif (Etalab, Licence Ouverte 2.0, sans clé). Seuls les codes de
+  # département sont envoyés. Import : uv run python scripts/import_communes.py
+  api_url: https://geo.api.gouv.fr
+  departements: ["2A", "2B"]
+  timeout_s: 60                 # l'API répond parfois en ~10 s
+
 meteo:
   api_url: https://api.open-meteo.com/v1/forecast
   models: best_match            # ex. meteofrance_seamless (AROME + ARPEGE)
