@@ -1,9 +1,9 @@
 /**
  * Géométrie de la scène météo en 3D, calculée à partir des cellules d'orage et du champ de vent.
  * Fonctions pures (le temps est passé en argument), testées :
- *  - nuage d'orage : un nuage simple fait de « bouffées » (sprites ronds et flous, toujours face à
- *    la caméra) réparties dans un dôme aplati : base sombre et plate, sommet clair et arrondi ;
- *  - pluie : traits fins et courts qui tombent sous le nuage et s'effacent avant le sol ;
+ *  - nuage d'orage : un nuage simple et rond fait de « bouffées » (sprites ronds et flous,
+ *    toujours face à la caméra) réparties dans un dôme aplati : base sombre et plate, sommet plus
+ *    clair ;
  *  - éclairs : un éclair part d'un point tiré au hasard dans le nuage et descend au sol ;
  *    pendant le flash, il éclaire le nuage autour de son point de départ, un halo de lumière
  *    entoure le nuage et le sol s'illumine à l'impact ;
@@ -48,9 +48,14 @@ function graineCellule(c: CelluleOrage): number {
     : Math.round(c.lon * 1000) * 7919 + Math.round(c.lat * 1000);
 }
 
-/** Rayon horizontal du nuage (km). */
+/** Rayon de la cellule (km) : règle la taille du nuage, de l'éclair et de sa lumière. */
 export function rayonNuageKm(c: CelluleOrage): number {
   return Math.max(6, c.rayonKm * 1.2);
+}
+
+/** Rayon du nuage (km) : moitié de celui de la cellule. */
+export function rayonVisibleKm(c: CelluleOrage): number {
+  return rayonNuageKm(c) / 2;
 }
 
 /** Altitudes du nuage (m d'affichage) : base au-dessus des reliefs, épaisseur selon l'intensité. */
@@ -58,7 +63,7 @@ export function altitudesNuage(
   c: CelluleOrage,
   exageration: number,
 ): { base: number; sommet: number } {
-  // Assez haut pour laisser voir dessous la pluie, le relief et les panneaux de danger.
+  // Assez haut pour laisser voir dessous le relief et les panneaux de danger.
   const base = 1800 * exageration + 2200;
   // Nuage peu épais : 1 à 2 km selon l'intensité.
   return { base, sommet: base + 1000 + 1000 * c.intensite };
@@ -79,13 +84,14 @@ export interface Bouffee {
   couleur: Rgba;
 }
 
-const GRIS_BASE: Rgba = [58, 64, 78, 205];
-const GRIS_SOMMET: Rgba = [176, 184, 198, 180];
+const GRIS_BASE: Rgba = [32, 36, 46, 215];
+const GRIS_SOMMET: Rgba = [100, 106, 118, 195];
 /** Lumière d'un éclair : blanc légèrement bleuté. */
 export const LUMIERE_ECLAIR: Rgba = [236, 240, 255, 255];
 
 /**
- * Nuage simple : des bouffées réparties dans un dôme aplati (base plate, sommet arrondi).
+ * Nuage simple et rond : des bouffées réparties dans un dôme aplati (base plate, sommet arrondi),
+ * sur un disque de rayon `rayonVisibleKm`.
  * Les bouffées du bas, à l'ombre, sont sombres ; celles du haut, éclairées, sont claires.
  * Triées du bas vers le haut pour que le dessus clair recouvre le dessous sombre.
  */
@@ -93,19 +99,19 @@ export function nuage(c: CelluleOrage, exageration: number): Bouffee[] {
   const rng = aleatoire(graineCellule(c));
   const opacite = c.opacite ?? 1;
   const { base, sommet } = altitudesNuage(c, exageration);
-  const R = rayonNuageKm(c);
+  const R = rayonVisibleKm(c);
   const H = sommet - base;
-  const n = Math.round(150 + 170 * Math.min(1, R / 20));
+  const n = Math.round(80 + 90 * Math.min(1, rayonNuageKm(c) / 20));
   const bouffees: Bouffee[] = [];
   for (let k = 0; k < n; k++) {
     const a = rng() * 2 * Math.PI;
-    const r = R * Math.sqrt(rng()) * 0.85;
+    const r = Math.sqrt(rng()) * 0.85; // part du rayon
     // Dôme : plus épais au centre qu'au bord.
-    const dome = Math.sqrt(Math.max(0, 1 - (r / R) ** 2));
+    const dome = Math.sqrt(Math.max(0, 1 - r ** 2));
     const h = rng() * dome;
-    const [lon, lat] = decaler(c.lon, c.lat, r * Math.cos(a), r * Math.sin(a));
+    const [lon, lat] = decaler(c.lon, c.lat, R * r * Math.cos(a), R * r * Math.sin(a));
     // Bouffées petites devant le rayon : le nuage reste une nappe plutôt qu'une boule.
-    const taille = (R * (0.16 + 0.14 * rng()) + (1 - r / R) * R * 0.08) * 1000;
+    const taille = R * (0.35 + 0.25 * rng() + (1 - r) * 0.2) * 1000;
     // Ombre en bas, lumière en haut, avec un peu de variation.
     const ombre = Math.min(1, Math.max(0, h * 1.1 + (rng() - 0.5) * 0.2));
     const couleur = melanger(GRIS_BASE, GRIS_SOMMET, ombre);
@@ -132,67 +138,6 @@ export function eclairerBouffee(b: Bouffee, e: Eclair | null, rayonKm: number): 
   const d = distance3dKm(b.position, e.origine);
   const f = e.intensite * Math.exp(-((d / (rayonKm * 0.8)) ** 2));
   return melanger(b.couleur, LUMIERE_ECLAIR, Math.min(1, f));
-}
-
-/* ------------------------------------------------------------------ */
-/* Pluie                                                               */
-/* ------------------------------------------------------------------ */
-
-export interface Goutte {
-  source: Point3;
-  cible: Point3;
-  /** 0 à 1 : la goutte s'efface en tombant. */
-  opacite: number;
-}
-
-const DUREE_CHUTE_S = 0.9;
-/** Part de la hauteur sous le nuage que parcourt une goutte avant de s'effacer. */
-const CHUTE_RELATIVE = 0.45;
-
-/**
- * Gouttes à l'instant `temps` (s) : chacune part de la base du nuage, tombe sur une partie de la
- * hauteur en s'effaçant, puis repart du haut (en boucle). Traits courts et fins.
- */
-export function pluie(
-  c: CelluleOrage,
-  exageration: number,
-  vent: { u: number; v: number },
-  temps: number,
-): Goutte[] {
-  const rng = aleatoire(graineCellule(c) * 31 + 5);
-  const { base } = altitudesNuage(c, exageration);
-  const n = Math.round((140 + 260 * c.intensite) * (c.opacite ?? 1));
-  const R = rayonNuageKm(c) * 0.75;
-  const chute = base * CHUTE_RELATIVE;
-  const longueur = 120 * exageration + 120;
-  // Inclinaison : l'air pousse la goutte d'environ 1 km sur toute la chute par 50 km/h.
-  const pente = { est: vent.u / 50, nord: vent.v / 50 };
-  const gouttes: Goutte[] = [];
-  for (let k = 0; k < n; k++) {
-    const a = rng() * 2 * Math.PI;
-    const r = R * Math.sqrt(rng());
-    const phase = rng();
-    const f = (temps / DUREE_CHUTE_S + phase) % 1; // 0 sous le nuage, 1 effacée
-    const z = base - chute * f;
-    const [lon, lat] = decaler(
-      c.lon,
-      c.lat,
-      r * Math.cos(a) + pente.est * f * CHUTE_RELATIVE,
-      r * Math.sin(a) + pente.nord * f * CHUTE_RELATIVE,
-    );
-    const [lon2, lat2] = decaler(
-      lon,
-      lat,
-      (pente.est * longueur) / base,
-      (pente.nord * longueur) / base,
-    );
-    gouttes.push({
-      source: [lon, lat, z],
-      cible: [lon2, lat2, z - longueur],
-      opacite: f < 0.15 ? f / 0.15 : 1 - (f - 0.15) / 0.85,
-    });
-  }
-  return gouttes;
 }
 
 /* ------------------------------------------------------------------ */
@@ -248,11 +193,11 @@ export function eclair(c: CelluleOrage, exageration: number, temps: number): Ecl
   if (f > DUREE_FLASH) return null;
   const rng = aleatoire(graine + Math.floor(cycle) * 977);
   const { base, sommet } = altitudesNuage(c, exageration);
-  const R = rayonNuageKm(c);
   // Départ : n'importe où dans le nuage.
   const a = rng() * 2 * Math.PI;
-  const r = R * 0.75 * Math.sqrt(rng());
-  const [lo, la] = decaler(c.lon, c.lat, r * Math.cos(a), r * Math.sin(a));
+  const r = 0.75 * Math.sqrt(rng());
+  const R = rayonVisibleKm(c);
+  const [lo, la] = decaler(c.lon, c.lat, R * r * Math.cos(a), R * r * Math.sin(a));
   const origine: Point3 = [lo, la, base + (sommet - base) * (0.2 + 0.5 * rng())];
   // Impact : sous le nuage, un peu décalé.
   const [li, lai] = decaler(lo, la, (rng() - 0.5) * 6, (rng() - 0.5) * 6);

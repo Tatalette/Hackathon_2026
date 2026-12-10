@@ -2,6 +2,7 @@
  * Icônes météo simples (SVG 64 × 64), à la manière des cartes météo grand public.
  * Chaque icône a un contour blanc pour rester lisible sur tous les fonds.
  */
+import type { NiveauDanger } from './danger';
 import type { Icone } from './grille';
 
 const SOLEIL = `
@@ -114,11 +115,25 @@ export const URL_HALO = degrade([
 export const DANGER_LARGEUR = 64;
 export const DANGER_HAUTEUR = 58;
 
-/** Panneau triangulaire jaune bordé de noir, avec un point d'exclamation ; liseré blanc. */
-const SVG_DANGER = `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="58" viewBox="0 0 64 58">
-  <path d="M32 5L59 52H5Z" fill="#fff" stroke="#fff" stroke-width="8" stroke-linejoin="round"/>
-  <path d="M32 5L59 52H5Z" fill="#ffc400" stroke="#1d1d1b" stroke-width="4" stroke-linejoin="round"/>
-  <rect x="29" y="19" width="6" height="19" rx="3" fill="#1d1d1b"/>
-  <circle cx="32" cy="44.5" r="3.5" fill="#1d1d1b"/></svg>`;
+/** Couleurs des panneaux (fond du triangle et point d'exclamation), par niveau. */
+const TEINTES_DANGER: Record<NiveauDanger, { fond: string; signe: string }> = {
+  jaune: { fond: '#ffc400', signe: '#1d1d1b' },
+  orange: { fond: '#ff7a00', signe: '#1d1d1b' },
+  rouge: { fond: '#e3001b', signe: '#ffffff' },
+};
 
-export const URL_DANGER = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(SVG_DANGER)}`;
+/** Panneau triangulaire bordé de noir, avec un point d'exclamation ; liseré blanc. */
+function svgDanger({ fond, signe }: { fond: string; signe: string }): string {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="58" viewBox="0 0 64 58">
+  <path d="M32 5L59 52H5Z" fill="#fff" stroke="#fff" stroke-width="8" stroke-linejoin="round"/>
+  <path d="M32 5L59 52H5Z" fill="${fond}" stroke="#1d1d1b" stroke-width="4" stroke-linejoin="round"/>
+  <rect x="29" y="19" width="6" height="19" rx="3" fill="${signe}"/>
+  <circle cx="32" cy="44.5" r="3.5" fill="${signe}"/></svg>`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+
+export const URL_DANGER: Record<NiveauDanger, string> = {
+  jaune: svgDanger(TEINTES_DANGER.jaune),
+  orange: svgDanger(TEINTES_DANGER.orange),
+  rouge: svgDanger(TEINTES_DANGER.rouge),
+};

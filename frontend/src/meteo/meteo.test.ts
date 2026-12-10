@@ -1,14 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import type { LigneFeature, MeteoGrille, PosteFeature } from '../types/api';
-import { alertesVent, libelleAlerte, menacesVent, type Ouvrage, ouvragesHtb } from './danger';
+import {
+  alertesVent,
+  libelleAlerte,
+  menacesVent,
+  niveauDanger,
+  type Ouvrage,
+  ouvragesHtb,
+} from './danger';
 import {
   cellulesInterpolees,
   cellulesOrage,
-  couleurRafale,
-  emprise,
   iconeMaille,
   iconesZones,
-  imageRafales,
   indiceMaintenant,
   pistesOrage,
   type Seuils,
@@ -26,7 +30,7 @@ import {
   eclair,
   eclairerBouffee,
   nuage,
-  pluie,
+  rayonNuageKm,
   tirageVent,
 } from './scene3d';
 
@@ -66,39 +70,6 @@ function grille(
     valeurs,
   };
 }
-
-describe('couleurs des rafales', () => {
-  it('transparent par vent faible, de plus en plus chaud et opaque au-delà des seuils', () => {
-    expect(couleurRafale(10, SEUILS)[3]).toBe(0);
-    const vigilance = couleurRafale(70, SEUILS);
-    const critique = couleurRafale(100, SEUILS);
-    expect(vigilance).toEqual([250, 160, 50, 160]);
-    expect(critique).toEqual([225, 45, 40, 180]);
-    expect(couleurRafale(85, SEUILS)[1]).toBeGreaterThan(critique[1]);
-    expect(couleurRafale(85, SEUILS)[1]).toBeLessThan(vigilance[1]);
-  });
-
-  it("l'image a le nord en haut et couvre les bords des mailles", () => {
-    const g = grille({ wind_gusts_10m: (_, i) => (i === 3 ? 120 : 10) });
-    const img = imageRafales(g, 0, SEUILS);
-    expect([img.width, img.height]).toEqual([5, 4]);
-    expect(img.data[3]).toBeGreaterThan(0); // première ligne = latitude la plus haute = rafales fortes
-    expect(img.data[3 * 5 * 4 + 3]).toBe(0); // dernière ligne = sud, calme
-    // Lissé : 4 pixels par maille, et un dégradé continu du nord vers le sud.
-    const pente = grille({ wind_gusts_10m: (_, i) => 30 + i * 30 }); // 30 au sud → 120 au nord
-    const fine = imageRafales(pente, 0, SEUILS, 4);
-    expect([fine.width, fine.height]).toEqual([20, 16]);
-    const alpha = Array.from({ length: 16 }, (_, y) => fine.data[(y * 20 + 10) * 4 + 3] ?? 0);
-    expect(alpha[0]).toBeGreaterThan(alpha[5] ?? 0);
-    expect(alpha[5]).toBeGreaterThan(alpha[15] ?? 0);
-    expect(new Set(alpha).size).toBeGreaterThan(4);
-    const [o, s, e, n] = emprise(g);
-    expect(o).toBeCloseTo(8.95);
-    expect(s).toBeCloseTo(41.95);
-    expect(e).toBeCloseTo(9.45);
-    expect(n).toBeCloseTo(42.35);
-  });
-});
 
 describe('icônes', () => {
   it("suit les règles d'orage du backend : code WMO, ou CAPE forte avec pluie", () => {
@@ -304,6 +275,17 @@ describe('panneaux danger', () => {
     expect(alertesVent([...menaces, loin])).toHaveLength(2);
   });
 
+  it('couleur du panneau : jaune de 70 à 90 km/h, orange de 90 à 110, rouge au-delà', () => {
+    expect([70, 89, 90, 110, 111, 140].map(niveauDanger)).toEqual([
+      'jaune',
+      'jaune',
+      'orange',
+      'orange',
+      'rouge',
+      'rouge',
+    ]);
+  });
+
   it('les deux circuits d’une liaison ne font qu’un ouvrage', () => {
     const ligne = (id: string, circuit: 'A' | 'B') =>
       ({
@@ -343,6 +325,12 @@ describe('scène 3D', () => {
     mailles: 8,
   };
 
+  /** Décalage (est, nord) en km d'un point par rapport au centre de la cellule. */
+  const ecartKm = ([lon, lat]: readonly number[]): [number, number] => [
+    ((lon ?? 0) - cellule.lon) * 111.2 * Math.cos((cellule.lat * Math.PI) / 180),
+    ((lat ?? 0) - cellule.lat) * 111.2,
+  ];
+
   it('nuage simple et peu épais : au-dessus des reliefs, base sombre, sommet clair', () => {
     const bouffees = nuage(cellule, 2);
     expect(bouffees.length).toBeGreaterThan(40);
@@ -362,6 +350,21 @@ describe('scène 3D', () => {
     );
   });
 
+  it('nuage rond, moitié moins grand que la cellule', () => {
+    const points = nuage(cellule, 2).map((b) => ecartKm(b.position));
+    const R = rayonNuageKm(cellule);
+    expect(Math.max(...points.map(([x, y]) => Math.hypot(x, y)))).toBeLessThan(R * 0.5);
+    // Rond : la dispersion est la même dans toutes les directions.
+    const n = points.length;
+    const mx = points.reduce((s, [x]) => s + x, 0) / n;
+    const my = points.reduce((s, [, y]) => s + y, 0) / n;
+    const sxx = points.reduce((s, [x]) => s + (x - mx) ** 2, 0) / n;
+    const syy = points.reduce((s, [, y]) => s + (y - my) ** 2, 0) / n;
+    const sxy = points.reduce((s, [x, y]) => s + (x - mx) * (y - my), 0) / n;
+    const d = Math.sqrt(((sxx - syy) / 2) ** 2 + sxy ** 2);
+    expect(((sxx + syy) / 2 + d) / ((sxx + syy) / 2 - d)).toBeLessThan(1.6);
+  });
+
   it('un éclair part du nuage, descend au sol et éclaire les bouffées proches de son départ', () => {
     const flashs = Array.from({ length: 400 }, (_, k) => eclair(cellule, 2, k * 0.05));
     const visibles = flashs.filter((e) => e !== null);
@@ -373,6 +376,9 @@ describe('scène 3D', () => {
     const { base, sommet } = altitudesNuage(cellule, 2);
     expect(e.origine[2]).toBeGreaterThanOrEqual(base);
     expect(e.origine[2]).toBeLessThanOrEqual(sommet);
+    // Le départ est dans le nuage, lui-même moitié moins grand que la cellule.
+    const [ox, oy] = ecartKm(e.origine);
+    expect(Math.hypot(ox, oy)).toBeLessThan(rayonNuageKm(cellule) * 0.5);
     const tronc = e.chemins[0] ?? [];
     expect(tronc[0]).toEqual(e.origine);
     expect(tronc[tronc.length - 1]?.[2]).toBe(0);
@@ -383,21 +389,6 @@ describe('scène 3D', () => {
     expect(eclairerBouffee(proche, e, 12)[0]).toBeGreaterThan(200);
     expect(eclairerBouffee(loin, e, 12)[0]).toBe(70);
     expect(eclairerBouffee(proche, null, 12)).toEqual([70, 70, 90, 230]);
-  });
-
-  it('la pluie : traits courts sous le nuage, qui s’effacent en tombant', () => {
-    const { base } = altitudesNuage(cellule, 2);
-    const a = pluie(cellule, 2, { u: 0, v: 0 }, 0);
-    const b = pluie(cellule, 2, { u: 0, v: 0 }, 0.3);
-    expect(a.length).toBe(b.length);
-    expect(a.every((g) => g.source[2] <= base && g.source[2] > base * 0.5)).toBe(true);
-    expect(a.every((g) => g.source[2] - g.cible[2] < 500)).toBe(true);
-    expect(b[0]?.source[2]).not.toBe(a[0]?.source[2]);
-    // Plus la goutte est descendue, plus elle est effacée.
-    const basses = a.filter((g) => g.source[2] < base * 0.65);
-    const hautes = a.filter((g) => g.source[2] > base * 0.85 && g.source[2] < base * 0.9);
-    const moyenne = (l: typeof a) => l.reduce((s, g) => s + g.opacite, 0) / l.length;
-    expect(moyenne(basses)).toBeLessThan(moyenne(hautes));
   });
 });
 

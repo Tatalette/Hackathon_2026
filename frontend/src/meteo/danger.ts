@@ -38,6 +38,17 @@ export interface AlerteVent {
   menaces: Menace[];
 }
 
+/** Couleur d'un panneau selon la rafale : jaune jusqu'à 90 km/h, orange jusqu'à 110, rouge au-delà. */
+export type NiveauDanger = 'jaune' | 'orange' | 'rouge';
+export const SEUIL_ORANGE_KMH = 90;
+export const SEUIL_ROUGE_KMH = 110;
+
+export function niveauDanger(rafale: number): NiveauDanger {
+  if (rafale > SEUIL_ROUGE_KMH) return 'rouge';
+  if (rafale >= SEUIL_ORANGE_KMH) return 'orange';
+  return 'jaune';
+}
+
 /** Échantillonnage des lignes (km) : plus fin que la grille météo (≈ 11 km). */
 const PAS_LIGNE_KM = 1;
 /** Menaces regroupées sous un même panneau en deçà de cette distance (km). */

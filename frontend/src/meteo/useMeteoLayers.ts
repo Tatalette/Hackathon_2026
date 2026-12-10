@@ -2,29 +2,22 @@
  * Couches deck.gl de la météo, à l'instant choisi dans le panneau Météo (heures, éventuellement
  * fractionnaires : les champs sont interpolés entre deux heures, l'animation est continue).
  *
- *  - 2D, façon carte météo : fond coloré des rafales, lissé en bicubique (sous le réseau), icônes
- *    d'orage et de vent violent seulement (rien par temps calme), avec la rafale en km/h à côté
- *    quand le vent est violent ;
+ *  - 2D, façon carte météo : icônes d'orage et de vent violent seulement (rien par temps calme),
+ *    avec la rafale en km/h à côté quand le vent est violent ;
  *  - 3D, animée : un nuage d'orage sur chaque cellule, qui glisse d'une heure à l'autre, avec
- *    pluie fine et éclairs (l'éclair part d'un point du nuage, l'éclaire de l'intérieur et
- *    illumine les alentours), de fines lignes grises animées là où le vent souffle et la
- *    rafale en blanc, flottant au-dessus du sol, là où il est violent ;
+ *    éclairs (l'éclair part d'un point du nuage, l'éclaire de l'intérieur et
+ *    illumine les alentours), et le vent violent seulement : fines lignes grises animées et
+ *    rafale en blanc, flottant au-dessus du sol ;
  *  - dans les deux vues : un panneau danger près des lignes et postes HTB exposés à un vent
- *    violent ; en 3D, il flotte et des traits le relient aux ouvrages menacés.
+ *    violent, jaune, orange ou rouge selon la rafale ; en 3D, il flotte et des traits le relient
+ *    aux ouvrages menacés.
  *
  * `dessous` se dessine avant le réseau, `dessus` après.
  */
 import { useEffect, useMemo, useState } from 'react';
 import type { Layer } from '@deck.gl/core';
 import { TripsLayer } from '@deck.gl/geo-layers';
-import {
-  BitmapLayer,
-  IconLayer,
-  LineLayer,
-  PathLayer,
-  ScatterplotLayer,
-  TextLayer,
-} from '@deck.gl/layers';
+import { IconLayer, PathLayer, ScatterplotLayer, TextLayer } from '@deck.gl/layers';
 import { CORSE_OUTLINE } from '../map/basemaps/corseOutline';
 import { NETWORK_CLEARANCE_M } from '../map/terrain/terrain3d';
 import type { ElevationSampler } from '../map/terrain/elevationSampler';
@@ -38,16 +31,16 @@ import {
   libelleAlerte,
   type Menace,
   menacesVent,
+  type NiveauDanger,
+  niveauDanger,
   ouvragesHtb,
   RAYON_ALERTE_KM,
 } from './danger';
 import {
   type CelluleOrage,
   cellulesInterpolees,
-  emprise,
   type IconeZone,
   iconesZones,
-  imageRafales,
   ventEn,
 } from './grille';
 import {
@@ -70,9 +63,7 @@ import {
   eclair,
   eclairerBouffee,
   type Eclair,
-  type Goutte,
   nuage,
-  pluie,
   type Point3,
   rayonNuageKm,
   largeurFilet,
@@ -95,12 +86,8 @@ const TRANSLUCIDE = { depthWriteEnabled: false } as const;
 /** Icônes : une par bloc de 3 × 3 mailles (≈ 30 km), sur l'île et à moins de ~10 km des côtes. */
 const BLOC_ICONES = 3;
 const MARGE_COTE_DEG = 0.1;
-/** Fond des rafales : 8 pixels par maille de 0,1° (≈ 1,4 km par pixel). */
-const FINESSE_RAFALES = 8;
-/** Filets de vent animés (3D) ; pas de filet là où les rafales restent sous cette part du seuil
- * de vigilance. */
+/** Filets de vent animés (3D), seulement là où le vent est violent (seuil de vigilance). */
 const NB_FILETS = 2500;
-const PART_VIGILANCE_VENT = 0.7;
 /** Longueur de la traînée d'un filet (s) : plus le vent est fort, plus la ligne est longue. */
 const TRAINEE_S = 1.4;
 /** Hauteurs au-dessus du sol (m réels, avant exagération) des objets flottants en 3D. */
@@ -109,7 +96,21 @@ const HAUTEUR_PANNEAU_M = 900;
 /** Texte blanc, sans fond : un fin contour sombre le garde lisible sur les fonds clairs. */
 const BLANC: Rgba = [255, 255, 255, 255];
 const CONTOUR_TEXTE: Rgba = [16, 24, 38, 210];
-const JAUNE_DANGER: Rgba = [255, 196, 0, 235];
+/** Couleur des panneaux et de ce qui s'y rattache (traits, cibles), selon la rafale. */
+const COULEURS_DANGER: Record<NiveauDanger, [number, number, number]> = {
+  jaune: [255, 196, 0],
+  orange: [255, 122, 0],
+  rouge: [227, 0, 27],
+};
+const couleurDanger = (n: NiveauDanger, alpha = 235): Rgba => [...COULEURS_DANGER[n], alpha];
+/** Sprite du panneau danger d'un niveau. */
+const iconeDanger = (n: NiveauDanger) => ({
+  id: `danger-${n}`,
+  url: URL_DANGER[n],
+  width: DANGER_LARGEUR,
+  height: DANGER_HAUTEUR,
+  anchorY: DANGER_HAUTEUR,
+});
 /** Même police que les noms de lieux de la carte. */
 const POLICE = 'system-ui, sans-serif';
 
@@ -169,7 +170,7 @@ function useAnimation3D(
     if (!actif || !grille || t === null || !seuils) return;
     const rng = aleatoire(1);
     const vigilance = seuils.rafales_kmh.vigilance;
-    const seuil = vigilance * PART_VIGILANCE_VENT;
+    const seuil = vigilance;
     const vent = (lon: number, lat: number) => ventEn(grille, t, lon, lat);
     const tirer = tirageVent(grille, t, seuil, vigilance);
     const solM = sol ?? (() => 0);
@@ -218,14 +219,14 @@ export interface ReseauMeteo {
 /** Couches du panneau danger en 2D : cibles, panneau posé au point le plus exposé, libellé. */
 function couchesDanger2D(alertes: AlerteVent[]): Layer[] {
   return [
-    new ScatterplotLayer<Menace>({
+    new ScatterplotLayer<{ m: Menace; niveau: NiveauDanger }>({
       id: 'meteo-danger-cibles',
-      data: alertes.flatMap((a) => a.menaces),
-      getPosition: (m) => [m.lon, m.lat],
+      data: alertes.flatMap((a) => a.menaces.map((m) => ({ m, niveau: niveauDanger(a.rafale) }))),
+      getPosition: ({ m }) => [m.lon, m.lat],
       getRadius: 7,
       radiusUnits: 'pixels',
-      getFillColor: [255, 196, 0, 70],
-      getLineColor: JAUNE_DANGER,
+      getFillColor: ({ niveau }) => couleurDanger(niveau, 70),
+      getLineColor: ({ niveau }) => couleurDanger(niveau),
       getLineWidth: 2,
       lineWidthUnits: 'pixels',
       stroked: true,
@@ -235,13 +236,7 @@ function couchesDanger2D(alertes: AlerteVent[]): Layer[] {
       id: 'meteo-danger',
       data: alertes,
       getPosition: (a) => [a.lon, a.lat],
-      getIcon: () => ({
-        id: 'danger',
-        url: URL_DANGER,
-        width: DANGER_LARGEUR,
-        height: DANGER_HAUTEUR,
-        anchorY: DANGER_HAUTEUR,
-      }),
+      getIcon: (a) => iconeDanger(niveauDanger(a.rafale)),
       getSize: 34,
       sizeUnits: 'pixels',
       pickable: false,
@@ -306,21 +301,11 @@ export function useMeteoLayers(
   // --- 2D -------------------------------------------------------------
   const couches2d = useMemo<MeteoLayers>(() => {
     if (!pret || vue3d || !grille || !seuils || t === null) return AUCUNE;
-    const image = imageRafales(grille, t, seuils, FINESSE_RAFALES);
     // Rien par temps calme : seulement les orages et le vent violent.
     const icones = zones.filter((d) => d.icone === 'orage' || d.icone === 'vent');
     const fortes = zones.filter((d) => d.rafale >= seuils.rafales_kmh.vigilance);
     return {
-      dessous: [
-        new BitmapLayer({
-          id: 'meteo-rafales',
-          image: new ImageData(image.data, image.width, image.height),
-          bounds: emprise(grille),
-          // Image déjà lissée (bicubique) ; le filtrage linéaire adoucit encore les pixels.
-          textureParameters: { minFilter: 'linear', magFilter: 'linear' },
-          pickable: false,
-        }),
-      ],
+      dessous: [],
       dessus: [
         new IconLayer<IconeZone>({
           id: 'meteo-icones',
@@ -366,7 +351,6 @@ export function useMeteoLayers(
   return useMemo<MeteoLayers>(() => {
     if (!pret || !vue3d || !grille || !seuils || t === null) return couches2d;
     const cellules = cellulesInterpolees(grille, t, seuils);
-    const vents = cellules.map((c) => ventEn(grille, t, c.lon, c.lat) ?? { u: 0, v: 0 });
 
     const eclairs: (Eclair & { rayonKm: number })[] = [];
     const parCellule = cellules.map((c: CelluleOrage) => {
@@ -376,9 +360,6 @@ export function useMeteoLayers(
     });
     const bouffees = cellules.flatMap((c, k) =>
       nuage(c, exageration).map((b) => ({ b, k, rayonKm: rayonNuageKm(c) })),
-    );
-    const gouttes: Goutte[] = cellules.flatMap((c, k) =>
-      pluie(c, exageration, vents[k] as { u: number; v: number }, temps),
     );
 
     // Objets flottants : posés à une hauteur fixe au-dessus du sol, avec un léger balancement.
@@ -408,6 +389,7 @@ export function useMeteoLayers(
     }));
     const cibles = panneaux.flatMap(({ alerte, position }) =>
       alerte.menaces.map((m) => ({
+        niveau: niveauDanger(alerte.rafale),
         depart: position,
         cible: [m.lon, m.lat, altitude(m.lon, m.lat, NETWORK_CLEARANCE_M)] as Point3,
       })),
@@ -427,7 +409,36 @@ export function useMeteoLayers(
     });
 
     return {
-      dessous: [],
+      // Nuage (et halo de l'éclair) sous le réseau : postes et lignes restent visibles par-dessus.
+      dessous: [
+        // Halo : la lumière de l'éclair déborde tout autour du nuage.
+        new IconLayer<Eclair & { rayonKm: number }>({
+          id: 'meteo-eclairs-halo',
+          data: eclairs,
+          getPosition: (e) => e.origine,
+          getIcon: () => sprite(URL_HALO),
+          getSize: (e) => e.rayonKm * 5200,
+          sizeUnits: 'meters',
+          getColor: (e) => [205, 218, 255, Math.round(170 * e.intensite)],
+          // Sans seuil d'opacité : le dégradé s'éteint sans bord visible.
+          alphaCutoff: 0,
+          parameters: TRANSLUCIDE,
+          pickable: false,
+        }),
+        new IconLayer<{ b: Bouffee; k: number; rayonKm: number }>({
+          id: 'meteo-nuages',
+          data: bouffees,
+          getPosition: ({ b }) => b.position,
+          getIcon: () => sprite(URL_BOUFFEE),
+          getSize: ({ b }) => b.tailleM,
+          sizeUnits: 'meters',
+          getColor: ({ b, k, rayonKm }) => eclairerBouffee(b, parCellule[k] ?? null, rayonKm),
+          alphaCutoff: 0,
+          parameters: TRANSLUCIDE,
+          pickable: false,
+          updateTriggers: { getColor: cleFlash },
+        }),
+      ],
       dessus: [
         // Vent : fines lignes grises, traces de particules portées par le vent, qui s'estompent.
         new TripsLayer<LigneVent>({
@@ -456,46 +467,6 @@ export function useMeteoLayers(
           sizeUnits: 'meters',
           getColor: (e) => [225, 235, 255, Math.round(200 * e.intensite)],
           alphaCutoff: 0,
-          parameters: DEVANT,
-          pickable: false,
-        }),
-        // Halo : la lumière de l'éclair déborde tout autour du nuage.
-        new IconLayer<Eclair & { rayonKm: number }>({
-          id: 'meteo-eclairs-halo',
-          data: eclairs,
-          getPosition: (e) => e.origine,
-          getIcon: () => sprite(URL_HALO),
-          getSize: (e) => e.rayonKm * 5200,
-          sizeUnits: 'meters',
-          getColor: (e) => [205, 218, 255, Math.round(170 * e.intensite)],
-          // Sans seuil d'opacité : le dégradé s'éteint sans bord visible.
-          alphaCutoff: 0,
-          parameters: TRANSLUCIDE,
-          pickable: false,
-        }),
-        new IconLayer<{ b: Bouffee; k: number; rayonKm: number }>({
-          id: 'meteo-nuages',
-          data: bouffees,
-          getPosition: ({ b }) => b.position,
-          getIcon: () => sprite(URL_BOUFFEE),
-          getSize: ({ b }) => b.tailleM,
-          sizeUnits: 'meters',
-          getColor: ({ b, k, rayonKm }) => eclairerBouffee(b, parCellule[k] ?? null, rayonKm),
-          alphaCutoff: 0,
-          parameters: TRANSLUCIDE,
-          pickable: false,
-          updateTriggers: { getColor: cleFlash },
-        }),
-        new LineLayer<Goutte>({
-          id: 'meteo-pluie',
-          data: gouttes,
-          getSourcePosition: (g) => g.source,
-          getTargetPosition: (g) => g.cible,
-          // Pluie fine et bleu foncé, qui s'efface en tombant.
-          getColor: (g) => [16, 42, 120, Math.round(255 * g.opacite)],
-          getWidth: 1.2,
-          widthUnits: 'pixels',
-          // Dessinée après le nuage translucide : vue de haut, le rideau de pluie reste visible.
           parameters: DEVANT,
           pickable: false,
         }),
@@ -538,11 +509,11 @@ export function useMeteoLayers(
           pickable: false,
         }),
         // Panneau danger flottant, relié par des traits aux lignes et postes menacés.
-        new PathLayer<{ depart: Point3; cible: Point3 }>({
+        new PathLayer<{ niveau: NiveauDanger; depart: Point3; cible: Point3 }>({
           id: 'meteo-danger-traits',
           data: cibles,
           getPath: (d) => [d.depart, d.cible],
-          getColor: JAUNE_DANGER,
+          getColor: (d) => couleurDanger(d.niveau),
           getWidth: 1.5,
           widthUnits: 'pixels',
           // Face à la caméra : un trait presque vertical reste visible.
@@ -550,15 +521,15 @@ export function useMeteoLayers(
           parameters: DEVANT,
           pickable: false,
         }),
-        new ScatterplotLayer<{ depart: Point3; cible: Point3 }>({
+        new ScatterplotLayer<{ niveau: NiveauDanger; depart: Point3; cible: Point3 }>({
           id: 'meteo-danger-cibles',
           data: cibles,
           getPosition: (d) => d.cible,
           getRadius: 7,
           radiusScale: pulsation,
           radiusUnits: 'pixels',
-          getFillColor: [255, 196, 0, 70],
-          getLineColor: JAUNE_DANGER,
+          getFillColor: (d) => couleurDanger(d.niveau, 70),
+          getLineColor: (d) => couleurDanger(d.niveau),
           getLineWidth: 2,
           lineWidthUnits: 'pixels',
           stroked: true,
@@ -570,13 +541,7 @@ export function useMeteoLayers(
           id: 'meteo-danger',
           data: panneaux,
           getPosition: (d) => d.position,
-          getIcon: () => ({
-            id: 'danger',
-            url: URL_DANGER,
-            width: DANGER_LARGEUR,
-            height: DANGER_HAUTEUR,
-            anchorY: DANGER_HAUTEUR,
-          }),
+          getIcon: (d) => iconeDanger(niveauDanger(d.alerte.rafale)),
           getSize: 40,
           sizeUnits: 'pixels',
           parameters: DEVANT,

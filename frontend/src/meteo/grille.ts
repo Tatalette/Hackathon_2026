@@ -7,7 +7,6 @@
  * Une variable absente (données factices partielles) vaut 0 partout.
  */
 import type { MeteoGrille, MeteoUiConfig } from '../types/api';
-import type { Rgba } from '../utils/color';
 
 export const VARIABLES_METEO = [
   'wind_speed_10m',
@@ -63,129 +62,6 @@ export function indiceMaintenant(g: MeteoGrille, maintenant: Date = new Date()):
   heure.setMinutes(0, 0, 0);
   const k = g.instants.findIndex((iso) => new Date(iso).getTime() >= heure.getTime());
   return k < 0 ? 0 : k;
-}
-
-/* ------------------------------------------------------------------ */
-/* Couleurs des rafales (carte de chaleur, façon carte de vigilance)   */
-/* ------------------------------------------------------------------ */
-
-/**
- * Paliers de couleur. Les paliers 3 et 4 sont recalés sur les seuils de vigilance et critique
- * du backend. Sous 35 km/h la carte reste transparente : le vent faible ne masque pas le fond, et
- * le bord de la grille ne se voit pas.
- */
-function paliers(seuils: Seuils): [number, Rgba][] {
-  const { vigilance, critique } = seuils.rafales_kmh;
-  return [
-    [35, [130, 205, 110, 0]],
-    [50, [130, 205, 110, 80]],
-    [(50 + vigilance) / 2, [235, 225, 80, 130]],
-    [vigilance, [250, 160, 50, 160]],
-    [critique, [225, 45, 40, 180]],
-    [critique + 30, [150, 40, 160, 190]],
-  ];
-}
-
-/** Couleur d'une rafale (km/h), interpolée entre les paliers. */
-export function couleurRafale(kmh: number, seuils: Seuils): Rgba {
-  const p = paliers(seuils);
-  const premier = p[0] as [number, Rgba];
-  const dernier = p[p.length - 1] as [number, Rgba];
-  if (kmh <= premier[0]) return [...premier[1]] as Rgba;
-  if (kmh >= dernier[0]) return [...dernier[1]] as Rgba;
-  for (let k = 1; k < p.length; k++) {
-    const [v1, c1] = p[k] as [number, Rgba];
-    const [v0, c0] = p[k - 1] as [number, Rgba];
-    if (kmh <= v1) {
-      const f = (kmh - v0) / (v1 - v0);
-      return c0.map((c, n) => Math.round(c + ((c1[n] ?? c) - c) * f)) as Rgba;
-    }
-  }
-  return [...dernier[1]] as Rgba;
-}
-
-/** Paliers affichés dans la légende : valeur et couleur opaque. */
-export function legendeRafales(seuils: Seuils): { kmh: number; css: string }[] {
-  return paliers(seuils)
-    .slice(1)
-    .map(([kmh, [r, g, b]]) => ({ kmh: Math.round(kmh), css: `rgb(${r} ${g} ${b})` }));
-}
-
-/** Poids de Catmull-Rom (interpolation bicubique qui passe par les valeurs des mailles). */
-function catmullRom(p0: number, p1: number, p2: number, p3: number, x: number): number {
-  return (
-    p1 + 0.5 * x * (p2 - p0 + x * (2 * p0 - 5 * p1 + 4 * p2 - p3 + x * (3 * (p1 - p2) + p3 - p0)))
-  );
-}
-
-/** Champ d'une variable à l'instant `t`, à plat (indice `i * largeur + j`). */
-function champ(g: MeteoGrille, v: VariableMeteo, t: number): Float32Array {
-  const L = g.lons.length;
-  const out = new Float32Array(g.lats.length * L);
-  for (let i = 0; i < g.lats.length; i++)
-    for (let j = 0; j < L; j++) out[i * L + j] = valeur(g, v, t, i, j);
-  return out;
-}
-
-/**
- * Image RGBA des rafales à l'instant `t`, `finesse` pixels par maille, le nord en haut
- * (ligne 0 = latitude la plus haute), pour un `BitmapLayer`. Entre les centres des mailles, les
- * rafales sont interpolées en bicubique : contours arrondis, sans effet de quadrillage.
- */
-export function imageRafales(
-  g: MeteoGrille,
-  t: number,
-  seuils: Seuils,
-  finesse = 1,
-): ImageDataLike {
-  const L = g.lons.length;
-  const H = g.lats.length;
-  const largeur = L * finesse;
-  const hauteur = H * finesse;
-  const rafales = champ(g, 'wind_gusts_10m', t);
-  const lire = (i: number, j: number) =>
-    rafales[Math.max(0, Math.min(H - 1, i)) * L + Math.max(0, Math.min(L - 1, j))] ?? 0;
-  const data = new Uint8ClampedArray(largeur * hauteur * 4);
-  for (let y = 0; y < hauteur; y++) {
-    // Position en mailles : centre du pixel, de la maille du sud (0) à celle du nord (H - 1).
-    const gi = (hauteur - 1 - y + 0.5) / finesse - 0.5;
-    const i0 = Math.floor(gi);
-    const fi = gi - i0;
-    for (let x = 0; x < largeur; x++) {
-      const gj = (x + 0.5) / finesse - 0.5;
-      const j0 = Math.floor(gj);
-      const fj = gj - j0;
-      const rangs = [-1, 0, 1, 2].map((di) =>
-        catmullRom(
-          lire(i0 + di, j0 - 1),
-          lire(i0 + di, j0),
-          lire(i0 + di, j0 + 1),
-          lire(i0 + di, j0 + 2),
-          fj,
-        ),
-      );
-      const v = catmullRom(rangs[0] ?? 0, rangs[1] ?? 0, rangs[2] ?? 0, rangs[3] ?? 0, fi);
-      data.set(couleurRafale(Math.max(0, v), seuils), (y * largeur + x) * 4);
-    }
-  }
-  return { data, width: largeur, height: hauteur };
-}
-
-export interface ImageDataLike {
-  data: Uint8ClampedArray<ArrayBuffer>;
-  width: number;
-  height: number;
-}
-
-/** Emprise de l'image : bords extérieurs des mailles `[ouest, sud, est, nord]`. */
-export function emprise(g: MeteoGrille): [number, number, number, number] {
-  const { dLat, dLon } = pasGrille(g);
-  return [
-    (g.lons[0] ?? 0) - dLon / 2,
-    (g.lats[0] ?? 0) - dLat / 2,
-    (g.lons[g.lons.length - 1] ?? 0) + dLon / 2,
-    (g.lats[g.lats.length - 1] ?? 0) + dLat / 2,
-  ];
 }
 
 /* ------------------------------------------------------------------ */
