@@ -175,6 +175,38 @@ export interface ApiErrorBody {
 export type SourceMeteo = 'prevision' | 'scenario';
 
 /** Grille météo horaire : `valeurs[variable][instant][indice lat][indice lon]`. */
+/* ------------------------------------------------------------------ */
+/* HTA (moyenne tension) et groupes électrogènes                       */
+/* ------------------------------------------------------------------ */
+
+export interface LigneHtaProperties {
+  id: string;
+  depart_id: string;
+  aerien: number;
+  longueur_km: number;
+  commune_nom: string | null;
+}
+
+export type LigneHtaFeature = Feature<LineString, LigneHtaProperties>;
+export type HtaGeoJson = FeatureCollection<LineString, LigneHtaProperties>;
+
+export interface GroupeElectrogene {
+  id: string;
+  poste_htb_id: string;
+  nom: string;
+  puissance_kw: number;
+  type_carburant: 'diesel' | 'gaz' | 'fioul';
+  autonomie_h: number;
+  mobile: number;
+  etat: 'disponible' | 'en_marche' | 'maintenance' | 'hors_service';
+  lat: number | null;
+  lon: number | null;
+}
+
+/* ------------------------------------------------------------------ */
+/* GET /meteo/grille?source=&variables=                                */
+/* ------------------------------------------------------------------ */
+
 export interface MeteoGrille {
   source: string;
   modele: string;
@@ -185,4 +217,67 @@ export interface MeteoGrille {
   lons: number[];
   unites: Record<string, string>;
   valeurs: Record<string, number[][][]>;
+}
+
+/** `GET /meteo/plage` : période couverte par la météo enregistrée (m-3 → j+5). */
+export interface MeteoPlage {
+  debut: string | null;
+  fin: string | null;
+  maintenant: string;
+  modele: string;
+  mis_a_jour_le: string | null;
+}
+
+/** Fenêtre de la grille demandée au backend (heures locales ISO, bornes incluses). */
+export interface FenetreMeteo {
+  debut: string;
+  fin: string;
+}
+
+/* ------------------------------------------------------------------ */
+/* GET / PUT /simulation/reseau : réseau du mode simulation            */
+/* ------------------------------------------------------------------ */
+
+export interface SimReseauApi {
+  postes: { id: string; name: string; lon: number; lat: number; is_source: boolean }[];
+  lignes: {
+    id: string;
+    poste_a: string;
+    poste_b: string;
+    hors_service: boolean | null;
+    origine: LigneProperties | null;
+  }[];
+  /** Groupes électrogènes du réseau simulé (réels copiés et fictifs). */
+  groupes: GroupeElectrogene[];
+  /** Date du dernier enregistrement (réponse du GET seulement). */
+  enregistre_le?: IsoDateTime;
+}
+
+/* ------------------------------------------------------------------ */
+/* POST /simulation/cout-lignes                                        */
+/* ------------------------------------------------------------------ */
+
+export interface LigneCoutIn {
+  id: string;
+  poste_a: { lat: number; lon: number };
+  poste_b: { lat: number; lon: number };
+}
+
+/** Coût de construction estimé d'une ligne HTB (hypothèses du backend, `config.yaml`). */
+export interface CoutLigne {
+  id: string;
+  longueur_km: number;
+  cout_aerien_eur: number;
+  cout_souterrain_eur: number;
+  cellules_eur: number;
+}
+
+export interface CoutLignesReponse {
+  hypotheses: {
+    sinuosite: number;
+    aerien_eur_km: number;
+    souterrain_eur_km: number;
+    cellule_eur: number;
+  };
+  lignes: CoutLigne[];
 }

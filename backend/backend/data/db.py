@@ -2,7 +2,8 @@
 
 * ``principale`` (``data/htb.db``) : réseau de référence, prévisionnel 2027, planning, consignations manuelles ;
 * ``historique`` (``data/historique.db``) : séries horaires du passé (2025) et transits ;
-* ``simulation`` (``data/simulation.db``) : scénarios de catastrophe, trajets, cache. Seule base où l'API écrit.
+* ``simulation`` (``data/simulation.db``) : scénarios de catastrophe, trajets, réseau du mode simulation ;
+* ``meteo`` (``data/meteo.db``) : météo horaire Open-Meteo de m-3 à j+5, tenue à jour par l'API.
 
 Les fichiers ``migrations/<base>/NNN_description.sql`` sont appliqués dans l'ordre, une seule fois
 chacun ; la table ``schema_version`` de chaque base mémorise ceux déjà appliqués. Pour faire évoluer
@@ -16,7 +17,7 @@ from datetime import datetime
 from pathlib import Path
 
 DOSSIER_MIGRATIONS = Path(__file__).with_name("migrations")
-BASES = ("principale", "historique", "simulation", "bt")
+BASES = ("principale", "historique", "simulation", "bt", "meteo")
 
 #: Tables rechargées à chaque import de l'Excel (consignation_manuelle n'en fait PAS partie)
 TABLES_DONNEES = ("dispo", "transit", "evenement", "contrainte", "conso_semaine", "limite_reprise", "ligne", "poste")

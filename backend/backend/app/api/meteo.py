@@ -1,4 +1,4 @@
-"""Météo des prochains jours (Open-Meteo ou scénario fictif) et exposition du réseau."""
+"""Météo de m-3 à j+5 (Open-Meteo, conservée dans la base météo) ou scénario fictif, et exposition du réseau."""
 
 from datetime import datetime
 from typing import Annotated, Any, Literal
@@ -21,10 +21,19 @@ Source = Annotated[Literal["prevision", "scenario"], Query(description="previsio
 def grille(s: Service, source: Source = "prevision",
            variables: Annotated[str | None, Query(description="liste séparée par des virgules, "
                                                   "ex. wind_gusts_10m,weather_code")] = None,
-           pas_h: Annotated[int, Query(ge=1, le=24, description="un instant sur pas_h")] = 1) -> dict[str, Any]:
+           pas_h: Annotated[int, Query(ge=1, le=24, description="un instant sur pas_h")] = 1,
+           debut: Annotated[datetime | None, Query(description="prévision : première heure (ISO)")] = None,
+           fin: Annotated[datetime | None, Query(description="prévision : dernière heure (ISO), 8 jours "
+                                                 "au plus après debut")] = None) -> dict[str, Any]:
     """``valeurs[variable][instant][lat][lon]`` sur une grille régulière couvrant la Corse.
-    Variables : vent moyen, rafales (km/h), direction du vent (°), pluie (mm), CAPE (J/kg), code temps WMO."""
-    return s.grille_dict(source, variables.split(",") if variables else None, pas_h)
+    Variables : vent moyen, rafales (km/h), direction du vent (°), pluie (mm), CAPE (J/kg), code temps WMO.
+    Prévision : toute fenêtre de la période couverte (voir ``/meteo/plage``) ; par défaut aujourd'hui → j+5."""
+    return s.grille_dict(source, variables.split(",") if variables else None, pas_h, debut, fin)
+
+
+@router.get("/plage", summary="Période couverte par la météo enregistrée (m-3 → j+5)")
+def plage(s: Service) -> dict[str, Any]:
+    return s.plage_dict()
 
 
 @router.get("/trajectoires", summary="Déplacement des cellules d'orage et de vent violent (GeoJSON)")

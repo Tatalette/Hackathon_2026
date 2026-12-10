@@ -79,6 +79,14 @@ class Repository:
             return []
         return [Element(TypeElement(r["element_type"]), r["element_id"]) for r in rows]
 
+    def periodes_consignations_manuelles(self) -> list[tuple[str, str]]:
+        """(début, fin) de toutes les consignations saisies à la main."""
+        try:
+            rows = self._lignes("SELECT debut, fin FROM consignation_manuelle")
+        except sqlite3.OperationalError:  # base créée avant la migration 002
+            return []
+        return [(r["debut"], r["fin"]) for r in rows]
+
     def transits_a(self, date: datetime) -> dict[str, float]:
         rows = self._lignes("SELECT ligne_id, mw FROM transit_tous WHERE ts = ?", (date.strftime(FMT),))
         return {r["ligne_id"]: r["mw"] for r in rows}

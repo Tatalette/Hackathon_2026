@@ -1,6 +1,7 @@
 import { useUiStore } from '../store/uiStore';
 import { type ClasseCouleur, type ColorMode, classesLignes } from '../map/colorModes';
 import type { UiConfig, UiEntry } from '../types/api';
+import { Repliable } from './Repliable';
 
 interface LegendProps {
   config: UiConfig;
@@ -20,8 +21,7 @@ const LIGNES_TITRES: Record<ColorMode, string> = {
 export function Legend({ config }: LegendProps) {
   const colorMode = useUiStore((s) => s.colorMode);
   return (
-    <section className="panel" aria-label="Légende">
-      <h2 className="panel__title">Légende</h2>
+    <Repliable id="legende" titre="Légende">
       <div className="legend__group">
         <h3>{LIGNES_TITRES[colorMode]}</h3>
         <LegendList entries={classesLignes(colorMode, config)} shape="line" />
@@ -30,7 +30,7 @@ export function Legend({ config }: LegendProps) {
         <h3>Postes</h3>
         <LegendList entries={Object.values(config.poste_status)} shape="dot" />
       </div>
-    </section>
+    </Repliable>
   );
 }
 

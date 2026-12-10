@@ -2,13 +2,18 @@
  * Mock local du backend, activé par `VITE_USE_MOCK=true`.
  * Répond avec les mêmes formes que l'API réelle pour permettre d'avancer sans serveur.
  */
+import type { LigneCoutIn } from '../../types/api';
 import { ApiError } from '../errors';
+import { coutLignesMock } from './data/cout';
 import { buildMockMeteoGrille } from './data/meteo';
 import { buildMockNetwork } from './data/network';
-import { buildMockState, mockTimelineRange } from './data/state';
+import { buildMockState, mockJoursConsignes, mockTimelineRange } from './data/state';
 import { MOCK_UI_CONFIG } from './data/uiConfig';
 
 type Handler = (body: unknown, query: URLSearchParams) => unknown;
+
+/** Réseau du mode simulation, gardé en mémoire le temps de la session (comme le ferait la base). */
+let reseauSimule: unknown = null;
 
 const MOCK_LATENCY_MS = 250;
 /** L'état réseau est redemandé à chaque cran de la timeline : le backend répond en < 10 ms. */
@@ -20,7 +25,25 @@ const routes: Record<string, Handler> = {
   'GET /network': () => buildMockNetwork(),
   'GET /network/state': (_body, query) => buildMockState(query.get('datetime')),
   'GET /timeline/range': () => mockTimelineRange(),
+  'GET /timeline/consignations': () => mockJoursConsignes(),
   'GET /meteo/grille': () => buildMockMeteoGrille(),
+  'GET /meteo/plage': () => {
+    const { instants, modele } = buildMockMeteoGrille();
+    return {
+      debut: instants[0] ?? null,
+      fin: instants[instants.length - 1] ?? null,
+      maintenant: new Date().toISOString().slice(0, 19),
+      modele,
+      mis_a_jour_le: null,
+    };
+  },
+  'GET /simulation/reseau': () => reseauSimule,
+  'PUT /simulation/reseau': (body) => {
+    reseauSimule = structuredClone(body);
+    return { enregistre_le: new Date().toISOString().slice(0, 19) };
+  },
+  'POST /simulation/cout-lignes': (body) =>
+    coutLignesMock((body as { lignes: LigneCoutIn[] }).lignes),
 };
 
 export async function handleMockRequest<T>(

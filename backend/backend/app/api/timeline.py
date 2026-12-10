@@ -22,6 +22,11 @@ def timeline_risks(s: Service, source: Annotated[str, Query(pattern="^(histo|pre
     return s.risques(source)
 
 
+@router.get("/timeline/consignations", summary="Jours avec au moins une consignation (planifiée ou saisie)")
+def timeline_consignations(s: Service) -> dict[str, list[str]]:
+    return {"jours": s.jours_consignes()}
+
+
 @router.get("/events", summary="Événements prévus et chevauchements de travaux")
 def events(s: Service, from_: Annotated[datetime | None, Query(alias="from")] = None,
            to: datetime | None = None) -> dict[str, Any]:

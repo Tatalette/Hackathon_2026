@@ -12,7 +12,9 @@ export function useTerrain3D(network: NetworkGeoJson | undefined, offline: boole
   const viewMode = useUiStore((s) => s.viewMode);
   const exaggeration = useUiStore((s) => s.exaggeration);
   const enabled = viewMode === '3d' && !offline;
-  const profile = useTerrainProfile(network, enabled);
+  // Altitudes calculées dès le chargement, en 2D : la bascule en 3D est alors immédiate, sans
+  // réseau d'abord posé à plat puis relevé quand le calcul se termine.
+  const profile = useTerrainProfile(network, !offline);
 
   const value = useMemo<Terrain3D | null>(
     () => (enabled && profile.data ? { profile: profile.data, exaggeration } : null),

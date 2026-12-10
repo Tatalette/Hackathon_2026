@@ -1,6 +1,11 @@
-"""Service météo : prévisions (ou scénario fictif) → exposition du réseau → conséquences → JSON.
+"""Service météo : météo Open-Meteo (ou scénario fictif) → exposition du réseau → conséquences → JSON.
 
-Les prévisions portent sur les jours qui viennent, hors des années couvertes par les données
+La météo Open-Meteo est conservée dans la base météo (``data/meteo.db``) de m-3 à j+5 : une tâche
+de fond rafraîchit chaque heure la période d'hier à j+5 (les prévisions évoluent) et complète, une
+fois pour toutes, les jours passés manquants. Si Open-Meteo ne répond pas, la base est servie telle
+quelle.
+
+Les prévisions analysées portent sur les jours qui viennent, hors des années couvertes par les données
 réseau (2025, 2027). Le réseau analysé est donc le réseau COMPLET, moins les consignations que
 l'utilisateur simule. La consommation est celle de la même semaine ISO (matrice des coachs) ×
 profil horaire.
@@ -8,9 +13,11 @@ profil horaire.
 
 from __future__ import annotations
 
+import logging
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from functools import cached_property
 from typing import Any
 
@@ -31,13 +38,19 @@ from ...core.meteo import (
 from ...core.meteo_impact import Consequences, consequences_perte
 from ...core.meteo_scenario import ScenarioOrage
 from ...core.models import Element, TypeElement
-from ...data.meteo_open_meteo import ClientOpenMeteo, MeteoIndisponible
+from ...data.db import connecter
+from ...data.meteo_open_meteo import ClientOpenMeteo, MeteoIndisponible, tranches
+from ...data.meteo_repo import MeteoRepository
 from ..errors import ErreurApi
 from .surcharges import ServiceSurcharges
 
 SOURCES = ("prevision", "scenario")
 GRAVITES = ("coupure", "surcharge", "aucune")
 LIBELLES = {"vent_violent": "Vent violent", "orage": "Orage"}
+FENETRE_MAX = timedelta(days=8)          # plus longue période servie en une fois par /meteo/grille
+PAUSE_APRES_ECHEC = timedelta(minutes=5)  # Open-Meteo en panne : pas de nouvel essai avant ce délai
+
+journal = logging.getLogger(__name__)
 
 
 @dataclass
@@ -50,13 +63,18 @@ class AlerteMeteo:
 
 class ServiceMeteo:
     def __init__(self, surcharges: ServiceSurcharges, cfg: dict[str, Any], client: ClientOpenMeteo | None = None,
-                 horloge: Callable[[], datetime] = datetime.now):
+                 horloge: Callable[[], datetime] = datetime.now, depot: MeteoRepository | None = None):
         self.surcharges = surcharges
         self.reseau = surcharges.reseau
         self.cfg_meteo = cfg.get("meteo") or {}
-        self.client = client or ClientOpenMeteo(self.cfg_meteo, chemin(self.cfg_meteo.get("cache_dir",
-                                                                                           "data/meteo_cache")))
+        self.client = client or ClientOpenMeteo(self.cfg_meteo)
+        base = chemin(cfg.get("paths", {}).get("database_meteo", "data/meteo.db"))
+        self.depot = depot or MeteoRepository(lambda: connecter(base))
         self.horloge = horloge
+        self._maj = threading.Lock()
+        self._dernier_echec: datetime | None = None
+        self._arret = threading.Event()
+        self._fond: threading.Thread | None = None
 
     # --- Grille -------------------------------------------------------------------------
     @cached_property
@@ -71,7 +89,138 @@ class ServiceMeteo:
     def maintenant(self) -> datetime:
         return self.horloge().replace(minute=0, second=0, microsecond=0, tzinfo=None)
 
+    # --- Base météo : m-3 → j+5 ------------------------------------------------------------
+    @property
+    def jours_passes(self) -> int:
+        return int(self.cfg_meteo.get("jours_passes", 92))
+
+    @property
+    def jours_prevus(self) -> int:
+        """Jours de prévision, aujourd'hui compris (6 : jusqu'à j+5)."""
+        return int(self.cfg_meteo.get("forecast_days", 6))
+
+    def _bornes_jours(self) -> tuple[date, date]:
+        aujourd_hui = self.maintenant().date()
+        return aujourd_hui - timedelta(days=self.jours_passes), aujourd_hui + timedelta(days=self.jours_prevus - 1)
+
+    def mettre_a_jour_recent(self) -> None:
+        """Réécrit d'hier à j+5 : hier s'achève en analyse, les prévisions évoluent."""
+        lats, lons = self.axes
+        aujourd_hui = self.maintenant().date()
+        debut, fin = aujourd_hui - timedelta(days=1), self._bornes_jours()[1]
+        self._telecharger(debut, fin, "recent", lats, lons)
+
+    def _telecharger(self, debut: date, fin: date, nature: str, lats: np.ndarray, lons: np.ndarray) -> None:
+        points = len(lats) * len(lons)
+        modele = getattr(self.client, "modele", "open-meteo")
+        try:
+            g = self.client.periode(lats, lons, debut, fin)
+        except MeteoIndisponible as exc:
+            self.depot.journaliser(debut, fin, nature, points, 0, modele, "erreur", str(exc), self.horloge())
+            raise
+        n = self.depot.ecrire(g)
+        self.depot.journaliser(debut, fin, nature, points, n, g.modele, "ok", "", self.horloge())
+
+    def completer_historique(self) -> int:
+        """Télécharge les jours passés manquants (m-3 → avant-hier), par tranches de 14 jours, puis
+        supprime les jours plus anciens que m-3. Renvoie le nombre de tranches téléchargées."""
+        lats, lons = self.axes
+        premier, _ = self._bornes_jours()
+        dernier = self.maintenant().date() - timedelta(days=2)
+        attendu = 23 * len(lats) * len(lons)   # 23 h : jour du passage à l'heure d'été
+        comptes = self.depot.heures_par_jour(premier, dernier)
+        jours = [premier + timedelta(days=k) for k in range((dernier - premier).days + 1)]
+        manquants = [d for d in jours if comptes.get(d, 0) < attendu]
+        n = 0
+        if manquants:
+            for debut, fin in tranches(min(manquants), max(manquants)):
+                if self._arret.is_set():
+                    break
+                if any(debut <= d <= fin for d in manquants):
+                    self._telecharger(debut, fin, "historique", lats, lons)
+                    n += 1
+        self.depot.purger(datetime.combine(premier, time()))
+        return n
+
+    def assurer_a_jour(self) -> None:
+        """Met à jour d'hier à j+5 si la dernière mise à jour date de plus de ``rafraichissement_min``.
+
+        Open-Meteo injoignable : la base est servie telle quelle si elle couvre l'heure en cours ;
+        sinon ``MeteoIndisponible``.
+        """
+        with self._maj:
+            maintenant = self.horloge()
+            periode = timedelta(minutes=float(self.cfg_meteo.get("rafraichissement_min", 60)))
+            derniere = self.depot.derniere_maj("recent")
+            if derniere and maintenant - derniere["run_at"] < periode - timedelta(minutes=1):
+                return
+            plage = self.depot.plage()
+            couvre = plage is not None and plage[1] >= self.maintenant()
+            if couvre and self._dernier_echec and maintenant - self._dernier_echec < PAUSE_APRES_ECHEC:
+                return
+            try:
+                self.mettre_a_jour_recent()
+                self._dernier_echec = None
+            except MeteoIndisponible:
+                self._dernier_echec = maintenant
+                if not couvre:
+                    raise
+                journal.warning("Open-Meteo injoignable : météo servie depuis la base")
+
+    def demarrer(self) -> None:
+        """Tâche de fond : mise à jour horaire et complément de l'historique (lancée avec l'API)."""
+        if self._fond is not None:
+            return
+        self._arret.clear()
+
+        def boucle() -> None:
+            while not self._arret.is_set():
+                try:
+                    self.assurer_a_jour()
+                    self.completer_historique()
+                except Exception as exc:  # noqa: BLE001 - la tâche de fond ne doit jamais s'arrêter
+                    journal.warning("Mise à jour météo interrompue : %s", exc)
+                self._arret.wait(float(self.cfg_meteo.get("rafraichissement_min", 60)) * 60)
+
+        self._fond = threading.Thread(target=boucle, name="meteo-maj", daemon=True)
+        self._fond.start()
+
+    def arreter(self) -> None:
+        self._arret.set()
+        self._fond = None
+
+    def grille_periode(self, debut: datetime, fin: datetime) -> GrilleMeteo:
+        """Heures Open-Meteo enregistrées entre ``debut`` et ``fin`` (incluses)."""
+        try:
+            self.assurer_a_jour()
+        except MeteoIndisponible as exc:
+            raise ErreurApi("METEO_INDISPONIBLE", str(exc), 503) from exc
+        lats, lons = self.axes
+        g = self.depot.lire(debut, fin, lats, lons, getattr(self.client, "modele", "open-meteo"))
+        if g is None:
+            raise ErreurApi("METEO_ABSENTE", f"aucune donnée météo du {debut:%d/%m/%Y %H:%M} au "
+                            f"{fin:%d/%m/%Y %H:%M}", 404, details={"plage": self.plage_dict()})
+        return g
+
+    def plage_dict(self) -> dict[str, Any]:
+        """Période couverte par la base météo, et date de la dernière mise à jour."""
+        try:
+            self.assurer_a_jour()
+        except MeteoIndisponible as exc:
+            raise ErreurApi("METEO_INDISPONIBLE", str(exc), 503) from exc
+        plage = self.depot.plage()
+        derniere = self.depot.derniere_maj("recent")
+        return {
+            "debut": plage[0].isoformat() if plage else None,
+            "fin": plage[1].isoformat() if plage else None,
+            "maintenant": self.maintenant().isoformat(),
+            "modele": derniere["modele"] if derniere else getattr(self.client, "modele", "open-meteo"),
+            "mis_a_jour_le": derniere["run_at"].isoformat(timespec="seconds") if derniere else None,
+        }
+
     def grille(self, source: str) -> GrilleMeteo:
+        """Grille analysée (alertes, impact, scénarios) : les ``horizon_analyse_jours`` jours à venir,
+        depuis aujourd'hui 0 h, ou le scénario fictif."""
         if source not in SOURCES:
             raise ErreurApi("SOURCE_METEO_INCONNUE", f"source inconnue : {source} (attendu : {', '.join(SOURCES)})")
         lats, lons = self.axes
@@ -79,18 +228,30 @@ class ServiceMeteo:
             sc = dict(self.cfg_meteo["scenario"])
             depart = self.maintenant() + timedelta(hours=int(sc.pop("decalage_depart_h", 0)))
             return ScenarioOrage(depart=depart, **sc).generer(lats, lons)
-        try:
-            return self.client.previsions(lats, lons)
-        except MeteoIndisponible as exc:
-            raise ErreurApi("METEO_INDISPONIBLE", str(exc), 503) from exc
+        debut = datetime.combine(self.maintenant().date(), time())
+        jours = int(self.cfg_meteo.get("horizon_analyse_jours", 3))
+        return self.grille_periode(debut, debut + timedelta(days=jours) - timedelta(hours=1))
 
-    def grille_dict(self, source: str, variables: list[str] | None = None, pas_h: int = 1) -> dict[str, Any]:
-        """Grille pour l'affichage 2D/3D : ``valeurs[variable][instant][lat][lon]``."""
+    def grille_dict(self, source: str, variables: list[str] | None = None, pas_h: int = 1,
+                    debut: datetime | None = None, fin: datetime | None = None) -> dict[str, Any]:
+        """Grille pour l'affichage 2D/3D : ``valeurs[variable][instant][lat][lon]``.
+
+        Prévision : de ``debut`` à ``fin`` (au plus 8 jours) dans la base météo (m-3 → j+5) ; par défaut
+        d'aujourd'hui 0 h à j+5. Le scénario fictif est toujours servi en entier.
+        """
         variables = variables or list(VARIABLES)
         inconnues = sorted(set(variables) - set(VARIABLES))
         if inconnues:
             raise ErreurApi("VARIABLE_INCONNUE", f"variables inconnues : {inconnues}", details={"connues": VARIABLES})
-        g = self.grille(source)
+        if source == "prevision":
+            debut = debut or datetime.combine(self.maintenant().date(), time())
+            fin = fin or datetime.combine(self._bornes_jours()[1], time(23))
+            if fin < debut or fin - debut > FENETRE_MAX:
+                raise ErreurApi("FENETRE_INVALIDE", "la période demandée doit aller de debut à fin, "
+                                f"sur {FENETRE_MAX.days} jours au plus")
+            g = self.grille_periode(debut.replace(tzinfo=None), fin.replace(tzinfo=None))
+        else:
+            g = self.grille(source)
         sel = slice(None, None, max(1, pas_h))
         return {
             "source": g.source, "modele": g.modele, "genere_le": self.maintenant().isoformat(),

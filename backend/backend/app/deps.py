@@ -7,6 +7,7 @@ import os
 from fastapi import Request, Security
 from fastapi.security import APIKeyHeader
 
+from ..data.simulation_repo import SimulationRepository
 from .errors import ErreurApi
 from .services.impact_meteo import ServiceImpactMeteo
 from .services.meteo import ServiceMeteo
@@ -36,6 +37,10 @@ def impact_meteo(request: Request) -> ServiceImpactMeteo:
 
 def scenarios(request: Request) -> ServiceScenarios:
     return request.app.state.scenarios
+
+
+def depot_simulation(request: Request) -> SimulationRepository:
+    return request.app.state.depot_simulation
 
 
 def rapports(request: Request) -> ServiceRapports:

@@ -34,7 +34,7 @@ export function Champ({ onEnvoyer, desactive = false, placeholder }: ChampProps)
   return (
     <form className="courant-champ" onSubmit={envoyer}>
       <label htmlFor="courant-question" className="sr-only">
-        Votre question à Courant
+        Votre question sur la carte
       </label>
       <textarea
         id="courant-question"

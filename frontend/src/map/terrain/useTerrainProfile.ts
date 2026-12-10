@@ -1,7 +1,7 @@
 /**
- * Altitudes du réseau et des repères, calculées une fois quand on passe en 3D.
+ * Altitudes du réseau et des repères, calculées une fois (dès le chargement, pour la 3D).
  */
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import type { NetworkGeoJson } from '../../types/api';
 import { densifyPath, type LonLat, type LonLatAlt } from '../../utils/terrain';
 import { splitNetwork } from '../../utils/network';
@@ -50,7 +50,7 @@ async function computeProfile(network: NetworkGeoJson): Promise<TerrainProfile> 
   };
 }
 
-/** `enabled` : vrai en mode 3D avec relief disponible. Le résultat est gardé en cache. */
+/** `enabled` : vrai quand le relief est disponible. Le résultat est gardé en cache. */
 export function useTerrainProfile(network: NetworkGeoJson | undefined, enabled: boolean) {
   return useQuery({
     queryKey: ['terrain-profile', network],
@@ -58,5 +58,7 @@ export function useTerrainProfile(network: NetworkGeoJson | undefined, enabled: 
     enabled: enabled && network !== undefined,
     staleTime: Infinity,
     retry: 1,
+    // Réseau modifié (simulation) : on garde les altitudes précédentes pendant le recalcul.
+    placeholderData: keepPreviousData,
   });
 }

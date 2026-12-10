@@ -1,5 +1,6 @@
 import { ApiError } from '../../errors';
 import type { LigneState, NetworkState, SourceSerie } from '../../../types/api';
+import { statutsPostes as statutsAlimentation } from '../../../utils/alimentation';
 import { MOCK_REFERENCE, type MockSerie } from './reference';
 
 const ISO_HOUR = /^\d{4}-\d{2}-\d{2}T\d{2}:00:00$/;
@@ -10,7 +11,8 @@ const ISO_HOUR = /^\d{4}-\d{2}-\d{2}T\d{2}:00:00$/;
  * Reproduit les règles du backend : la série est déduite de la date (H14), une heure à 0 est
  * « consignée » si un événement planifié la couvre (toutes celles de la prévision) et
  * « indisponible » sinon (l'historique n'a pas d'événements) (H4).
- * Le mock ne calcule pas l'alimentation des postes : ils sont tous déclarés alimentés.
+ * Alimentation des postes comme le backend : « non alimenté » si plus aucune ligne disponible
+ * ne le relie à un poste source, « risque N-1 » si la perte d'une ligne de plus le couperait.
  */
 export function buildMockState(datetime: string | null): NetworkState {
   if (!datetime || !ISO_HOUR.test(datetime)) {
@@ -35,8 +37,16 @@ export function buildMockState(datetime: string | null): NetworkState {
     datetime,
     source,
     lignes,
-    postes: MOCK_REFERENCE.postes.map((p) => ({ id: p.id, alimente: true, statut: 'alimente' })),
+    postes: statutsPostes(lignes.filter((l) => l.etat === 'disponible').map((l) => l.id)),
   };
+}
+
+/** Statut des postes du réseau de référence selon les lignes disponibles (règle du backend). */
+export function statutsPostes(disponibles: readonly string[]): NetworkState['postes'] {
+  return statutsAlimentation(
+    MOCK_REFERENCE.postes.map((p) => ({ id: p.id, is_source: p.is_source ?? false })),
+    disponibles,
+  );
 }
 
 function serieFor(datetime: string): SourceSerie {
@@ -55,4 +65,23 @@ function serieFor(datetime: string): SourceSerie {
 export function mockTimelineRange() {
   const span = ({ debut, fin, pas }: MockSerie) => ({ debut, fin, pas });
   return { histo: span(MOCK_REFERENCE.histo), prev: span(MOCK_REFERENCE.prev) };
+}
+
+/**
+ * Réponse de `GET /timeline/consignations` : jours touchés par une consignation. Comme pour l'état
+ * (H4), seule la prévision a des événements planifiés ; l'historique n'a que des indisponibilités.
+ */
+export function mockJoursConsignes(): { jours: string[] } {
+  const jours = new Set<string>();
+  for (const episodes of Object.values(MOCK_REFERENCE.prev.indisponibilites)) {
+    for (const [debut, fin] of episodes) {
+      const dernier = fin.slice(0, 10);
+      for (let t = Date.parse(`${debut.slice(0, 10)}T00:00:00Z`); ; t += 86_400_000) {
+        const jour = new Date(t).toISOString().slice(0, 10);
+        jours.add(jour);
+        if (jour >= dernier) break;
+      }
+    }
+  }
+  return { jours: [...jours].sort() };
 }

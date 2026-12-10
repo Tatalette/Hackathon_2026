@@ -2,13 +2,14 @@
 
 ## Objectif
 
-Afficher la météo des 3 prochains jours sur la carte (2D ou 3D), suivre le déplacement des orages
-et des vents violents, et signaler à l'avance les postes et lignes HTB qui risquent d'être touchés,
-avec les conséquences de leur perte sur l'alimentation.
+Afficher la météo sur la carte (2D ou 3D), de m-3 à j+5, suivre le déplacement des orages et des
+vents violents, et signaler à l'avance les postes et lignes HTB qui risquent d'être touchés (3
+prochains jours), avec les conséquences de leur perte sur l'alimentation.
 
 ```mermaid
 flowchart LR
-    OM[Open-Meteo<br/>grille régulière] --> G[Grille horaire<br/>3 jours]
+    OM[Open-Meteo<br/>grille régulière] --> DB[(meteo.db<br/>m-3 → j+5)]
+    DB --> G[Grille horaire]
     SC[Scénario fictif<br/>orage de démo] --> G
     G --> AFF[GET /meteo/grille<br/>affichage 2D/3D]
     G --> TR[Suivi des cellules<br/>GET /meteo/trajectoires]
@@ -19,7 +20,8 @@ flowchart LR
 
 | Fichier | Rôle |
 |---------|------|
-| `backend/data/meteo_open_meteo.py` | appel Open-Meteo, cache disque, repli sur cache périmé |
+| `backend/data/meteo_open_meteo.py` | appel Open-Meteo par périodes de 14 jours au plus, sous la limite d'appels |
+| `backend/data/meteo_repo.py` | base météo `data/meteo.db` : écriture, lecture d'une fenêtre, purge |
 | `backend/core/meteo.py` | grille, interpolation, exposition, regroupement, suivi des cellules |
 | `backend/core/meteo_scenario.py` | orage fictif qui traverse la Corse (démo, tests) |
 | `backend/core/meteo_impact.py` | conséquences réseau de la perte des ouvrages exposés |
@@ -35,9 +37,29 @@ direction du vent (°), précipitations (mm), énergie orageuse CAPE (J/kg), cod
 11 km, 266 points) est envoyée au service externe, jamais la position des postes. L'exposition de
 chaque ouvrage est calculée localement par interpolation. La grille se règle dans `meteo.grille`.
 
-Les réponses sont mises en cache pendant `meteo.cache_ttl_min` minutes (`data/meteo_cache/`, non
-versionné). Si le service ne répond pas, un cache périmé est réutilisé ; sans cache, l'API répond
-`503 METEO_INDISPONIBLE`.
+### Stockage de m-3 à j+5 (`data/meteo.db`, non versionné)
+
+Les heures téléchargées sont conservées dans la base météo (voir
+[base_de_donnees.md](base_de_donnees.md)), de m-3 (`meteo.jours_passes`, 92 jours, le maximum
+d'Open-Meteo) à j+5 (`meteo.forecast_days`, 6 jours aujourd'hui compris). Une tâche de fond,
+lancée avec l'API :
+
+1. toutes les heures (`meteo.rafraichissement_min`), réécrit d'hier à j+5 : hier s'achève en
+   analyse, les prévisions évoluent ;
+2. télécharge une fois pour toutes les jours passés manquants, par tranches de 14 jours (au-delà,
+   Open-Meteo compte plusieurs appels par point) ; le premier remplissage prend quelques minutes ;
+3. supprime les jours plus anciens que m-3.
+
+Open-Meteo compte un appel par point et par tranche de 14 jours : 266 appels par heure, et environ
+1 900 pour le premier remplissage, sous les 10 000 par jour de l'accès gratuit. Le client attend si
+besoin pour rester sous `meteo.appels_par_minute` (500, pour 600 permis).
+
+Si Open-Meteo ne répond pas, la base est servie telle quelle (nouvel essai 5 minutes plus tard) ;
+si elle ne couvre pas l'heure en cours, l'API répond `503 METEO_INDISPONIBLE`.
+`meteo.maj_automatique: false` désactive la tâche de fond (mise à jour à la demande seulement).
+
+Les alertes, l'impact et la tempête « réelle » des scénarios analysent les
+`meteo.horizon_analyse_jours` (3) jours à venir, depuis aujourd'hui 0 h.
 
 ## Détection des phénomènes
 
@@ -131,7 +153,8 @@ curl "localhost:8000/meteo/impact/chronologie?source=scenario&reseau=hta"
 
 | Méthode | Route | Rôle |
 |---|---|---|
-| GET | `/meteo/grille?source=prevision&variables=wind_gusts_10m,weather_code&pas_h=1` | Grille horaire : `valeurs[variable][instant][lat][lon]`, `lats`, `lons`, `instants`, `unites` |
+| GET | `/meteo/grille?source=prevision&variables=wind_gusts_10m,weather_code&pas_h=1` | Grille horaire : `valeurs[variable][instant][lat][lon]`, `lats`, `lons`, `instants`, `unites`. Prévision : d'aujourd'hui 0 h à j+5, ou `&debut=…&fin=…` (heures ISO, 8 jours au plus) n'importe où de m-3 à j+5 |
+| GET | `/meteo/plage` | Période enregistrée (`debut`, `fin`), `maintenant`, `modele`, `mis_a_jour_le` |
 | GET | `/meteo/trajectoires?source=prevision` | GeoJSON : une LineString par cellule (`phenomene`, `debut`, `fin`, `vitesse_kmh`, `cap_deg`, `rafale_max_kmh`, `points` horaires) |
 | POST | `/meteo/alertes` | `{source, consignations: [Element], niveau_min?}` → expositions et conséquences |
 | GET | `/meteo/impact?source=&datetime=` (ou `dans_h=`) `&reseau=tous\|htb\|hta` | Ouvrages menacés à cette heure, probabilité de déclenchement, clients sans courant, cellules présentes |

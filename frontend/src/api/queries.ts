@@ -3,7 +3,8 @@
  * une session : elles sont mises en cache sans expiration.
  */
 import { keepPreviousData, queryOptions, useQuery } from '@tanstack/react-query';
-import type { IsoDateTime } from '../types/api';
+import type { FenetreMeteo, IsoDateTime, SourceMeteo } from '../types/api';
+import { VARIABLES_METEO } from '../meteo/grille';
 import { api } from './endpoints';
 
 export const queryKeys = {
@@ -12,6 +13,11 @@ export const queryKeys = {
   timelineRange: ['timeline', 'range'] as const,
   networkState: (datetime: IsoDateTime | null) => ['network', 'state', datetime] as const,
   rafales: ['meteo', 'grille', 'prevision', 'wind_gusts_10m'] as const,
+  meteo: (source: SourceMeteo, fenetre: FenetreMeteo | null) =>
+    ['meteo', 'grille', source, 'toutes', fenetre?.debut ?? null] as const,
+  meteoPlage: ['meteo', 'plage'] as const,
+  htaGeometrie: ['hta', 'geometrie'] as const,
+  groupesElectrogenes: ['hta', 'groupes-electrogenes'] as const,
 };
 
 /** Rafales prévues (km/h) : utilisé par la carte et par l'assistant Courant. */
@@ -46,6 +52,16 @@ export function useNetwork() {
   });
 }
 
+/** Jours (AAAA-MM-JJ) avec au moins une consignation : en rouge dans le choix du jour. */
+export function useJoursConsignes() {
+  return useQuery({
+    queryKey: ['timeline', 'consignations'],
+    queryFn: ({ signal }) => api.getJoursConsignes(signal),
+    staleTime: Infinity,
+    select: (d) => new Set(d.jours),
+  });
+}
+
 export function useTimelineRange() {
   return useQuery({
     queryKey: queryKeys.timelineRange,
@@ -66,5 +82,51 @@ export function useNetworkState(datetime: IsoDateTime | null) {
     enabled: datetime !== null,
     staleTime: Infinity,
     placeholderData: keepPreviousData,
+  });
+}
+
+/**
+ * Grille météo complète (vent, rafales, direction, pluie, CAPE, code temps) pour l'affichage
+ * météo de la carte. Prévision : la fenêtre de quelques jours autour de l'heure consultée (la
+ * précédente reste affichée pendant le chargement de la suivante). Le scénario est recalculé à
+ * partir de l'heure courante : même durée de cache.
+ */
+export function useMeteoGrille(
+  source: SourceMeteo,
+  enabled: boolean,
+  fenetre: FenetreMeteo | null = null,
+) {
+  return useQuery({
+    queryKey: queryKeys.meteo(source, fenetre),
+    queryFn: ({ signal }) => api.getMeteoGrille(source, [...VARIABLES_METEO], signal, fenetre),
+    enabled,
+    staleTime: PREVISION_STALE_MS,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Période couverte par la météo enregistrée côté serveur (m-3 → j+5). */
+export function useMeteoPlage(enabled: boolean) {
+  return useQuery({
+    queryKey: queryKeys.meteoPlage,
+    queryFn: ({ signal }) => api.getMeteoPlage(signal),
+    enabled,
+    staleTime: PREVISION_STALE_MS,
+  });
+}
+
+export function useHtaGeometrie() {
+  return useQuery({
+    queryKey: queryKeys.htaGeometrie,
+    queryFn: ({ signal }) => api.getHtaGeometrie(signal),
+    staleTime: Infinity,
+  });
+}
+
+export function useGroupesElectrogenes() {
+  return useQuery({
+    queryKey: queryKeys.groupesElectrogenes,
+    queryFn: ({ signal }) => api.getGroupesElectrogenes(signal),
+    staleTime: 5 * 60 * 1000,
   });
 }

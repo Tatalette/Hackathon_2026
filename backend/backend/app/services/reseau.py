@@ -30,9 +30,12 @@ class ServiceReseau:
 
     # --- Dates ---------------------------------------------------------------
     def source_pour(self, date: datetime) -> str:
-        """histo / prev selon l'année (H14). Toute autre date est refusée."""
-        for source, annee in self.cfg["timeline"]["sources"].items():
-            if date.year == annee:
+        """histo / prev selon l'année (H14). Toute autre date est refusée.
+
+        Une série peut couvrir plusieurs années (``histo: [2025, 2026]``, 2026 étant fictive).
+        """
+        for source, annees in self.cfg["timeline"]["sources"].items():
+            if date.year in (annees if isinstance(annees, list) else [annees]):
                 return source
         raise ErreurApi("DATE_HORS_PLAGE", f"Aucune donnée pour {date:%Y-%m-%d}",
                         details={"plages": self.repo.plages()})
@@ -174,6 +177,19 @@ class ServiceReseau:
                                    "risque_n1": any(a.due_aux_consignations and a.niveau != "info" for a in alertes)})
         return {"evenements": [{**e, "coherent": bool(e["coherent"])} for e in evs],
                 "chevauchements": chevauchements}
+
+    def jours_consignes(self) -> list[str]:
+        """Jours (AAAA-MM-JJ) touchés par une consignation : événement planifié ou consignation saisie
+        à la main. Les indisponibilités fortuites de la série (sans événement) n'en sont pas (H4)."""
+        periodes = [(e["debut"], e["fin"]) for e in self.repo.evenements()]
+        periodes += self.repo.periodes_consignations_manuelles()
+        jours: set[str] = set()
+        for debut, fin in periodes:
+            jour, dernier = datetime.fromisoformat(debut).date(), datetime.fromisoformat(fin).date()
+            while jour <= dernier:
+                jours.add(jour.isoformat())
+                jour += timedelta(days=1)
+        return sorted(jours)
 
     def risques(self, source: str) -> list[dict[str, Any]]:
         """Frise des risques sur toute une année : un point par segment homogène.

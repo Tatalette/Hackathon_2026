@@ -21,12 +21,13 @@ flowchart LR
 |---|---|---|
 | `data/htb.db` | réseau de référence, prévisionnel 2027, planning, consignations manuelles | lecture seule |
 | `data/historique.db` | séries horaires 2025 (disponibilités) et transits | lecture seule |
-| `data/simulation.db` | scénarios, ouvrages perdus, résultats, trajets, cache météo | **lecture et écriture** |
+| `data/simulation.db` | scénarios, ouvrages perdus, résultats, trajets, cache météo, réseau du mode simulation de l'interface | **lecture et écriture** |
 
 L'API ouvre `htb.db` en lecture seule et y rattache `historique.db` (`ATTACH`) : deux vues
 temporaires, `dispo_toutes` et `transit_tous`, réunissent les séries, si bien que le reste du code
-ignore la séparation. `simulation.db` est la seule base où l'application écrit (sécurité : une
-faille dans les routes de simulation ne peut pas altérer les données du réseau).
+ignore la séparation. Les données du réseau ne sont jamais écrites par l'application : les routes
+de simulation n'écrivent que dans `simulation.db` (sécurité : une faille dans ces routes ne peut
+pas altérer les données du réseau).
 
 ## Modèles de catastrophe (`backend/core/catastrophe.py`)
 

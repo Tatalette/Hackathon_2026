@@ -7,30 +7,43 @@
 import { useMemo } from 'react';
 import type {
   EtatLigne,
+  GroupeElectrogene,
   LigneFeature,
+  LigneHtaFeature,
   NetworkGeoJson,
   NetworkState,
   StatutPoste,
   UiConfig,
 } from '../types/api';
+import { useGroupesElectrogenes, useHtaGeometrie } from '../api/queries';
 import { hexToRgba, type Rgba } from '../utils/color';
-import { splitNetwork } from '../utils/network';
+import { parseLigneId, splitNetwork } from '../utils/network';
 import type { StationNames } from '../utils/placeNames';
 import { useUiStore } from '../store/uiStore';
 import { BASEMAPS } from './basemaps';
+import { calendrierApparition } from './apparition';
+import { prioritesPostes } from './etiquettes';
 import { couleurTension, couleurVent } from './colorModes';
 import { LABEL_THEMES } from './labelTheme';
+import { createGroupesElecLayer } from './layers/groupesElecLayer';
 import { createInterconnexionsLayer } from './layers/interconnexionsLayer';
-import { createLignesHaloLayer, createLignesLayer } from './layers/lignesLayer';
+import {
+  ID_LIGNES_HALO,
+  createLignesHaloLayer,
+  createLignesLayer,
+  createLignesTisseesLayer,
+} from './layers/lignesLayer';
+import { createLignesHtaLayer } from './layers/lignesHtaLayer';
 import { createNomsLayer } from './layers/nomsLayer';
+import { createPictosLayer } from './layers/pictosLayer';
 import { createPlacesLayers } from './layers/placesLayers';
-import { createPostesLayer } from './layers/postesLayer';
-import { SOMMETS, VILLES } from './places';
+import { createPostesGlowLayer, createPostesLayer } from './layers/postesLayer';
+import { createSurvolHaloLayer, createSurvolLayers } from './layers/survolLayer';
+import { COMMUNES, SOMMETS, VILLES } from './places';
 import type { Terrain3D } from './terrain/terrain3d';
 
 /** Halo bleu (couleur d'accent) : plus marqué pour la sélection que pour le survol. */
 const HALO_SELECTED: Rgba = [21, 101, 192, 110];
-const HALO_HOVERED: Rgba = [21, 101, 192, 60];
 /** Halo ambre : lignes mises en avant par l'assistant Courant. */
 const HALO_COURANT: Rgba = [255, 179, 0, 120];
 
@@ -45,6 +58,8 @@ export function useNetworkLayers(
   terrain: Terrain3D | null,
   /** Rafale maximale prévue demain par ligne (km/h) ; `null` si non chargée. */
   rafales: Map<string, number> | null,
+  /** Groupes électrogènes du mode simulation ; `null` : ceux du backend. */
+  groupesSimulation: GroupeElectrogene[] | null = null,
 ) {
   const visible = useUiStore((s) => s.visibleLayers);
   const baseMap = useUiStore((s) => s.baseMap);
@@ -52,12 +67,38 @@ export function useNetworkLayers(
   const hovered = useUiStore((s) => s.hoveredLigne);
   const colorMode = useUiStore((s) => s.colorMode);
   const highlighted = useUiStore((s) => s.highlighted);
+  const filtre = useUiStore((s) => s.filtre);
+  const viewMode = useUiStore((s) => s.viewMode);
   const split = useMemo(() => (network ? splitNetwork(network) : null), [network]);
+  const htaGeo = useHtaGeometrie();
+  const groupesElec = useGroupesElectrogenes();
+  const htaLignes = useMemo(
+    () => (htaGeo.data?.features ?? []) as LigneHtaFeature[],
+    [htaGeo.data],
+  );
+
+  // Apparition en toile au premier affichage et à chaque bascule 2D ⇄ 3D (y compris quand le
+  // relief arrive et que les lignes passent du plat au profil du terrain).
+  const calendrier = useMemo(
+    () => (split ? calendrierApparition(split.lignes, split.postes) : null),
+    [split],
+  );
+  const priorites = useMemo(
+    () => (split ? prioritesPostes(split.postes, split.lignes) : new Map<string, number>()),
+    [split],
+  );
+  // Clé de l'animation : change à chaque bascule 2D ⇄ 3D et quand le relief arrive.
+  const cle = calendrier ? `${viewMode}|${terrain ? 'relief' : 'plat'}` : null;
+  const apparition = useMemo(
+    () => (cle && calendrier ? { cle, fin: calendrier.fin } : null),
+    [cle, calendrier],
+  );
 
   // Le fond hors ligne est clair : on garde alors le thème « light ».
   const theme = LABEL_THEMES[offline ? 'light' : BASEMAPS[baseMap].tone];
+  const groupesBackend = groupesElec.data;
 
-  return useMemo(() => {
+  const layers = useMemo(() => {
     const places = [
       ...createPlacesLayers({
         id: 'villes',
@@ -67,13 +108,24 @@ export function useNetworkLayers(
         terrain,
       }),
       ...createPlacesLayers({
+        id: 'communes',
+        places: COMMUNES,
+        theme,
+        visible: visible.communes && !filtre,
+        terrain,
+      }),
+      ...createPlacesLayers({
         id: 'sommets',
         places: SOMMETS,
         theme,
-        visible: visible.sommets,
+        // Un filtre du chat ne garde que l'utile : les villes restent comme repères.
+        visible: visible.sommets && !filtre,
         terrain,
       }),
     ];
+    // Points des repères sous le réseau ; leurs noms au premier plan (ajoutés en dernier).
+    const placesPoints = places.filter((l) => l.id.endsWith('-points'));
+    const placesNoms = places.filter((l) => !l.id.endsWith('-points'));
     if (!split || !config) return places;
 
     // Sans état (date pas encore choisie), tout est affiché « disponible » / « alimenté ».
@@ -89,6 +141,14 @@ export function useNetworkLayers(
       ]),
     ) as Record<StatutPoste, Rgba>;
     const etatOf = (id: string): EtatLigne => etats.get(id) ?? 'disponible';
+    // Postes touchés par au moins une ligne disponible (aura verte ; rouge sinon).
+    const connectes = new Set<string>();
+    for (const l of split.lignes) {
+      if (etatOf(l.properties.id) !== 'disponible') continue;
+      const { posteA, posteB } = parseLigneId(l.properties.id);
+      connectes.add(posteA);
+      connectes.add(posteB);
+    }
     // deck.gl compare les déclencheurs élément par élément : nouvelle date, mode ou prévision.
     const stateKey = [state?.datetime ?? null, colorMode, rafales];
     const ligneColor = (d: LigneFeature): Rgba => {
@@ -98,44 +158,84 @@ export function useNetworkLayers(
       return ligneColors[etatOf(d.properties.id)];
     };
 
+    // Filtre du chat : seuls les lignes et postes de la réponse restent sur la carte.
+    const lignesFiltre = filtre ? new Set(filtre.lignes) : null;
+    const postesFiltre = filtre ? new Set(filtre.postes) : null;
+    const lignes = lignesFiltre
+      ? split.lignes.filter((l) => lignesFiltre.has(l.properties.id))
+      : split.lignes;
+    const postes = postesFiltre
+      ? split.postes.filter((p) => postesFiltre.has(p.properties.id))
+      : split.postes;
+
     const misEnAvant = new Set(highlighted);
-    const halo = split.lignes.filter(
-      (l) =>
-        l.properties.id === selected ||
-        l.properties.id === hovered ||
-        misEnAvant.has(l.properties.id),
+    const halo = lignes.filter(
+      (l) => l.properties.id === selected || misEnAvant.has(l.properties.id),
     );
-    const haloColor = (d: LigneFeature): Rgba => {
-      if (d.properties.id === selected) return HALO_SELECTED;
-      if (d.properties.id === hovered) return HALO_HOVERED;
-      return HALO_COURANT;
-    };
+    const haloColor = (d: LigneFeature): Rgba =>
+      d.properties.id === selected ? HALO_SELECTED : HALO_COURANT;
 
     return [
-      ...places,
+      ...placesPoints,
       createLignesHaloLayer({
         lignes: halo,
         getColor: haloColor,
         visible: visible.lignes,
         terrain,
       }),
-      createInterconnexionsLayer({ visible: visible.lignes && colorMode === 'tension', terrain }),
+      createInterconnexionsLayer({
+        visible: visible.lignes && colorMode === 'tension' && !filtre,
+        terrain,
+      }),
       createLignesLayer({
-        lignes: split.lignes,
+        lignes,
         getColor: ligneColor,
         isOff: (d) => etatOf(d.properties.id) !== 'disponible',
         visible: visible.lignes,
         stateKey,
         terrain,
       }),
+      createLignesTisseesLayer({
+        lignes,
+        getColor: ligneColor,
+        isOff: (d) => etatOf(d.properties.id) !== 'disponible',
+        stateKey,
+        terrain,
+        calendrier,
+      }),
+      createPostesGlowLayer({
+        // Avec un filtre du chat, seulement autour des postes affichés.
+        postes,
+        isConnected: (d) => connectes.has(d.properties.id),
+        visible: visible.postes,
+        stateKey,
+        terrain,
+      }),
       createPostesLayer({
-        postes: split.postes,
+        postes,
         getColor: (d) => posteColors[statuts.get(d.properties.id) ?? 'alimente'],
         visible: visible.postes,
         stateKey,
         terrain,
       }),
-      createNomsLayer({ postes: split.postes, names, theme, visible: visible.noms, terrain }),
+      createLignesHtaLayer({ lignes: htaLignes, visible: visible.lignesHta, terrain }),
+      createGroupesElecLayer({
+        groupes: groupesSimulation ?? groupesBackend ?? [],
+        visible: visible.groupesElec,
+        terrain,
+      }),
+      // Pictogramme au milieu de chaque liaison hors service.
+      createPictosLayer({
+        lignes,
+        etatOf,
+        config,
+        visible: visible.lignes,
+        stateKey,
+        terrain,
+      }),
+      // Noms en dernier : au premier plan, ceux des villes tout en haut.
+      createNomsLayer({ postes, names, theme, visible: visible.noms, terrain, priorites }),
+      ...placesNoms,
     ];
   }, [
     split,
@@ -146,9 +246,43 @@ export function useNetworkLayers(
     theme,
     terrain,
     selected,
-    hovered,
     colorMode,
     highlighted,
+    filtre,
     rafales,
+    calendrier,
+    priorites,
+    htaLignes,
+    groupesBackend,
+    groupesSimulation,
   ]);
+
+  // Survol d'une liaison : calculé à part, pour qu'un changement de survol ne reconstruise pas
+  // tout le réseau (la souris saccadait en passant d'un circuit à l'autre).
+  // Passer d'un circuit à l'autre de la même liaison ne change rien à la surbrillance.
+  const liaisonSurvolee = split?.lignes.find((l) => l.properties.id === hovered)?.properties
+    .liaison;
+  const survol = useMemo(() => {
+    const circuits =
+      liaisonSurvolee && visible.lignes
+        ? (split?.lignes.filter(
+            (l) =>
+              l.properties.liaison === liaisonSurvolee &&
+              (!filtre || filtre.lignes.includes(l.properties.id)),
+          ) ?? [])
+        : [];
+    return {
+      halo: createSurvolHaloLayer({ circuits, terrain }),
+      dessus: createSurvolLayers({ circuits, postes: split?.postes ?? [], names, terrain }),
+    };
+  }, [split, liaisonSurvolee, filtre, visible.lignes, names, terrain]);
+
+  const tout = useMemo(() => {
+    // Halo du survol juste au-dessus du halo de sélection ; anneaux et noms par-dessus tout.
+    const i = layers.findIndex((l) => l?.id === ID_LIGNES_HALO);
+    if (i < 0) return layers;
+    return [...layers.slice(0, i + 1), survol.halo, ...layers.slice(i + 1), ...survol.dessus];
+  }, [layers, survol]);
+
+  return { layers: tout, apparition };
 }

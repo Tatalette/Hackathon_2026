@@ -1,4 +1,5 @@
-"""Accès en écriture à la base de simulation (scénarios, ouvrages perdus, résultats, trajets).
+"""Accès en écriture à la base de simulation (scénarios, ouvrages perdus, résultats, trajets, et
+réseau HTB modifié dans le mode simulation de l'interface).
 
 C'est la seule base dans laquelle l'API écrit. Les écritures sont sérialisées par un verrou
 (SQLite n'accepte qu'un écrivain à la fois) et toutes les requêtes sont paramétrées.
@@ -10,6 +11,7 @@ import json
 import sqlite3
 import threading
 from collections.abc import Callable
+from datetime import datetime
 from functools import cached_property
 from typing import Any
 
@@ -76,3 +78,54 @@ class SimulationRepository:
         with self._verrou, self.cx:
             return self.cx.execute("DELETE FROM scenario WHERE id = ?", (sid,)).rowcount > 0
 
+
+    # --- Réseau du mode simulation ---------------------------------------------------------
+    def lire_reseau(self) -> dict[str, Any] | None:
+        """Réseau simulé enregistré, ou ``None`` s'il n'a jamais été enregistré (ou a été effacé)."""
+        maj = self._lignes("SELECT enregistre_le FROM sim_reseau_maj WHERE id = 1")
+        if not maj:
+            return None
+        postes = self._lignes("SELECT id, nom AS name, lon, lat, is_source FROM sim_poste ORDER BY ordre")
+        lignes = self._lignes("SELECT id, poste_a, poste_b, hors_service, origine_json FROM sim_ligne ORDER BY ordre")
+        groupes = self._lignes("SELECT donnees_json FROM sim_groupe ORDER BY ordre")
+        return {
+            "postes": [{**p, "is_source": bool(p["is_source"])} for p in postes],
+            "lignes": [{"id": lg["id"], "poste_a": lg["poste_a"], "poste_b": lg["poste_b"],
+                        "hors_service": None if lg["hors_service"] is None else bool(lg["hors_service"]),
+                        "origine": json.loads(lg["origine_json"]) if lg["origine_json"] else None}
+                       for lg in lignes],
+            "groupes": [json.loads(g["donnees_json"]) for g in groupes],
+            "enregistre_le": maj[0]["enregistre_le"],
+        }
+
+    def enregistrer_reseau(self, postes: list[dict[str, Any]], lignes: list[dict[str, Any]],
+                           groupes: list[dict[str, Any]] = ()) -> str:
+        """Remplace le réseau simulé enregistré, en une transaction ; renvoie la date d'enregistrement."""
+        quand = datetime.now().isoformat(timespec="seconds")
+        with self._verrou, self.cx:
+            self.cx.execute("DELETE FROM sim_groupe")
+            self.cx.execute("DELETE FROM sim_ligne")
+            self.cx.execute("DELETE FROM sim_poste")
+            self.cx.executemany(
+                "INSERT INTO sim_groupe(ordre, id, donnees_json) VALUES (?, ?, ?)",
+                [(i, g["id"], json.dumps(g, ensure_ascii=False)) for i, g in enumerate(groupes)])
+            self.cx.executemany(
+                "INSERT INTO sim_poste(ordre, id, nom, lon, lat, is_source) VALUES (?, ?, ?, ?, ?, ?)",
+                [(i, p["id"], p["name"], p["lon"], p["lat"], int(p["is_source"])) for i, p in enumerate(postes)])
+            self.cx.executemany(
+                "INSERT INTO sim_ligne(ordre, id, poste_a, poste_b, hors_service, origine_json) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                [(i, lg["id"], lg["poste_a"], lg["poste_b"],
+                  None if lg["hors_service"] is None else int(lg["hors_service"]),
+                  None if lg["origine"] is None else json.dumps(lg["origine"], ensure_ascii=False))
+                 for i, lg in enumerate(lignes)])
+            self.cx.execute("INSERT INTO sim_reseau_maj(id, enregistre_le) VALUES (1, ?) "
+                            "ON CONFLICT(id) DO UPDATE SET enregistre_le = excluded.enregistre_le", (quand,))
+        return quand
+
+    def effacer_reseau(self) -> None:
+        with self._verrou, self.cx:
+            self.cx.execute("DELETE FROM sim_groupe")
+            self.cx.execute("DELETE FROM sim_ligne")
+            self.cx.execute("DELETE FROM sim_poste")
+            self.cx.execute("DELETE FROM sim_reseau_maj")

@@ -15,6 +15,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from backend.config import chemin, get_config  # noqa: E402
+from backend.data.annees_fictives import generer_annees_fictives  # noqa: E402
 from backend.data.csv_io import regles  # noqa: E402
 from backend.data.db import connecter  # noqa: E402
 from backend.data.importer import charger_base, lire_excel, sha256_fichier  # noqa: E402
@@ -44,7 +45,10 @@ def main() -> int:
     base_histo = chemin(cfg["paths"]["database_historique"])
     with connecter(base) as cx, connecter(base_histo) as cx_histo:
         charger_base(cx, donnees, fichier.name, sha256_fichier(fichier), cx_histo)
+        fictives = generer_annees_fictives(cx_histo, cfg["timeline"].get("annees_fictives") or {})
     print(f"Historique 2025 -> {base_histo}")
+    for annee, copie in fictives.items():
+        print(f"Année fictive {annee} (copie) : {copie['dispo']} disponibilités, {copie['transit']} transits")
     print(f"Import terminé en {time.perf_counter() - debut:.1f} s -> {base}")
     for niveau, message in donnees.journal:
         print(f"  [{niveau}] {message}")

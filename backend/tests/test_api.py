@@ -29,7 +29,7 @@ def test_seconde_perte(client):
 
 
 def test_erreurs(client):
-    hors_plage = client.post("/simulation", json={"datetime": "2026-06-01T00:00:00"})
+    hors_plage = client.post("/simulation", json={"datetime": "2024-06-01T00:00:00"})
     assert hors_plage.status_code == 422 and hors_plage.json()["error"]["code"] == "DATE_HORS_PLAGE"
     inconnu = client.post("/simulation", json={"datetime": CHANTIER, "consignations": [{"type": "ligne", "id": "X-Y"}]})
     assert inconnu.status_code == 404
@@ -68,3 +68,22 @@ def test_contrat_front(client):
     etat = client.get("/network/state", params={"datetime": CHANTIER}).json()
     postes = {p["id"]: p["statut"] for p in etat["postes"]}
     assert postes["S"] == "alimente" and postes["D"] == "risque_n1"
+
+
+def test_cout_lignes(client):
+    r = client.post("/simulation/cout-lignes", json={"lignes": [
+        {"id": "Sim1-Sim2", "poste_a": {"lat": 42.0, "lon": 9.0}, "poste_b": {"lat": 42.1, "lon": 9.0}}]})
+    assert r.status_code == 200
+    lg = r.json()["lignes"][0]
+    assert 13 < lg["longueur_km"] < 14  # 11,1 km à vol d'oiseau × 1,2
+    assert lg["cout_aerien_eur"] < lg["cout_souterrain_eur"]
+    assert lg["cellules_eur"] == 1_800_000
+    invalide = client.post("/simulation/cout-lignes", json={"lignes": [
+        {"id": "<x>", "poste_a": {"lat": 42, "lon": 9}, "poste_b": {"lat": 99, "lon": 9}}]})
+    assert invalide.status_code == 422
+
+
+def test_jours_consignes(client):
+    jours = client.get("/timeline/consignations").json()["jours"]
+    assert "2027-01-06" in jours  # chantier S-C de la base jouet
+    assert jours == sorted(set(jours))
