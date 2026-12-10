@@ -118,3 +118,8 @@
   align-items: center;
   gap: 6px;
 }
+
+/* Entrée sur toute la largeur de la légende (panneau danger). */
+.meteo__icones .meteo__icones-large {
+  grid-column: 1 / -1;
+}

@@ -7,7 +7,7 @@ import { useEffect, useMemo } from 'react';
 import { errorMessage } from '../api/errors';
 import type { MeteoUiConfig, SourceMeteo } from '../types/api';
 import { cellulesInterpolees, legendeRafales, valeur } from './grille';
-import { LIBELLES_ICONES, URL_ICONES } from './icones';
+import { LIBELLES_ICONES, URL_DANGER, URL_ICONES } from './icones';
 import { useMeteoStore } from './store';
 import { useMeteo } from './useMeteo';
 import './meteo.css';
@@ -192,8 +192,10 @@ export function MeteoPanel({ config, vue3d }: MeteoPanelProps) {
 
               {vue3d ? (
                 <p className="panel__hint">
-                  Nuages d'orage animés (pluie fine, éclairs, grêle en blanc). Le vent soulève de la
-                  poussière, plus dense et plus ocre là où les rafales dépassent {vigilance} km/h.
+                  Nuages d'orage animés (pluie fine, éclairs). Le vent est dessiné par de fines
+                  lignes grises animées là où il souffle ; au-delà de {vigilance} km/h, la rafale
+                  flotte en blanc au-dessus du sol. Un panneau danger flottant pointe les lignes et
+                  postes HTB exposés.
                 </p>
               ) : (
                 <>
@@ -206,12 +208,16 @@ export function MeteoPanel({ config, vue3d }: MeteoPanelProps) {
                   </div>
                   <p className="panel__hint">Rafales en km/h</p>
                   <ul className="meteo__icones">
-                    {(['orage', 'vent', 'pluie', 'nuage', 'soleil'] as const).map((ic) => (
+                    {(['orage', 'vent'] as const).map((ic) => (
                       <li key={ic}>
                         <img src={URL_ICONES[ic]} alt="" width={20} height={20} />
                         {LIBELLES_ICONES[ic]}
                       </li>
                     ))}
+                    <li className="meteo__icones-large">
+                      <img src={URL_DANGER} alt="" width={20} height={18} />
+                      Ligne ou poste HTB exposé (rafales ≥ {vigilance} km/h)
+                    </li>
                   </ul>
                 </>
               )}

@@ -490,6 +490,11 @@ function interpoler(
   );
 }
 
+/** Rafale (km/h) au point (lon, lat), interpolée ; `null` hors de la grille. */
+export function rafaleEn(g: MeteoGrille, t: number, lon: number, lat: number): number | null {
+  return interpoler(g, 'wind_gusts_10m', t, lon, lat);
+}
+
 /**
  * Vent au point (lon, lat). La direction météo est celle d'où vient le vent (220° = du
  * sud-ouest) : l'air se déplace dans la direction opposée. La direction est prise à la maille la
@@ -507,40 +512,4 @@ export function ventEn(g: MeteoGrille, t: number, lon: number, lat: number): Ven
   const u = -Math.sin(provenance) * vitesse;
   const v = -Math.cos(provenance) * vitesse;
   return { u, v, vitesse, rafale };
-}
-
-/* ------------------------------------------------------------------ */
-/* Manches à air (2D)                                                  */
-/* ------------------------------------------------------------------ */
-
-export interface Manche {
-  lon: number;
-  lat: number;
-  /** Angle de l'icône (degrés, sens trigonométrique, 0 = vers l'est) : sens où va le vent. */
-  angle: number;
-  /** Bandes tendues par le vent, de 0 (pend) à 5 (à l'horizontale, au seuil de vigilance). */
-  bandes: number;
-  rafale: number;
-}
-
-/**
- * Manches à air aux points donnés, à l'instant `t`. Comme sur un aérodrome, chaque bande tendue
- * correspond à un palier de vent : les 5 bandes sont tendues à partir du seuil de vigilance.
- */
-export function manches(
-  g: MeteoGrille,
-  t: number,
-  s: Seuils,
-  points: readonly [number, number][],
-): Manche[] {
-  return points.flatMap(([lon, lat]) => {
-    const vent = ventEn(g, t, lon, lat);
-    if (!vent) return [];
-    const bandes = Math.max(
-      0,
-      Math.min(5, Math.round((vent.rafale / s.rafales_kmh.vigilance) * 5)),
-    );
-    const angle = (Math.atan2(vent.v, vent.u) * 180) / Math.PI;
-    return [{ lon, lat, angle, bandes, rafale: Math.round(vent.rafale) }];
-  });
 }

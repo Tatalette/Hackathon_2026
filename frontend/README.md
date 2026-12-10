@@ -116,28 +116,39 @@ glissent au lieu de sauter ; un orage qui naît ou se dissipe apparaît ou s'eff
 
 - **2D, façon carte météo** : fond coloré des rafales, lissé en bicubique (8 pixels par maille de
   0,1°, sans effet de quadrillage) : transparent sous 35 km/h, puis vert, jaune, orange au seuil
-  de vigilance, rouge au seuil critique, violet au-delà. Une icône simple par zone d'environ 30 km
-  sur l'île (orage, vent violent, pluie, nuages, soleil ou lune), avec la rafale en km/h quand elle
-  dépasse la vigilance. Les règles d'orage sont celles du backend (code WMO 95-99, ou CAPE forte
-  avec pluie) ; les seuils viennent de `GET /config/ui`. Le vent est montré par des **manches à
-  air** rouge et blanc (cinq bandes), une tous les ~30 km sur l'île : tournées dans le sens où va
-  le vent, elles se gonflent bande par bande avec la rafale (les cinq au seuil de vigilance).
-- **3D, animée** (deck.gl seul, 30 images/s) : un nuage d'orage simple, fin et translucide, sur
-  chaque cellule d'orage, fait de « bouffées » floues toujours face à la caméra (base sombre,
-  sommet plus clair). Une pluie fine bleu foncé en tombe en s'effaçant avant le sol (grêle en
-  blanc). Chaque éclair part d'un point tiré au hasard dans le nuage et descend au sol avec deux
-  ramifications ; pendant le flash, il éclaire le nuage autour de son point de départ, un halo de
-  lumière entoure le nuage et le sol s'illumine à l'impact. Le vent soulève de la **poussière** :
-  des grains emportés par le vent (avec un peu de turbulence) et suivis d'une courte traînée, plus
-  nombreux, plus gros et plus ocre là où les rafales sont fortes.
+  de vigilance, rouge au seuil critique, violet au-delà. Une icône par zone d'environ 30 km sur
+  l'île, seulement pour l'orage et le vent violent (rien par temps calme), avec la rafale en km/h
+  écrite en blanc, sans fond, à côté quand elle dépasse la vigilance. Les règles d'orage sont
+  celles du backend (code WMO 95-99, ou CAPE forte avec pluie) ; les seuils viennent de
+  `GET /config/ui`.
+- **3D, animée** (deck.gl seul, 30 images/s) : un nuage d'orage simple sur chaque cellule d'orage,
+  fait de « bouffées » floues toujours face à la caméra (base sombre, sommet plus clair), assez
+  haut pour laisser voir dessous la pluie et le relief. Une pluie fine bleu foncé en tombe en
+  s'effaçant avant le sol. Chaque éclair part d'un point tiré au hasard dans le nuage et descend
+  au sol avec deux ramifications ; pendant le flash, il éclaire le nuage autour de son point de
+  départ, un halo de lumière entoure le nuage et le sol s'illumine à l'impact. Le vent est
+  dessiné par de **fines lignes grises animées**, seulement là où il souffle (rafales au-delà de
+  70 % du seuil de vigilance) : chaque ligne est la trace d'une particule portée par le vent, qui
+  suit le relief et s'estompe derrière elle (`TripsLayer`) ; plus le vent est fort, plus la ligne
+  est longue et marquée. Quand le vent est violent, la rafale flotte en blanc au-dessus du sol.
+  L'altitude du sol est lue une fois sur les tuiles du MNT de la carte, aux nœuds de la grille
+  météo.
+- **Panneaux danger** (2D et 3D) : un panneau près des lignes et postes HTB où la rafale atteint
+  le seuil de vigilance en un point du tracé (lignes échantillonnées tous les kilomètres, circuits
+  A et B d'une même liaison confondus). Les ouvrages menacés à moins de 15 km les uns des autres
+  partagent un panneau, posé au point le plus exposé et libellé par l'ouvrage le plus exposé
+  (« +2 » s'il y en a d'autres). En 2D, une cible jaune marque chaque ouvrage menacé ; en 3D, le
+  panneau flotte au-dessus du sol et des traits le relient aux ouvrages, dont la cible bat
+  doucement. Le calcul suit le temps continu du panneau Météo : les panneaux apparaissent et
+  disparaissent avec le vent.
 
 La précision des données reste celle de la grille du backend (0,1°, environ 11 km) : le lissage
 améliore le rendu, pas l'information. Une grille plus fine se règle côté backend
 (`meteo.grille.pas_deg`), au prix de plus d'appels à Open-Meteo (chaque point compte comme un
 appel, 10 000 par jour en accès gratuit).
 
-Les calculs (couleurs, icônes, cellules, vent en un point, géométrie 3D) sont des fonctions pures
-testées dans `meteo/meteo.test.ts`.
+Les calculs (couleurs, icônes, cellules, vent en un point, géométrie 3D, ouvrages menacés) sont
+des fonctions pures testées dans `meteo/meteo.test.ts`.
 
 ### Assistant Courant
 

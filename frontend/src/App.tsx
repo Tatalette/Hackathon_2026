@@ -120,8 +120,13 @@ export function App() {
     terrain.value,
     rafalesAffichees,
   );
-  // Météo à l'heure du panneau Météo : fond et icônes en 2D, orages et vent animés en 3D.
+  // Météo à l'heure du panneau Météo : fond et icônes en 2D, orages et vent animés en 3D,
+  // panneaux danger près des lignes et postes HTB exposés au vent violent.
   const meteo = useMeteo();
+  const reseauMeteo = useMemo(
+    () => (split ? { lignes: split.lignes, postes: split.postes, names } : null),
+    [split, names],
+  );
   const meteoLayers = useMeteoLayers(
     meteo.grille.data,
     meteo.t,
@@ -129,6 +134,8 @@ export function App() {
     meteo.actif,
     viewMode === '3d',
     terrain.value ? exaggeration : 1,
+    terrain.value !== null,
+    reseauMeteo,
   );
   const layers = useMemo(
     () => [...meteoLayers.dessous, ...reseauLayers, ...meteoLayers.dessus],
