@@ -43,6 +43,22 @@ interface MapViewProps {
   apparition?: { cle: string; fin: number } | null;
   /** Obscurité du fond de carte (cycle jour / nuit) ; le réseau reste toujours lisible. */
   dayNight?: DayNight;
+  /** Clic droit sur la carte (mode simulation) ; sans ce gestionnaire, menu natif inchangé. */
+  onContextMenu?: (e: MapContextMenu) => void;
+  /** Clic gauche : point de la carte et poste visé (outils du mode simulation). */
+  onMapClick?: (e: { lngLat: [number, number]; poste: string | null }) => void;
+  /** Position de la souris sur la carte, `null` quand elle la quitte. */
+  onPointerMove?: (lngLat: [number, number] | null) => void;
+}
+
+/** Clic droit : position à l'écran, point de la carte et élément du réseau visé. */
+export interface MapContextMenu {
+  /** Coordonnées dans la fenêtre (pour placer le menu). */
+  x: number;
+  y: number;
+  lngLat: [number, number];
+  poste: string | null;
+  ligne: string | null;
 }
 
 const moinsDeMouvement = () =>
@@ -90,6 +106,8 @@ const FOCUS_MAX_ZOOM = 10.5;
 const FOCUS_DURATION_MS = 700;
 /** Distance (px) à laquelle une ligne ou un poste réagit au survol et au clic. */
 const PICKING_RADIUS_PX = 8;
+/** Au-delà de ce déplacement (px), un clic droit est un glisser (rotation 3D), pas un menu. */
+const CONTEXT_DRAG_TOLERANCE_PX = 4;
 
 export function MapView({
   layers,
@@ -102,6 +120,9 @@ export function MapView({
   insets = NO_INSETS,
   apparition = null,
   dayNight = FULL_DAY,
+  onContextMenu,
+  onMapClick,
+  onPointerMove,
 }: MapViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
@@ -136,10 +157,12 @@ export function MapView({
   const terrainRef = useRef({ viewMode, exaggeration, offline });
   const insetsRef = useRef(insets);
   const dayNightRef = useRef(dayNight);
+  const pointerRef = useRef({ onContextMenu, onMapClick, onPointerMove });
   useEffect(() => {
     terrainRef.current = { viewMode, exaggeration, offline };
     insetsRef.current = insets;
     dayNightRef.current = dayNight;
+    pointerRef.current = { onContextMenu, onMapClick, onPointerMove };
   });
 
   // Création unique de la carte, avec le fond demandé au premier rendu.
@@ -191,6 +214,55 @@ export function MapView({
     map.on('move', retrier);
     map.on('moveend', retrier);
     map.on('resize', retrier);
+
+    // Clic droit : on cherche le poste (en priorité) ou la ligne sous la souris. Un clic droit
+    // glissé (rotation en 3D) n'ouvre pas de menu.
+    let appuiDroit: { x: number; y: number } | null = null;
+    map.on('mousedown', (e) => {
+      if (e.originalEvent.button === 2) appuiDroit = { x: e.point.x, y: e.point.y };
+    });
+    map.on('contextmenu', (e) => {
+      const handler = pointerRef.current.onContextMenu;
+      if (!handler) return;
+      e.preventDefault();
+      e.originalEvent.preventDefault();
+      const glisse =
+        appuiDroit !== null &&
+        Math.hypot(e.point.x - appuiDroit.x, e.point.y - appuiDroit.y) > CONTEXT_DRAG_TOLERANCE_PX;
+      appuiDroit = null;
+      if (glisse) return;
+      const viser = (layerId: string) =>
+        overlay.pickObject({
+          x: e.point.x,
+          y: e.point.y,
+          radius: PICKING_RADIUS_PX,
+          layerIds: [layerId],
+        })?.object as { properties?: { id?: string } } | undefined;
+      const poste = viser('postes')?.properties?.id ?? null;
+      const ligne = poste ? null : (viser(ID_LIGNES)?.properties?.id ?? null);
+      handler({
+        x: e.originalEvent.clientX,
+        y: e.originalEvent.clientY,
+        lngLat: [e.lngLat.lng, e.lngLat.lat],
+        poste,
+        ligne,
+      });
+    });
+    // Clic gauche pour les outils de simulation (poser, relier). Géré ici et non par l'overlay :
+    // deck.gl ignore le clic quand les données changent sous la souris (poste déplacé).
+    map.on('click', (e) => {
+      const handler = pointerRef.current.onMapClick;
+      if (!handler) return;
+      const picked = overlay.pickObject({
+        x: e.point.x,
+        y: e.point.y,
+        radius: PICKING_RADIUS_PX,
+        layerIds: ['postes'],
+      })?.object as { properties?: { id?: string } } | undefined;
+      handler({ lngLat: [e.lngLat.lng, e.lngLat.lat], poste: picked?.properties?.id ?? null });
+    });
+    map.on('mousemove', (e) => pointerRef.current.onPointerMove?.([e.lngLat.lng, e.lngLat.lat]));
+    map.getCanvas().addEventListener('mouseleave', () => pointerRef.current.onPointerMove?.(null));
 
     return () => {
       cancelAnimationFrame(image);
