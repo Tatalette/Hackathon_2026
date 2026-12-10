@@ -107,7 +107,10 @@ class BTRepository:
             return self._rows("SELECT * FROM depart_hta WHERE poste_hta_id = ? ORDER BY id", (poste_hta_id,))
         return self._rows("SELECT * FROM depart_hta ORDER BY id")
 
-    def lignes(self, depart_id: str | None = None) -> list[dict[str, Any]]:
+    def lignes(self, depart_id: str | None = None, commune_insee: str | None = None) -> list[dict[str, Any]]:
+        if commune_insee:
+            return self._rows("SELECT * FROM ligne_hta WHERE commune_insee = ? ORDER BY depart_id, ordre",
+                              (commune_insee.upper(),))
         if depart_id:
             return self._rows("SELECT * FROM ligne_hta WHERE depart_id = ? ORDER BY ordre", (depart_id,))
         return self._rows("SELECT * FROM ligne_hta ORDER BY id")

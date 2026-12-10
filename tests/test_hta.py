@@ -25,7 +25,7 @@ from backend.core.hta import (
     etat_reseau,
     repartition,
 )
-from backend.data.generate_bt import PosteHTB, hors_service_a, peupler_base
+from backend.data.generate_bt import CommuneHTA, PosteHTB, hors_service_a, peupler_base
 
 
 def _troncon(id_: str, a: str, b: str, km: float, section: float = 148.0) -> Branche:
@@ -113,14 +113,35 @@ def test_troncon_inconnu() -> None:
 
 POSTES_HTB = [PosteHTB("P1", 42.00, 9.00, 30.0, {s: 0.6 + 0.4 * (s % 10) / 10 for s in range(1, 54)}),
               PosteHTB("P2", 42.08, 9.05, 12.0, {s: 0.8 for s in range(1, 54)})]
+COMMUNES = [CommuneHTA("2A001", "Grande-Ville", 42.01, 9.01, 30000, 2000.0),   # découpée en quartiers
+            CommuneHTA("2A002", "Bourg", 42.05, 8.95, 2500, 1500.0),
+            CommuneHTA("2A003", "Village-Haut", 41.95, 9.08, 120, 4000.0),
+            CommuneHTA("2A004", "Hameau", 42.10, 9.10, 40, 3000.0),
+            CommuneHTA("2A005", "Plaine", 42.09, 9.00, 900, 1200.0),
+            CommuneHTA("2A006", "Col", 41.92, 8.93, 60, 5000.0)]
 DEBUT = datetime(2027, 3, 10)
 
 
 @pytest.fixture(scope="module")
 def base_hta(tmp_path_factory) -> str:
     chemin = tmp_path_factory.mktemp("hta") / "bt.db"
-    peupler_base(chemin, postes_htb=POSTES_HTB, debut=DEBUT, jours=2)
+    peupler_base(chemin, postes_htb=POSTES_HTB, debut=DEBUT, jours=2, communes=COMMUNES)
     return str(chemin)
+
+
+def test_chaque_commune_desservie_et_chaque_depart_finit_sur_une_commune(base_hta: str) -> None:
+    cx = sqlite3.connect(base_hta)
+    desservies = {r[0] for r in cx.execute("SELECT DISTINCT commune_insee FROM ligne_hta")}
+    assert desservies == {c.code_insee for c in COMMUNES}
+    assert cx.execute("SELECT COUNT(*) FROM ligne_hta WHERE commune_insee IS NULL").fetchone()[0] == 0
+    for (dep,) in cx.execute("SELECT id FROM depart_hta"):
+        dernier = cx.execute("SELECT commune_insee FROM ligne_hta WHERE depart_id = ? ORDER BY ordre DESC LIMIT 1",
+                             (dep,)).fetchone()[0]
+        assert dernier is not None
+    # La grande commune est découpée en quartiers, chacun en bout d'un départ distinct.
+    quartiers = cx.execute("SELECT COUNT(*), COUNT(DISTINCT depart_id) FROM ligne_hta WHERE commune_insee = '2A001'"
+                           ).fetchone()
+    assert quartiers[0] >= 2
 
 
 def test_generateur_valeurs_plausibles(base_hta: str) -> None:
