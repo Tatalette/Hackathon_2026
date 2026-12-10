@@ -36,7 +36,7 @@ Corrections de noms appliquées depuis la configuration locale : 1 ligne(s).
 - Graphe : 36 nœuds, 48 arêtes, 1 composante(s) connexe(s)
 - Degré des postes (nb de circuits) : {1: 4, 2: 18, 3: 7, 4: 4, 5: 1, 7: 2} (degré → nombre de postes)
 - Postes de degré 1 (antennes) : ['Poste15', 'Poste28', 'Poste36', 'Poste39']
-- Postes de degré max : [('Poste27', 7), ('Poste21', 7), ('Poste25', 5), ('Poste31', 4), ('Poste43', 4)]
+- Postes de degré max : [('Poste21', 7), ('Poste27', 7), ('Poste25', 5), ('Poste16', 4), ('Poste20', 4)]
 
 ## Feuille `lignes_dispo_histo`
 

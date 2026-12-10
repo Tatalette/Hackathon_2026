@@ -182,7 +182,7 @@ def explore_lignes(r: Report, df: pd.DataFrame, postes: set[str]) -> pd.DataFram
         r.issue(f"lignes : circuits parallèles sans suffixe {no_suffix_multi['name'].tolist()}")
 
     g = nx.MultiGraph()
-    g.add_nodes_from(postes)
+    g.add_nodes_from(sorted(postes))
     g.add_edges_from((x.poste_a, x.poste_b, x.name) for x in topo.itertuples())
     comps = list(nx.connected_components(g))
     r.p(f"- Graphe : {g.number_of_nodes()} nœuds, {g.number_of_edges()} arêtes, "

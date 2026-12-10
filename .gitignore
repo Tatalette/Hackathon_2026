@@ -1,36 +1,15 @@
-# Python
-__pycache__/
-*.py[cod]
-.venv/
-.pytest_cache/
-*.egg-info/
+# Règles communes. Chaque dossier (backend/, frontend/) a son propre .gitignore.
 
-# Données : le fichier source n'est pas versionné par défaut (voir README)
-data/raw/*
-!data/raw/.gitkeep
-data/*.db
-data/*.sqlite
+# Fichiers Excel source : contiennent des données non anonymisées, jamais versionnés
+*.xlsx
+*.xls
 
-# Sorties générées
-output/
+# Secrets et configurations locales
+.env
+.env.*
+!.env.example
 
 # IDE / OS
 .vscode/
 .idea/
 .DS_Store
-
-# Fichiers Excel source (contiennent des données non anonymisées) — jamais versionnés
-*.xlsx
-*.xls
-
-# Configuration locale : corrections de données confidentielles (voir config/config.local.example.yaml)
-config/config.local.yaml
-
-# Frontend (Node / Vite)
-node_modules
-dist
-*.local
-.env
-.env.*
-!.env.example
-*.tsbuildinfo

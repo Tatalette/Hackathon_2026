@@ -1,0 +1,18 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+*.egg-info/
+
+# Données : le fichier source n'est pas versionné (voir README)
+data/raw/*
+!data/raw/.gitkeep
+data/*.db
+data/*.sqlite
+
+# Configuration locale : corrections de données confidentielles (voir config/config.local.example.yaml)
+config/config.local.yaml
+
+# Sorties générées
+output/
