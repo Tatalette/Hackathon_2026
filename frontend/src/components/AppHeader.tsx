@@ -2,6 +2,7 @@ import logoEdf from '../assets/logo-edf.png';
 import { useState } from 'react';
 import { capturerCarte } from '../map/capture';
 import { HistoriqueBoutons } from '../simulation/HistoriqueBoutons';
+import { ChoixDaltonisme } from './ChoixDaltonisme';
 import { useUiStore } from '../store/uiStore';
 import { horodatage, telecharger } from '../utils/telecharger';
 
@@ -63,6 +64,7 @@ export function AppHeader({
             CSV
           </button>
         )}
+        <ChoixDaltonisme />
         <BoutonCapture />
         <button
           type="button"

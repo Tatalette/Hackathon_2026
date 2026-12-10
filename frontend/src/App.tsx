@@ -80,7 +80,7 @@ const COURANT_INSET_PX = 360 + 16;
  * à gauche ; timeline en bas ; assistant Courant (qui pilote la carte) à droite.
  */
 export function App() {
-  const config = useUiConfig();
+  const config = useUiConfig(useUiStore((s) => s.daltonisme));
   const network = useNetwork();
   const range = useTimelineRange();
 

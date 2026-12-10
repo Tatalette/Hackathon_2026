@@ -3,7 +3,9 @@
  * une session : elles sont mises en cache sans expiration.
  */
 import { keepPreviousData, queryOptions, useQuery } from '@tanstack/react-query';
-import type { FenetreMeteo, IsoDateTime, SourceMeteo } from '../types/api';
+import { useCallback } from 'react';
+import type { FenetreMeteo, IsoDateTime, SourceMeteo, UiConfig } from '../types/api';
+import { type Daltonisme, adapterConfig } from '../utils/daltonisme';
 import { VARIABLES_METEO } from '../meteo/grille';
 import { api } from './endpoints';
 
@@ -36,11 +38,14 @@ export function useRafalesGrille(enabled: boolean) {
   return useQuery({ ...rafalesQuery, enabled });
 }
 
-export function useUiConfig() {
+/** Configuration de l'interface, aux couleurs du mode daltonien demandé. */
+export function useUiConfig(daltonisme: Daltonisme = 'aucun') {
+  const select = useCallback((c: UiConfig) => adapterConfig(c, daltonisme), [daltonisme]);
   return useQuery({
     queryKey: queryKeys.uiConfig,
     queryFn: ({ signal }) => api.getUiConfig(signal),
     staleTime: Infinity,
+    select,
   });
 }
 

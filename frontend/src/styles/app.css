@@ -1383,6 +1383,97 @@ fieldset.panel > legend.panel__title ~ * {
   color: #b45309;
 }
 
+/* Mode daltonien : jours consignés et indisponibles dans d'autres teintes. */
+[data-daltonisme='protanopie'] .chip--consigne,
+[data-daltonisme='deuteranopie'] .chip--consigne {
+  background: #fff1a8;
+  color: #6b5800;
+}
+
+[data-daltonisme='protanopie'] .chip--indispo,
+[data-daltonisme='deuteranopie'] .chip--indispo {
+  background: #d3e9f8;
+  color: #0b4f8a;
+}
+
+[data-daltonisme='tritanopie'] .chip--indispo {
+  background: #d4f4f1;
+  color: #0f6e66;
+}
+
+[data-daltonisme] .chip--consigne .chip__hint,
+[data-daltonisme] .chip--indispo .chip__hint {
+  color: inherit;
+}
+
+/* Choix du mode daltonien (en-tête). */
+.daltonisme {
+  position: relative;
+}
+
+.oeil[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: rgb(16 87 200 / 10%);
+  color: var(--accent);
+}
+
+.daltonisme__menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 250px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel);
+  box-shadow: 0 10px 30px rgb(15 30 50 / 18%);
+}
+
+.daltonisme__titre {
+  margin: 2px 6px 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.daltonisme__option {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.daltonisme__option small {
+  color: var(--muted);
+}
+
+.daltonisme__option:hover {
+  background: rgb(16 87 200 / 8%);
+}
+
+.daltonisme__option[aria-checked='true'] {
+  background: rgb(16 87 200 / 12%);
+}
+
+.daltonisme__option[aria-checked='true'] .daltonisme__libelle {
+  color: var(--accent);
+  font-weight: 700;
+}
+
 .chip:hover:not(:disabled) {
   background: var(--tl-accent-soft);
   color: var(--tl-accent);

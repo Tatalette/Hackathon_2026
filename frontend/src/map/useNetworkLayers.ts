@@ -150,7 +150,8 @@ export function useNetworkLayers(
       connectes.add(posteB);
     }
     // deck.gl compare les déclencheurs élément par élément : nouvelle date, mode ou prévision.
-    const stateKey = [state?.datetime ?? null, colorMode, rafales];
+    // `config` en fait partie : le mode daltonien change les couleurs sans changer l'état.
+    const stateKey = [state?.datetime ?? null, colorMode, rafales, config];
     const ligneColor = (d: LigneFeature): Rgba => {
       if (colorMode === 'tension') return hexToRgba(couleurTension(d.properties.tension_kv));
       if (colorMode === 'vent')

@@ -2,6 +2,7 @@
  * État d'interface (pas de données métier : celles-ci viennent du backend via TanStack Query).
  */
 import { create } from 'zustand';
+import type { Daltonisme } from '../utils/daltonisme';
 import { persist } from 'zustand/middleware';
 import { type BaseMapId, DEFAULT_BASEMAP } from '../map/basemaps';
 import type { ColorMode } from '../map/colorModes';
@@ -100,6 +101,9 @@ interface UiState {
   /** Cycle jour / nuit : le fond de carte s'assombrit selon la hauteur du soleil. */
   dayNight: boolean;
   setDayNight: (on: boolean) => void;
+  /** Mode daltonien : palette de la carte et de la légende. */
+  daltonisme: Daltonisme;
+  setDaltonisme: (mode: Daltonisme) => void;
   /** Interface masquée (œil de l'en-tête) : seule la timeline reste sur la carte. Non retenu. */
   interfaceMasquee: boolean;
   setInterfaceMasquee: (masquee: boolean) => void;
@@ -127,7 +131,10 @@ interface UiState {
 }
 
 /** Réglages retenus d'une visite à l'autre (voir `partialize`). */
-type PersistedUi = Pick<UiState, 'courantOpen' | 'widgetsOpen' | 'dayNight' | 'panneauxOuverts'>;
+type PersistedUi = Pick<
+  UiState,
+  'courantOpen' | 'widgetsOpen' | 'dayNight' | 'panneauxOuverts' | 'daltonisme'
+>;
 
 export const useUiStore = create<UiState>()(
   persist(
@@ -183,6 +190,8 @@ export const useUiStore = create<UiState>()(
       setWidgetsOpen: (widgetsOpen) => set({ widgetsOpen }),
       dayNight: true,
       setDayNight: (dayNight) => set({ dayNight }),
+      daltonisme: 'aucun',
+      setDaltonisme: (daltonisme) => set({ daltonisme }),
       interfaceMasquee: false,
       setInterfaceMasquee: (interfaceMasquee) => set({ interfaceMasquee }),
       filtre: null,
@@ -222,6 +231,7 @@ export const useUiStore = create<UiState>()(
         widgetsOpen: state.widgetsOpen,
         dayNight: state.dayNight,
         panneauxOuverts: state.panneauxOuverts,
+        daltonisme: state.daltonisme,
       }),
     },
   ),
