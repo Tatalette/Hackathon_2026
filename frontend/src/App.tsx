@@ -12,22 +12,25 @@ import {
   useUiConfig,
 } from './api/queries';
 import { AppHeader } from './components/AppHeader';
-import { BaseMapSwitcher } from './components/BaseMapSwitcher';
+import { CreationModal } from './components/CreationModal';
+import { DrawingBanner } from './components/DrawingBanner';
+import { MapContextMenu as ContextMenuPopup } from './components/MapContextMenu';
 import { LayerToggles } from './components/LayerToggles';
 import { Legend } from './components/Legend';
 import { LignesPanel } from './components/LignesPanel';
+import { ReglagesCarte } from './components/ReglagesCarte';
 import { StatusOverlay } from './components/StatusOverlay';
 import { Timeline } from './components/timeline/Timeline';
 import { FULL_DAY } from './map/dayNight';
 import { corseNight } from './utils/sun';
 import { parseIso } from './utils/time';
-import { ViewControls } from './components/ViewControls';
 import { FiltreChat } from './courant/FiltreChat';
 import { PanneauCourant } from './courant/PanneauCourant';
 import type { ContexteCarte } from './courant/moteur';
 import { useThrottledValue } from './hooks/useThrottledValue';
 import { type MapContextMenu, MapView } from './map/MapView';
 import { useTerrain3D } from './map/terrain/useTerrain3D';
+import { ID_PICTOS } from './map/layers/pictosLayer';
 import { createTooltip } from './map/tooltip';
 import { useDemAvailability } from './map/useDemAvailability';
 import { MeteoPanel } from './meteo/MeteoPanel';
@@ -160,8 +163,13 @@ export function App() {
     rafalesAffichees,
     simulation ? simulation.groupes : null,
   );
-  // Météo à l'heure du panneau Météo : fond et icônes en 2D, orages et vent animés en 3D.
+  // Météo à l'heure du panneau Météo : fond et icônes en 2D, orages et vent animés en 3D,
+  // panneaux danger près des lignes et postes HTB exposés au vent violent.
   const meteo = useMeteo();
+  const reseauMeteo = useMemo(
+    () => (split ? { lignes: split.lignes, postes: split.postes, names } : null),
+    [split, names],
+  );
   const meteoLayers = useMeteoLayers(
     meteo.grille.data,
     meteo.t,
@@ -169,6 +177,8 @@ export function App() {
     meteo.actif,
     viewMode === '3d',
     terrain.value ? exaggeration : 1,
+    terrain.value !== null,
+    reseauMeteo,
   );
   const layers = useMemo(
     () => [...meteoLayers.dessous, ...reseauLayers, ...meteoLayers.dessus],
@@ -189,7 +199,9 @@ export function App() {
     ({ object, layer }: PickingInfo) => {
       // Outil de simulation en cours : le clic est traité par `onMapClick`.
       if (useSimulationStore.getState().outil.kind !== 'aucun') return;
-      const id = layer?.id === 'lignes' ? (object as LigneFeature).properties.id : null;
+      // Un clic sur un pictogramme sélectionne la ligne, comme un clic sur son tracé.
+      const surLigne = layer?.id === 'lignes' || layer?.id === ID_PICTOS;
+      const id = surLigne ? (object as LigneFeature).properties.id : null;
       selectLigne(id !== null && id === useUiStore.getState().selectedLigne ? null : id);
     },
     [selectLigne],
@@ -392,9 +404,7 @@ export function App() {
         )}
         {widgetsOpen && (
           <aside className="sidebar" aria-label="Réglages et état du réseau">
-            <ViewControls offline={offline ?? false} terrainLoading={terrain.loading} />
             {config.data && <MeteoPanel config={config.data.meteo} vue3d={viewMode === '3d'} />}
-            <BaseMapSwitcher offline={offline ?? false} />
             <LayerToggles />
             {config.data && <Legend config={config.data} />}
             {config.data && (
@@ -402,6 +412,7 @@ export function App() {
             )}
           </aside>
         )}
+        {!masquee && <ReglagesCarte offline={offline ?? false} terrainLoading={terrain.loading} />}
         {simActive && (
           <SimulationBar
             onReinitialiser={reinitialiser}
@@ -413,6 +424,9 @@ export function App() {
         )}
         {!masquee && <FiltreChat />}
         {courantOpen && <PanneauCourant contexte={contexte} />}
+        <ContextMenuPopup />
+        <CreationModal />
+        <DrawingBanner />
       </main>
     </div>
   );

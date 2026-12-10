@@ -1,4 +1,5 @@
 import { ScatterplotLayer } from '@deck.gl/layers';
+import type { ObstacleProps } from '../etiquettes';
 import type { PosteFeature } from '../../types/api';
 import type { Rgba } from '../../utils/color';
 import { type LonLat } from '../../utils/terrain';
@@ -28,8 +29,11 @@ export function createPostesLayer({
   stateKey,
   terrain,
 }: PostesLayerOptions) {
-  return new ScatterplotLayer<PosteFeature>({
+  return new ScatterplotLayer<PosteFeature, ObstacleProps<PosteFeature>>({
     id: 'postes',
+    // Aucun nom (hors celui du poste) ne se pose sur un point de poste : voir etiquettes.ts.
+    obstacleEtiquette: true,
+    ancreEtiquette: (d) => d.properties.id,
     data: postes,
     visible,
     pickable: true,
@@ -46,7 +50,6 @@ export function createPostesLayer({
     getLineColor: [255, 255, 255, 255],
     lineWidthUnits: 'pixels',
     getLineWidth: 1.5,
-    transitions: { getFillColor: 250 },
     updateTriggers: { getFillColor: stateKey, getPosition: terrain },
   });
 }
@@ -111,7 +114,6 @@ export function createPostesGlowLayer({
       ...(isConnected(poste) ? GLOW_CONNECTED : GLOW_ISOLATED),
       alpha,
     ],
-    transitions: { getFillColor: 250 },
     updateTriggers: { getFillColor: stateKey, getPosition: terrain },
   });
 }

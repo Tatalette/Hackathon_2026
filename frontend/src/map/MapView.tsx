@@ -6,15 +6,15 @@
  *  - la vue 2D / 3D (terrain en relief, inclinaison, rotation) et l'exagération du relief ;
  *  - les couches deck.gl, l'infobulle et le clic ;
  *  - le cadrage demandé par l'interface (clic sur une ligne de la liste).
- * `preserveDrawingBuffer` est activé pour l'export PNG (fond + couches dans le même canvas).
  */
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { Map as MapLibreMap, NavigationControl, ScaleControl } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { MapboxOverlay, type MapboxOverlayProps } from '@deck.gl/mapbox';
 import { Layer, type LayersList, type PickingInfo } from '@deck.gl/core';
 import { TripsLayer } from '@deck.gl/geo-layers';
-import { useUiStore, type ViewMode } from '../store/uiStore';
+import { PathLayer, ScatterplotLayer } from '@deck.gl/layers';
+import { useUiStore, type ContextMenuState, type ViewMode } from '../store/uiStore';
 import { CORSE_BOUNDS, CORSE_FIT_PADDING, CORSE_MAX_BOUNDS } from '../utils/geo';
 import { type BaseMapId, styleFor, TERRAIN_SOURCE_ID } from './basemaps';
 import {
@@ -27,6 +27,7 @@ import { ID_LIGNES, ID_LIGNES_HALO } from './layers/lignesLayer';
 import { type Grille, creerGrille, grilleValable, pasGrille } from './layers/grilleLayer';
 import { TERRE_CONTOUR, type Terre, chargerTerre } from './terre';
 import { CAMERA_3D, MAX_PITCH } from './terrain/terrain3d';
+import { eviterEnvoisDemInutiles } from './basemaps/demUploads';
 import { type DayNight, FULL_DAY, applyDayNight } from './dayNight';
 import { enregistrerCarte } from './capture';
 
@@ -143,6 +144,7 @@ export function MapView({
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const overlayRef = useRef<MapboxOverlay | null>(null);
+  const echelleRef = useRef<ScaleControl | null>(null);
   const focusRequest = useUiStore((s) => s.focusRequest);
   // Heure de l'apparition en toile (ms) ; `null` : réseau complet. Lue à chaque image, hors React.
   const heureRef = useRef<number | null>(null);
@@ -190,6 +192,7 @@ export function MapView({
   };
   // Ces fonctions ne lisent que des refs : celles du premier rendu restent valables.
   const trierRef = useRef({ trierEtiquettes, composer, majGrille });
+  const hoveredRef = useRef<PickingInfo | null>(null) as MutableRefObject<PickingInfo | null>;
 
   // Dernières valeurs connues, lues par les gestionnaires d'événements MapLibre.
   const terrainRef = useRef({ viewMode, exaggeration, offline });
@@ -205,6 +208,8 @@ export function MapView({
    * poste (déplaçable), fermée pendant le glisser, doigt sur une ligne.
    */
   const curseurRef = useRef((isDragging: boolean): string => {
+    // Tracé d'une ligne depuis le menu contextuel : viseur.
+    if (useUiStore.getState().lineDrawing) return 'crosshair';
     if (glisseRef.current) return 'grabbing';
     const survol = survolRef.current;
     if (!pointerRef.current.editable) return survol ? 'pointer' : isDragging ? 'grabbing' : 'grab';
@@ -230,11 +235,15 @@ export function MapView({
       maxBounds: CORSE_MAX_BOUNDS,
       maxPitch: MAX_PITCH,
       attributionControl: { compact: true },
-      canvasContextAttributes: { preserveDrawingBuffer: true, antialias: true },
+      // Sans `preserveDrawingBuffer` : l'image n'est pas recopiée à chaque rendu.
+      canvasContextAttributes: { antialias: true },
     });
     // La boussole remet le nord en haut (et la carte à plat) d'un clic.
     map.addControl(new NavigationControl({ visualizePitch: true }), 'top-right');
-    map.addControl(new ScaleControl({ unit: 'metric' }), 'bottom-right');
+    const echelle = new ScaleControl({ unit: 'metric' });
+    map.addControl(echelle, 'bottom-right');
+    echelleRef.current = echelle;
+    setEchelleActive(map, echelle, terrainRef.current.viewMode !== '3d');
 
     // Un changement de style efface le terrain : on le réapplique une fois le style chargé.
     map.on('style.load', () => applyTerrain(map, terrainRef.current));
@@ -249,6 +258,7 @@ export function MapView({
       pickingRadius: PICKING_RADIUS_PX,
     });
     map.addControl(overlay);
+    eviterEnvoisDemInutiles(map);
     mapRef.current = map;
     overlayRef.current = overlay;
     enregistrerCarte(map);
@@ -387,6 +397,7 @@ export function MapView({
     const is3d = viewMode === '3d';
     applyTerrain(map, terrainRef.current);
     setRotationEnabled(map, is3d);
+    setEchelleActive(map, echelleRef.current, !is3d);
     // En vue inclinée, la limite de navigation inclut l'horizon et forcerait un dézoom : on la
     // lève en 3D et on la rétablit en 2D.
     map.setMaxBounds(is3d ? null : CORSE_MAX_BOUNDS);
@@ -436,24 +447,88 @@ export function MapView({
     if (mapRef.current) applyDayNight(mapRef.current, dayNight);
   }, [dayNight]);
 
+  // Mode tracé de ligne : suivi de la souris et preview visuelle.
+  const lineDrawing = useUiStore((s) => s.lineDrawing);
+  const [previewPath, setPreviewPath] = useState<[number, number][] | null>(null);
+
+  useEffect(() => {
+    if (!lineDrawing) {
+      setPreviewPath(null);
+      return;
+    }
+    const el = containerRef.current;
+    const map = mapRef.current;
+    if (!el || !map) return;
+    const canvas = map.getCanvas();
+    if (canvas) canvas.style.cursor = 'crosshair';
+    let rafId: number;
+    const handler = (e: MouseEvent) => {
+      cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => {
+        const ll = map.unproject([e.offsetX, e.offsetY]);
+        setPreviewPath([
+          [lineDrawing.fromLon, lineDrawing.fromLat],
+          [ll.lng, ll.lat],
+        ]);
+      });
+    };
+    el.addEventListener('mousemove', handler);
+    return () => {
+      el.removeEventListener('mousemove', handler);
+      cancelAnimationFrame(rafId);
+      if (canvas) canvas.style.cursor = '';
+      setPreviewPath(null);
+    };
+  }, [lineDrawing]);
+
   // Couches, infobulle et clic, à chaque changement de données, de visibilité ou de relief.
   useEffect(() => {
-    layersRef.current = layers;
+    const allLayers: LayersList = [...layers];
+    if (previewPath) {
+      allLayers.push(
+        new PathLayer({
+          id: 'drawing-preview-line',
+          data: [{ path: previewPath }],
+          getPath: (d: { path: [number, number][] }) => d.path,
+          getColor: [21, 101, 192, 180],
+          getWidth: 3,
+          widthUnits: 'pixels' as const,
+          capRounded: true,
+        }),
+        new ScatterplotLayer({
+          id: 'drawing-preview-start',
+          data: [{ position: previewPath[0] }],
+          getPosition: (d: { position: [number, number] }) => d.position,
+          getRadius: 7,
+          radiusUnits: 'pixels' as const,
+          getFillColor: [21, 101, 192, 220],
+          stroked: true,
+          getLineColor: [255, 255, 255, 230],
+          getLineWidth: 2,
+          lineWidthUnits: 'pixels' as const,
+        }),
+      );
+    }
+    layersRef.current = allLayers;
     trierEtiquettes();
     overlayRef.current?.setProps({
       layers: composer(),
       // Pas d'infobulle pendant le glisser d'un poste.
       getTooltip: getTooltip && ((info) => (glisseRef.current ? null : getTooltip(info))),
-      onClick: (info) => onPick?.(info),
-      // Curseur selon l'élément survolé (voir `curseurRef`).
+      onClick: (info) => {
+        closeContextMenu();
+        onPick?.(info);
+      },
+      // Élément survolé (menu contextuel) et curseur (voir `curseurRef`).
       onHover: (info) => {
+        hoveredRef.current = info.object ? info : null;
         survolRef.current = info.object ? (info.layer?.id ?? 'autre') : null;
         const canvas = mapRef.current?.getCanvas();
         if (canvas) canvas.style.cursor = curseurRef.current(false);
       },
       getCursor: ({ isDragging }) => curseurRef.current(isDragging),
     });
-  }, [layers, getTooltip, onPick]);
+  }, [layers, getTooltip, onPick, previewPath, lineDrawing]);
 
   // Apparition en toile : à chaque image, seule l'heure des couches tissées avance.
   const cleApparition = apparition?.cle ?? null;
@@ -517,6 +592,42 @@ export function MapView({
     });
   }, [focusRequest]);
 
+  // Clic droit : menu contextuel avec coordonnées et éléments sous le curseur.
+  const openContextMenu = useUiStore((s) => s.openContextMenu);
+  const closeContextMenu = useUiStore((s) => s.closeContextMenu);
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const handler = (e: MouseEvent) => {
+      // En simulation, le clic droit ouvre le menu de la simulation (voir `onContextMenu`).
+      if (pointerRef.current.onContextMenu) return;
+      e.preventDefault();
+      const map = mapRef.current;
+      if (!map) return;
+      closeContextMenu();
+      const lngLat = map.unproject([e.offsetX, e.offsetY]);
+      let target: ContextMenuState['target'] = null;
+      const hovered = hoveredRef.current;
+      if (hovered?.object && hovered.layer) {
+        const obj = hovered.object as Record<string, unknown>;
+        const id =
+          ((obj.properties as Record<string, unknown>)?.id as string) ??
+          ((obj as Record<string, unknown>).id as string) ??
+          '';
+        target = { layerId: hovered.layer.id, id, data: obj };
+      }
+      openContextMenu({
+        screenX: e.clientX,
+        screenY: e.clientY,
+        lat: lngLat.lat,
+        lon: lngLat.lng,
+        target,
+      });
+    };
+    el.addEventListener('contextmenu', handler);
+    return () => el.removeEventListener('contextmenu', handler);
+  }, [openContextMenu, closeContextMenu]);
+
   return <div ref={containerRef} className="map-container" aria-label="Carte du réseau HTB" />;
 }
 
@@ -532,6 +643,20 @@ function applyTerrain(
   if (!map.isStyleLoaded() && !map.getSource(TERRAIN_SOURCE_ID)) return;
   const wanted = viewMode === '3d' && !offline && map.getSource(TERRAIN_SOURCE_ID) !== undefined;
   map.setTerrain(wanted ? { source: TERRAIN_SOURCE_ID, exaggeration } : null);
+}
+
+/**
+ * Échelle seulement en 2D. Vue inclinée, elle ne veut rien dire (la distance par pixel varie
+ * du premier plan à l'horizon), et avec le relief chaque calcul relit l'altitude sur le GPU
+ * (readPixels), à chaque image du mouvement : la bascule 2D / 3D saccadait.
+ */
+function setEchelleActive(map: MapLibreMap, echelle: ScaleControl | null, active: boolean) {
+  const interne = echelle as unknown as { _onMove?: () => void; _container?: HTMLElement } | null;
+  const maj = interne?._onMove;
+  if (!maj) return;
+  map.off('move', maj);
+  if (active) map.on('move', maj);
+  if (interne._container) interne._container.style.display = active ? '' : 'none';
 }
 
 /** En 2D la carte reste orientée au nord et à plat ; en 3D clic droit + glisser fait pivoter. */

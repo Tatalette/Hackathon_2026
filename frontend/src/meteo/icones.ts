@@ -2,6 +2,7 @@
  * Icônes météo simples (SVG 64 × 64), à la manière des cartes météo grand public.
  * Chaque icône a un contour blanc pour rester lisible sur tous les fonds.
  */
+import type { NiveauDanger } from './danger';
 import type { Icone } from './grille';
 
 const SOLEIL = `
@@ -108,45 +109,31 @@ export const URL_HALO = degrade([
 ]);
 
 /* ------------------------------------------------------------------ */
-/* Manche à air (2D, vue de dessus)                                    */
+/* Panneau danger                                                      */
 /* ------------------------------------------------------------------ */
 
-export const MANCHE_LARGEUR = 96;
-export const MANCHE_HAUTEUR = 40;
-/** Pied du mât dans l'icône (px) : c'est ce point qui est posé sur la carte. */
-export const MANCHE_ANCRE: [number, number] = [8, 20];
+export const DANGER_LARGEUR = 64;
+export const DANGER_HAUTEUR = 58;
 
-/**
- * Manche à air rouge et blanche, pointée vers la droite (l'icône est ensuite tournée dans le sens
- * du vent), avec `gonflees` bandes sur 5 tendues par le vent. Les bandes suivantes pendent : vues
- * de dessus, elles paraissent tassées et plus étroites, comme une manche qui retombe.
- */
-function svgManche(gonflees: number): string {
-  const [x0, y0] = MANCHE_ANCRE;
-  const pleine = 15; // longueur d'une bande tendue (px)
-  const tassee = 4.5; // longueur d'une bande qui pend
-  const bandes: string[] = [];
-  let x = x0 + 3;
-  for (let k = 0; k < 5; k++) {
-    const tendue = k < gonflees;
-    const l = tendue ? pleine : tassee;
-    // Rayon : 12 px à l'entrée, 5 px au bout ; une bande qui pend est plus étroite.
-    const r0 = (12 - k * 1.4) * (tendue ? 1 : 0.65);
-    const r1 = (12 - (k + 1) * 1.4) * (tendue ? 1 : 0.65);
-    const couleur = k % 2 === 0 ? '#de261e' : '#f6f6f6';
-    bandes.push(
-      `<path d="M${x} ${y0 - r0}L${x + l} ${y0 - r1}L${x + l} ${y0 + r1}L${x} ${y0 + r0}Z" fill="${couleur}"/>`,
-    );
-    x += l;
-  }
-  const contour = `M${x0 + 3} ${y0 - 12}L${x} ${y0 - 5}L${x} ${y0 + 5}L${x0 + 3} ${y0 + 12}`;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${MANCHE_LARGEUR}" height="${MANCHE_HAUTEUR}" viewBox="0 0 ${MANCHE_LARGEUR} ${MANCHE_HAUTEUR}">
-    <g stroke="#fff" stroke-width="4" stroke-linejoin="round" fill="none"><path d="${gonflees > 0 ? contour : ''}"/></g>
-    ${bandes.join('')}
-    <path d="${gonflees > 0 ? contour : ''}" fill="none" stroke="#7a1410" stroke-width="1" stroke-linejoin="round"/>
-    <circle cx="${x0}" cy="${y0}" r="4" fill="#3c4048" stroke="#fff" stroke-width="2"/></svg>`;
+/** Couleurs des panneaux (fond du triangle et point d'exclamation), par niveau. */
+const TEINTES_DANGER: Record<NiveauDanger, { fond: string; signe: string }> = {
+  jaune: { fond: '#ffc400', signe: '#1d1d1b' },
+  orange: { fond: '#ff7a00', signe: '#1d1d1b' },
+  rouge: { fond: '#e3001b', signe: '#ffffff' },
+};
+
+/** Panneau triangulaire bordé de noir, avec un point d'exclamation ; liseré blanc. */
+function svgDanger({ fond, signe }: { fond: string; signe: string }): string {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="58" viewBox="0 0 64 58">
+  <path d="M32 5L59 52H5Z" fill="#fff" stroke="#fff" stroke-width="8" stroke-linejoin="round"/>
+  <path d="M32 5L59 52H5Z" fill="${fond}" stroke="#1d1d1b" stroke-width="4" stroke-linejoin="round"/>
+  <rect x="29" y="19" width="6" height="19" rx="3" fill="${signe}"/>
+  <circle cx="32" cy="44.5" r="3.5" fill="${signe}"/></svg>`;
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
-/** Icônes de manche à air, de 0 à 5 bandes tendues. */
-export const URL_MANCHES: string[] = [0, 1, 2, 3, 4, 5].map(svgManche);
+export const URL_DANGER: Record<NiveauDanger, string> = {
+  jaune: svgDanger(TEINTES_DANGER.jaune),
+  orange: svgDanger(TEINTES_DANGER.orange),
+  rouge: svgDanger(TEINTES_DANGER.rouge),
+};

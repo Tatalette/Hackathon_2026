@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type CSSProperties, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { errorMessage } from '../../api/errors';
 import { useUiStore } from '../../store/uiStore';
 import { parseLigneId } from '../../utils/network';
@@ -147,7 +147,15 @@ export function Timeline({ range, config, state, fetching, error, names }: Timel
   const stale = fetching || (state !== undefined && state.datetime !== datetime);
 
   return (
-    <section ref={rootRef} className="timeline" data-serie={serie} aria-label="Timeline">
+    <section
+      ref={rootRef}
+      className="timeline"
+      data-serie={serie}
+      // Lecture heure par heure : le curseur glisse d'une heure à l'autre en continu.
+      data-lecture={playing ? playStep : undefined}
+      style={{ '--lecture-ms': `${intervalMs}ms` } as CSSProperties}
+      aria-label="Timeline"
+    >
       <div className="timeline__top">
         <StatusChip
           count={horsService.length}

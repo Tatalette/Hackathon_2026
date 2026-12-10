@@ -1,15 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import type { MeteoGrille } from '../types/api';
+import type { LigneFeature, MeteoGrille, PosteFeature } from '../types/api';
+import {
+  alertesVent,
+  libelleAlerte,
+  menacesVent,
+  niveauDanger,
+  type Ouvrage,
+  ouvragesHtb,
+} from './danger';
 import {
   cellulesInterpolees,
   cellulesOrage,
-  couleurRafale,
-  emprise,
   iconeMaille,
   iconesZones,
-  imageRafales,
   indiceMaintenant,
-  manches,
   pistesOrage,
   type Seuils,
   valeur,
@@ -19,13 +23,15 @@ import {
   aleatoire,
   altitudesNuage,
   type Bouffee,
-  avancerPoussieres,
-  creerPoussieres,
+  avancerFilets,
+  creerFilets,
+  DUREE_TRACE_S,
   type Eclair,
   eclair,
   eclairerBouffee,
   nuage,
-  pluie,
+  rayonNuageKm,
+  tirageVent,
 } from './scene3d';
 
 const SEUILS: Seuils = {
@@ -64,39 +70,6 @@ function grille(
     valeurs,
   };
 }
-
-describe('couleurs des rafales', () => {
-  it('transparent par vent faible, de plus en plus chaud et opaque au-delà des seuils', () => {
-    expect(couleurRafale(10, SEUILS)[3]).toBe(0);
-    const vigilance = couleurRafale(70, SEUILS);
-    const critique = couleurRafale(100, SEUILS);
-    expect(vigilance).toEqual([250, 160, 50, 160]);
-    expect(critique).toEqual([225, 45, 40, 180]);
-    expect(couleurRafale(85, SEUILS)[1]).toBeGreaterThan(critique[1]);
-    expect(couleurRafale(85, SEUILS)[1]).toBeLessThan(vigilance[1]);
-  });
-
-  it("l'image a le nord en haut et couvre les bords des mailles", () => {
-    const g = grille({ wind_gusts_10m: (_, i) => (i === 3 ? 120 : 10) });
-    const img = imageRafales(g, 0, SEUILS);
-    expect([img.width, img.height]).toEqual([5, 4]);
-    expect(img.data[3]).toBeGreaterThan(0); // première ligne = latitude la plus haute = rafales fortes
-    expect(img.data[3 * 5 * 4 + 3]).toBe(0); // dernière ligne = sud, calme
-    // Lissé : 4 pixels par maille, et un dégradé continu du nord vers le sud.
-    const pente = grille({ wind_gusts_10m: (_, i) => 30 + i * 30 }); // 30 au sud → 120 au nord
-    const fine = imageRafales(pente, 0, SEUILS, 4);
-    expect([fine.width, fine.height]).toEqual([20, 16]);
-    const alpha = Array.from({ length: 16 }, (_, y) => fine.data[(y * 20 + 10) * 4 + 3] ?? 0);
-    expect(alpha[0]).toBeGreaterThan(alpha[5] ?? 0);
-    expect(alpha[5]).toBeGreaterThan(alpha[15] ?? 0);
-    expect(new Set(alpha).size).toBeGreaterThan(4);
-    const [o, s, e, n] = emprise(g);
-    expect(o).toBeCloseTo(8.95);
-    expect(s).toBeCloseTo(41.95);
-    expect(e).toBeCloseTo(9.45);
-    expect(n).toBeCloseTo(42.35);
-  });
-});
 
 describe('icônes', () => {
   it("suit les règles d'orage du backend : code WMO, ou CAPE forte avec pluie", () => {
@@ -206,49 +179,138 @@ describe('temps continu', () => {
   });
 });
 
-describe('manches à air (2D)', () => {
-  const g = (rafale: number, direction: number) =>
-    grille({
-      wind_speed_10m: () => rafale * 0.6,
-      wind_gusts_10m: () => rafale,
-      wind_direction_10m: () => direction,
-    });
+describe('filets de vent (3D)', () => {
+  // Rafales fortes à l’est de la grille, faibles à l’ouest ; vent d’ouest.
+  const g = grille({
+    wind_speed_10m: (_, __, j) => (j >= 3 ? 60 : 10),
+    wind_gusts_10m: (_, __, j) => (j >= 3 ? 110 : 15),
+    wind_direction_10m: () => 270,
+  });
+  const vent = (lon: number, lat: number) => ventEn(g, 0, lon, lat);
+  const sol = () => 300;
 
-  it('tournées vers où va le vent, d’autant plus tendues qu’il est fort', () => {
-    // Vent d’ouest (270°) : l’air va vers l’est, angle 0°.
-    const [fort] = manches(g(90, 270), 0, SEUILS, [[9.15, 42.15]]);
-    expect(fort?.angle).toBeCloseTo(0);
-    expect(fort?.bandes).toBe(5);
-    // Vent du nord (0°) : l’air va vers le sud, angle -90°.
-    const [moyen] = manches(g(28, 0), 0, SEUILS, [[9.15, 42.15]]);
-    expect(moyen?.angle).toBeCloseTo(-90);
-    expect(moyen?.bandes).toBe(2);
-    expect(manches(g(3, 0), 0, SEUILS, [[9.15, 42.15]])[0]?.bandes).toBe(0);
-    expect(manches(g(50, 0), 0, SEUILS, [[7.0, 42.15]])).toEqual([]); // hors de la grille
+  it('partent là où le vent souffle et tracent une ligne dans son sens', () => {
+    const rng = aleatoire(7);
+    const tirer = tirageVent(g, 0, 49, 70);
+    const filets = creerFilets(400, tirer, sol, 2, rng);
+    expect(filets.every((f) => f.visible && f.lon >= 9.25 && f.lon <= 9.4)).toBe(true);
+    // Au-dessus du sol (300 m × 2), sans monter bien haut.
+    expect(filets.every((f) => f.z > 600 && f.z < 600 + 1100)).toBe(true);
+
+    // Filets loin du bord est (au-delà, le vent n’est pas connu et ils repartent ailleurs).
+    const suivis = filets
+      .filter((f) => f.lon < 9.36)
+      .slice(0, 50)
+      .map((f) => ({ ...f, age: 0, vie: 100 }));
+    expect(suivis).toHaveLength(50);
+    for (let k = 1; k <= 10; k++)
+      avancerFilets(suivis, vent, 0.03, k * 0.03, tirer, sol, 2, rng, 49);
+    // Une ligne lisse vers l’est : chaque point est à l’est du précédent.
+    const lisses = suivis.filter((f) =>
+      f.trace.every((p, n) => n === 0 || p[0] > (f.trace[n - 1]?.[0] ?? 0)),
+    );
+    expect(lisses.length).toBeGreaterThan(45);
+    expect(suivis.every((f) => f.trace.length === f.instants.length)).toBe(true);
+    // La trace ne garde que les dernières secondes.
+    avancerFilets(suivis, vent, 0.03, 5, tirer, sol, 2, rng, 49);
+    expect(suivis.every((f) => !f.visible || (f.instants[0] ?? 5) >= 5 - DUREE_TRACE_S)).toBe(true);
+  });
+
+  it('pas de filet là où le vent est calme', () => {
+    const rng = aleatoire(3);
+    const calme = grille({ wind_gusts_10m: () => 20, wind_speed_10m: () => 10 });
+    const filets = creerFilets(50, tirageVent(calme, 0, 49, 70), sol, 1, rng);
+    expect(filets.every((f) => !f.visible)).toBe(true);
+    // Un filet poussé dans une zone calme s’efface en moins d’une demi-seconde.
+    const tirer = tirageVent(g, 0, 49, 70);
+    const [filet] = creerFilets(1, tirer, sol, 1, rng);
+    if (!filet) throw new Error('filet attendu');
+    Object.assign(filet, { lon: 9.05, lat: 42.15, age: 0, vie: 100 });
+    avancerFilets([filet], vent, 0.05, 0.05, tirer, sol, 1, rng, 49);
+    expect(filet.vie).toBeLessThan(0.5);
   });
 });
 
-describe('poussière (3D)', () => {
-  it('suit le vent et se concentre là où il souffle fort', () => {
-    // Rafales fortes à l’est de la grille, faibles à l’ouest ; vent d’ouest.
-    const g = grille({
-      wind_speed_10m: (_, __, j) => (j >= 3 ? 60 : 10),
-      wind_gusts_10m: (_, __, j) => (j >= 3 ? 110 : 15),
-      wind_direction_10m: () => 270,
-    });
-    const zone = emprise(g);
-    const vent = (lon: number, lat: number) => ventEn(g, 0, lon, lat);
-    const rafaleEn = (lon: number, lat: number) => vent(lon, lat)?.rafale ?? 0;
-    const rng = aleatoire(7);
-    const grains = creerPoussieres(400, zone, 1, rng, rafaleEn, 70);
-    const aLEst = grains.filter((p) => p.lon > 9.25).length;
-    expect(aLEst).toBeGreaterThan(grains.length * 0.5);
+describe('panneaux danger', () => {
+  // Vent violent à l’est (95 km/h), faible à l’ouest (30 km/h).
+  const g = grille({ wind_gusts_10m: (_, __, j) => (j >= 3 ? 95 : 30) });
+  const ouvrages: Ouvrage[] = [
+    {
+      id: 'L1',
+      type: 'ligne',
+      libelle: 'Aa – Bb',
+      points: [
+        [9.0, 42.1],
+        [9.2, 42.1],
+        [9.35, 42.1],
+      ],
+    },
+    { id: 'P1', type: 'poste', libelle: 'Bb', points: [[9.36, 42.12]] },
+    {
+      id: 'L2',
+      type: 'ligne',
+      libelle: 'Cc – Dd',
+      points: [
+        [9.0, 42.2],
+        [9.1, 42.2],
+      ],
+    },
+  ];
 
-    const suivis = grains.slice(0, 50).map((p) => ({ ...p, age: 0, vie: 100 }));
-    const avant = suivis.map((p) => p.lon);
-    avancerPoussieres(suivis, vent, 0.2, zone, 1, rng, 70);
-    const vers = suivis.filter((p, k) => p.lon > (avant[k] ?? 0)).length;
-    expect(vers).toBeGreaterThan(40); // portés vers l’est malgré la turbulence
+  it('repère les ouvrages exposés au vent violent, au point le plus exposé', () => {
+    const menaces = menacesVent(g, 0, SEUILS, ouvrages);
+    expect(menaces.map((m) => m.id).sort()).toEqual(['L1', 'P1']);
+    const l1 = menaces.find((m) => m.id === 'L1');
+    expect([l1?.lon, l1?.lat, l1?.rafale]).toEqual([9.35, 42.1, 95]);
+  });
+
+  it('un panneau par groupe de menaces proches, libellé par l’ouvrage le plus exposé', () => {
+    const menaces = menacesVent(g, 0, SEUILS, ouvrages);
+    const [alerte, ...autres] = alertesVent(menaces);
+    expect(autres).toEqual([]);
+    expect(alerte?.menaces.map((m) => m.id)).toEqual(['L1', 'P1']);
+    expect(alerte && libelleAlerte(alerte)).toBe('Aa – Bb +1\nRafales 95 km/h');
+    expect(alerte && libelleAlerte(alerte, false)).toBe('Aa – Bb +1');
+    const loin = { ...menaces[0], id: 'L9', lat: 42.6 } as (typeof menaces)[number];
+    expect(alertesVent([...menaces, loin])).toHaveLength(2);
+  });
+
+  it('couleur du panneau : jaune de 70 à 90 km/h, orange de 90 à 110, rouge au-delà', () => {
+    expect([70, 89, 90, 110, 111, 140].map(niveauDanger)).toEqual([
+      'jaune',
+      'jaune',
+      'orange',
+      'orange',
+      'rouge',
+      'rouge',
+    ]);
+  });
+
+  it('les deux circuits d’une liaison ne font qu’un ouvrage', () => {
+    const ligne = (id: string, circuit: 'A' | 'B') =>
+      ({
+        type: 'Feature',
+        geometry: {
+          type: 'LineString',
+          coordinates: [
+            [9.0, 42.0],
+            [9.1, 42.0],
+          ],
+        },
+        properties: { kind: 'ligne', id, poste_a: 'X', poste_b: 'Y', circuit, liaison: 'X-Y' },
+      }) as unknown as LigneFeature;
+    const poste = {
+      type: 'Feature',
+      geometry: { type: 'Point', coordinates: [9.0, 42.0] },
+      properties: { kind: 'poste', id: 'X' },
+    } as unknown as PosteFeature;
+    const liste = ouvragesHtb([ligne('X-Y_A', 'A'), ligne('X-Y_B', 'B')], [poste], new Map());
+    expect(liste.map((o) => [o.type, o.id])).toEqual([
+      ['poste', 'X'],
+      ['ligne', 'X-Y'],
+    ]);
+    // Tracé échantillonné tous les kilomètres environ (≈ 8 km ici).
+    expect(liste[1]?.points.length).toBeGreaterThan(8);
   });
 });
 
@@ -263,14 +325,22 @@ describe('scène 3D', () => {
     mailles: 8,
   };
 
+  /** Décalage (est, nord) en km d'un point par rapport au centre de la cellule. */
+  const ecartKm = ([lon, lat]: readonly number[]): [number, number] => [
+    ((lon ?? 0) - cellule.lon) * 111.2 * Math.cos((cellule.lat * Math.PI) / 180),
+    ((lat ?? 0) - cellule.lat) * 111.2,
+  ];
+
   it('nuage simple et peu épais : au-dessus des reliefs, base sombre, sommet clair', () => {
     const bouffees = nuage(cellule, 2);
     expect(bouffees.length).toBeGreaterThan(40);
     const { base, sommet } = altitudesNuage(cellule, 2);
-    expect(base).toBeGreaterThan(2 * 1500);
+    expect(base).toBeGreaterThan(2 * 2000);
     expect(sommet - base).toBeLessThanOrEqual(2000);
-    // Translucide : aucune bouffée n'est opaque.
-    expect(Math.max(...bouffees.map((b) => b.couleur[3]))).toBeLessThan(160);
+    // Assez dense pour paraître opaque une fois les bouffées superposées, sans l'être une à une.
+    const alphas = bouffees.map((b) => b.couleur[3]);
+    expect(Math.max(...alphas)).toBeLessThan(230);
+    expect(Math.min(...alphas)).toBeGreaterThan(150);
     expect(bouffees.every((b) => b.position[2] >= base && b.position[2] <= sommet)).toBe(true);
     // Triées du bas vers le haut ; le haut est plus clair que le bas.
     const z = bouffees.map((b) => b.position[2]);
@@ -278,6 +348,21 @@ describe('scène 3D', () => {
     expect(bouffees[bouffees.length - 1]?.couleur[0] ?? 0).toBeGreaterThan(
       bouffees[0]?.couleur[0] ?? 0,
     );
+  });
+
+  it('nuage rond, moitié moins grand que la cellule', () => {
+    const points = nuage(cellule, 2).map((b) => ecartKm(b.position));
+    const R = rayonNuageKm(cellule);
+    expect(Math.max(...points.map(([x, y]) => Math.hypot(x, y)))).toBeLessThan(R * 0.5);
+    // Rond : la dispersion est la même dans toutes les directions.
+    const n = points.length;
+    const mx = points.reduce((s, [x]) => s + x, 0) / n;
+    const my = points.reduce((s, [, y]) => s + y, 0) / n;
+    const sxx = points.reduce((s, [x]) => s + (x - mx) ** 2, 0) / n;
+    const syy = points.reduce((s, [, y]) => s + (y - my) ** 2, 0) / n;
+    const sxy = points.reduce((s, [x, y]) => s + (x - mx) * (y - my), 0) / n;
+    const d = Math.sqrt(((sxx - syy) / 2) ** 2 + sxy ** 2);
+    expect(((sxx + syy) / 2 + d) / ((sxx + syy) / 2 - d)).toBeLessThan(1.6);
   });
 
   it('un éclair part du nuage, descend au sol et éclaire les bouffées proches de son départ', () => {
@@ -291,6 +376,9 @@ describe('scène 3D', () => {
     const { base, sommet } = altitudesNuage(cellule, 2);
     expect(e.origine[2]).toBeGreaterThanOrEqual(base);
     expect(e.origine[2]).toBeLessThanOrEqual(sommet);
+    // Le départ est dans le nuage, lui-même moitié moins grand que la cellule.
+    const [ox, oy] = ecartKm(e.origine);
+    expect(Math.hypot(ox, oy)).toBeLessThan(rayonNuageKm(cellule) * 0.5);
     const tronc = e.chemins[0] ?? [];
     expect(tronc[0]).toEqual(e.origine);
     expect(tronc[tronc.length - 1]?.[2]).toBe(0);
@@ -301,21 +389,6 @@ describe('scène 3D', () => {
     expect(eclairerBouffee(proche, e, 12)[0]).toBeGreaterThan(200);
     expect(eclairerBouffee(loin, e, 12)[0]).toBe(70);
     expect(eclairerBouffee(proche, null, 12)).toEqual([70, 70, 90, 230]);
-  });
-
-  it('la pluie : traits courts sous le nuage, qui s’effacent en tombant', () => {
-    const { base } = altitudesNuage(cellule, 2);
-    const a = pluie(cellule, 2, { u: 0, v: 0 }, 0);
-    const b = pluie(cellule, 2, { u: 0, v: 0 }, 0.3);
-    expect(a.length).toBe(b.length);
-    expect(a.every((g) => g.source[2] <= base && g.source[2] > base * 0.5)).toBe(true);
-    expect(a.every((g) => g.source[2] - g.cible[2] < 500)).toBe(true);
-    expect(b[0]?.source[2]).not.toBe(a[0]?.source[2]);
-    // Plus la goutte est descendue, plus elle est effacée.
-    const basses = a.filter((g) => g.source[2] < base * 0.65);
-    const hautes = a.filter((g) => g.source[2] > base * 0.85 && g.source[2] < base * 0.9);
-    const moyenne = (l: typeof a) => l.reduce((s, g) => s + g.opacite, 0) / l.length;
-    expect(moyenne(basses)).toBeLessThan(moyenne(hautes));
   });
 });
 

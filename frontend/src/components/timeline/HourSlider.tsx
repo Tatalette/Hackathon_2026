@@ -130,7 +130,12 @@ export function HourSlider({ value, period, onChange, onTogglePlay, nightAt }: H
             style={{ left: `${pctOf(h)}%` }}
           />
         ))}
-        <div className="hour-slider__thumb" style={{ left: `${thumbPct}%` }}>
+        {/* Une clé par jour : au passage de 23:00 à 00:00, le curseur saute sans glisser à rebours. */}
+        <div
+          key={Math.floor(value / DAY_MS)}
+          className="hour-slider__thumb"
+          style={{ left: `${thumbPct}%` }}
+        >
           <span className={`hour-slider__bubble${isNight ? ' hour-slider__bubble--night' : ''}`}>
             {isNight && <span aria-hidden="true">☾ </span>}
             {formatHour(value)}

@@ -1,5 +1,5 @@
 /**
- * Altitudes du réseau et des repères, calculées une fois quand on passe en 3D.
+ * Altitudes du réseau et des repères, calculées une fois (dès le chargement, pour la 3D).
  */
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import type { NetworkGeoJson } from '../../types/api';
@@ -50,7 +50,7 @@ async function computeProfile(network: NetworkGeoJson): Promise<TerrainProfile> 
   };
 }
 
-/** `enabled` : vrai en mode 3D avec relief disponible. Le résultat est gardé en cache. */
+/** `enabled` : vrai quand le relief est disponible. Le résultat est gardé en cache. */
 export function useTerrainProfile(network: NetworkGeoJson | undefined, enabled: boolean) {
   return useQuery({
     queryKey: ['terrain-profile', network],

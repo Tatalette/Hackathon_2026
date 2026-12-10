@@ -1,5 +1,6 @@
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
 import { useUiStore } from '../store/uiStore';
+import { Repliable } from './Repliable';
 import type { EtatLigne, LigneFeature, LigneState, NetworkState, UiConfig } from '../types/api';
 import { boundsOf } from '../utils/geo';
 import { type StationNames, ligneLabel } from '../utils/placeNames';
@@ -100,16 +101,18 @@ export function LignesPanel({ config, lignes, names, state }: LignesPanelProps) 
   const total = rows.length;
 
   return (
-    <section className="panel lignes-panel" aria-label="État des lignes">
-      <h2 className="panel__title lignes-panel__title">
-        État des lignes
-        {when !== null && (
+    <Repliable
+      id="lignes"
+      titre="État des lignes"
+      className="lignes-panel"
+      extra={
+        when === null ? undefined : (
           <span className="lignes-panel__when">
             {formatShortDate(when)} · {formatHour(when)}
           </span>
-        )}
-      </h2>
-
+        )
+      }
+    >
       {!state ? (
         <p className="lignes-panel__empty">Chargement de l'état du réseau…</p>
       ) : (
@@ -185,7 +188,7 @@ export function LignesPanel({ config, lignes, names, state }: LignesPanelProps) 
           </div>
         </>
       )}
-    </section>
+    </Repliable>
   );
 }
 
