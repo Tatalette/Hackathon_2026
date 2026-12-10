@@ -87,21 +87,28 @@ class SimulationRepository:
             return None
         postes = self._lignes("SELECT id, nom AS name, lon, lat, is_source FROM sim_poste ORDER BY ordre")
         lignes = self._lignes("SELECT id, poste_a, poste_b, hors_service, origine_json FROM sim_ligne ORDER BY ordre")
+        groupes = self._lignes("SELECT donnees_json FROM sim_groupe ORDER BY ordre")
         return {
             "postes": [{**p, "is_source": bool(p["is_source"])} for p in postes],
             "lignes": [{"id": lg["id"], "poste_a": lg["poste_a"], "poste_b": lg["poste_b"],
                         "hors_service": None if lg["hors_service"] is None else bool(lg["hors_service"]),
                         "origine": json.loads(lg["origine_json"]) if lg["origine_json"] else None}
                        for lg in lignes],
+            "groupes": [json.loads(g["donnees_json"]) for g in groupes],
             "enregistre_le": maj[0]["enregistre_le"],
         }
 
-    def enregistrer_reseau(self, postes: list[dict[str, Any]], lignes: list[dict[str, Any]]) -> str:
+    def enregistrer_reseau(self, postes: list[dict[str, Any]], lignes: list[dict[str, Any]],
+                           groupes: list[dict[str, Any]] = ()) -> str:
         """Remplace le réseau simulé enregistré, en une transaction ; renvoie la date d'enregistrement."""
         quand = datetime.now().isoformat(timespec="seconds")
         with self._verrou, self.cx:
+            self.cx.execute("DELETE FROM sim_groupe")
             self.cx.execute("DELETE FROM sim_ligne")
             self.cx.execute("DELETE FROM sim_poste")
+            self.cx.executemany(
+                "INSERT INTO sim_groupe(ordre, id, donnees_json) VALUES (?, ?, ?)",
+                [(i, g["id"], json.dumps(g, ensure_ascii=False)) for i, g in enumerate(groupes)])
             self.cx.executemany(
                 "INSERT INTO sim_poste(ordre, id, nom, lon, lat, is_source) VALUES (?, ?, ?, ?, ?, ?)",
                 [(i, p["id"], p["name"], p["lon"], p["lat"], int(p["is_source"])) for i, p in enumerate(postes)])
@@ -118,6 +125,7 @@ class SimulationRepository:
 
     def effacer_reseau(self) -> None:
         with self._verrou, self.cx:
+            self.cx.execute("DELETE FROM sim_groupe")
             self.cx.execute("DELETE FROM sim_ligne")
             self.cx.execute("DELETE FROM sim_poste")
             self.cx.execute("DELETE FROM sim_reseau_maj")

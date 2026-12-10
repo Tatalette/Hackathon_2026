@@ -247,6 +247,37 @@ export interface SimReseauApi {
     hors_service: boolean | null;
     origine: LigneProperties | null;
   }[];
+  /** Groupes électrogènes du réseau simulé (réels copiés et fictifs). */
+  groupes: GroupeElectrogene[];
   /** Date du dernier enregistrement (réponse du GET seulement). */
   enregistre_le?: IsoDateTime;
+}
+
+/* ------------------------------------------------------------------ */
+/* POST /simulation/cout-lignes                                        */
+/* ------------------------------------------------------------------ */
+
+export interface LigneCoutIn {
+  id: string;
+  poste_a: { lat: number; lon: number };
+  poste_b: { lat: number; lon: number };
+}
+
+/** Coût de construction estimé d'une ligne HTB (hypothèses du backend, `config.yaml`). */
+export interface CoutLigne {
+  id: string;
+  longueur_km: number;
+  cout_aerien_eur: number;
+  cout_souterrain_eur: number;
+  cellules_eur: number;
+}
+
+export interface CoutLignesReponse {
+  hypotheses: {
+    sinuosite: number;
+    aerien_eur_km: number;
+    souterrain_eur_km: number;
+    cellule_eur: number;
+  };
+  lignes: CoutLigne[];
 }

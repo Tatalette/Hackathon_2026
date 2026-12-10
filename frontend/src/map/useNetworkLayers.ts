@@ -7,6 +7,7 @@
 import { useMemo } from 'react';
 import type {
   EtatLigne,
+  GroupeElectrogene,
   LigneFeature,
   LigneHtaFeature,
   NetworkGeoJson,
@@ -27,6 +28,7 @@ import { LABEL_THEMES } from './labelTheme';
 import { createGroupesElecLayer } from './layers/groupesElecLayer';
 import { createInterconnexionsLayer } from './layers/interconnexionsLayer';
 import {
+  ID_LIGNES_HALO,
   createLignesHaloLayer,
   createLignesLayer,
   createLignesTisseesLayer,
@@ -36,12 +38,12 @@ import { createNomsLayer } from './layers/nomsLayer';
 import { createPictosLayer } from './layers/pictosLayer';
 import { createPlacesLayers } from './layers/placesLayers';
 import { createPostesGlowLayer, createPostesLayer } from './layers/postesLayer';
+import { createSurvolHaloLayer, createSurvolLayers } from './layers/survolLayer';
 import { COMMUNES, SOMMETS, VILLES } from './places';
 import type { Terrain3D } from './terrain/terrain3d';
 
 /** Halo bleu (couleur d'accent) : plus marqué pour la sélection que pour le survol. */
 const HALO_SELECTED: Rgba = [21, 101, 192, 110];
-const HALO_HOVERED: Rgba = [21, 101, 192, 60];
 /** Halo ambre : lignes mises en avant par l'assistant Courant. */
 const HALO_COURANT: Rgba = [255, 179, 0, 120];
 
@@ -56,6 +58,8 @@ export function useNetworkLayers(
   terrain: Terrain3D | null,
   /** Rafale maximale prévue demain par ligne (km/h) ; `null` si non chargée. */
   rafales: Map<string, number> | null,
+  /** Groupes électrogènes du mode simulation ; `null` : ceux du backend. */
+  groupesSimulation: GroupeElectrogene[] | null = null,
 ) {
   const visible = useUiStore((s) => s.visibleLayers);
   const baseMap = useUiStore((s) => s.baseMap);
@@ -92,6 +96,7 @@ export function useNetworkLayers(
 
   // Le fond hors ligne est clair : on garde alors le thème « light ».
   const theme = LABEL_THEMES[offline ? 'light' : BASEMAPS[baseMap].tone];
+  const groupesBackend = groupesElec.data;
 
   const layers = useMemo(() => {
     const places = [
@@ -165,16 +170,10 @@ export function useNetworkLayers(
 
     const misEnAvant = new Set(highlighted);
     const halo = lignes.filter(
-      (l) =>
-        l.properties.id === selected ||
-        l.properties.id === hovered ||
-        misEnAvant.has(l.properties.id),
+      (l) => l.properties.id === selected || misEnAvant.has(l.properties.id),
     );
-    const haloColor = (d: LigneFeature): Rgba => {
-      if (d.properties.id === selected) return HALO_SELECTED;
-      if (d.properties.id === hovered) return HALO_HOVERED;
-      return HALO_COURANT;
-    };
+    const haloColor = (d: LigneFeature): Rgba =>
+      d.properties.id === selected ? HALO_SELECTED : HALO_COURANT;
 
     return [
       ...placesPoints,
@@ -221,7 +220,7 @@ export function useNetworkLayers(
       }),
       createLignesHtaLayer({ lignes: htaLignes, visible: visible.lignesHta, terrain }),
       createGroupesElecLayer({
-        groupes: groupesElec.data ?? [],
+        groupes: groupesSimulation ?? groupesBackend ?? [],
         visible: visible.groupesElec,
         terrain,
       }),
@@ -247,7 +246,6 @@ export function useNetworkLayers(
     theme,
     terrain,
     selected,
-    hovered,
     colorMode,
     highlighted,
     filtre,
@@ -255,8 +253,36 @@ export function useNetworkLayers(
     calendrier,
     priorites,
     htaLignes,
-    groupesElec.data,
+    groupesBackend,
+    groupesSimulation,
   ]);
 
-  return { layers, apparition };
+  // Survol d'une liaison : calculé à part, pour qu'un changement de survol ne reconstruise pas
+  // tout le réseau (la souris saccadait en passant d'un circuit à l'autre).
+  // Passer d'un circuit à l'autre de la même liaison ne change rien à la surbrillance.
+  const liaisonSurvolee = split?.lignes.find((l) => l.properties.id === hovered)?.properties
+    .liaison;
+  const survol = useMemo(() => {
+    const circuits =
+      liaisonSurvolee && visible.lignes
+        ? (split?.lignes.filter(
+            (l) =>
+              l.properties.liaison === liaisonSurvolee &&
+              (!filtre || filtre.lignes.includes(l.properties.id)),
+          ) ?? [])
+        : [];
+    return {
+      halo: createSurvolHaloLayer({ circuits, terrain }),
+      dessus: createSurvolLayers({ circuits, postes: split?.postes ?? [], names, terrain }),
+    };
+  }, [split, liaisonSurvolee, filtre, visible.lignes, names, terrain]);
+
+  const tout = useMemo(() => {
+    // Halo du survol juste au-dessus du halo de sélection ; anneaux et noms par-dessus tout.
+    const i = layers.findIndex((l) => l?.id === ID_LIGNES_HALO);
+    if (i < 0) return layers;
+    return [...layers.slice(0, i + 1), survol.halo, ...layers.slice(i + 1), ...survol.dessus];
+  }, [layers, survol]);
+
+  return { layers: tout, apparition };
 }

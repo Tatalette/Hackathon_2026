@@ -67,11 +67,13 @@ def test_reseau_du_mode_simulation_enregistre_dans_la_base_de_simulation(client,
         "lignes": [{"id": "S-Sim1", "poste_a": "S", "poste_b": "Sim1", "hors_service": True, "origine": None},
                    {"id": "Sim1-S", "poste_a": "Sim1", "poste_b": "S", "hors_service": None,
                     "origine": {"kind": "ligne", "tension_kv": 90}}],
+        "groupes": [{"id": "GESim1", "nom": "Groupe fictif 1", "poste_htb_id": "Sim1", "puissance_kw": 1000,
+                     "lat": 42.08, "lon": 9.23}],
     }
     r = client.put("/simulation/reseau", json=reseau)
     assert r.status_code == 200 and r.json()["lignes"] == 2
     lu = client.get("/simulation/reseau").json()
-    assert {k: lu[k] for k in ("postes", "lignes")} == reseau
+    assert {k: lu[k] for k in ("postes", "lignes", "groupes")} == reseau
     # Écrit dans simulation.db, jamais dans la base réelle
     with sqlite3.connect(tmp_path / "simulation.db") as cx:
         assert cx.execute("SELECT COUNT(*) FROM sim_poste").fetchone()[0] == 2

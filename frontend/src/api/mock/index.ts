@@ -2,7 +2,9 @@
  * Mock local du backend, activé par `VITE_USE_MOCK=true`.
  * Répond avec les mêmes formes que l'API réelle pour permettre d'avancer sans serveur.
  */
+import type { LigneCoutIn } from '../../types/api';
 import { ApiError } from '../errors';
+import { coutLignesMock } from './data/cout';
 import { buildMockMeteoGrille } from './data/meteo';
 import { buildMockNetwork } from './data/network';
 import { buildMockState, mockTimelineRange } from './data/state';
@@ -39,6 +41,8 @@ const routes: Record<string, Handler> = {
     reseauSimule = structuredClone(body);
     return { enregistre_le: new Date().toISOString().slice(0, 19) };
   },
+  'POST /simulation/cout-lignes': (body) =>
+    coutLignesMock((body as { lignes: LigneCoutIn[] }).lignes),
 };
 
 export async function handleMockRequest<T>(

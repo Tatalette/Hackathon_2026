@@ -95,11 +95,20 @@ class SimLigneIn(BaseModel):
     origine: dict | None = None
 
 
+class SimGroupeIn(BaseModel):
+    """Groupe électrogène du réseau simulé (réel copié ou fictif), conservé tel quel."""
+
+    model_config = {"extra": "allow"}
+
+    id: str = Field(min_length=1, max_length=80)
+
+
 class SimReseauIn(BaseModel):
     """Réseau HTB modifié dans le mode simulation de l'interface (copie complète)."""
 
     postes: list[SimPosteIn] = Field(max_length=5000)
     lignes: list[SimLigneIn] = Field(max_length=20000)
+    groupes: list[SimGroupeIn] = Field(default_factory=list, max_length=5000)
 
     @model_validator(mode="after")
     def _coherent(self) -> SimReseauIn:
@@ -108,8 +117,25 @@ class SimReseauIn(BaseModel):
             raise ValueError("identifiants de postes en double")
         if len({lg.id for lg in self.lignes}) != len(self.lignes):
             raise ValueError("identifiants de lignes en double")
+        if len({g.id for g in self.groupes}) != len(self.groupes):
+            raise ValueError("identifiants de groupes électrogènes en double")
         connus = set(ids)
         inconnus = {x for lg in self.lignes for x in (lg.poste_a, lg.poste_b)} - connus
         if inconnus:
             raise ValueError(f"lignes reliées à des postes absents : {', '.join(sorted(inconnus))}")
         return self
+
+
+class PointIn(BaseModel):
+    lat: float = Field(ge=-90, le=90)
+    lon: float = Field(ge=-180, le=180)
+
+
+class LigneCoutIn(BaseModel):
+    id: str = Field(min_length=1, max_length=80, pattern=r"^[A-Za-z0-9_\-]+$")
+    poste_a: PointIn
+    poste_b: PointIn
+
+
+class CoutLignesIn(BaseModel):
+    lignes: list[LigneCoutIn] = Field(max_length=500)

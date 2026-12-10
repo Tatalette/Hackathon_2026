@@ -7,14 +7,14 @@
  *  - les couches deck.gl, l'infobulle et le clic ;
  *  - le cadrage demandé par l'interface (clic sur une ligne de la liste).
  */
-import { useEffect, useRef, useState, type MutableRefObject } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Map as MapLibreMap, NavigationControl, ScaleControl } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { MapboxOverlay, type MapboxOverlayProps } from '@deck.gl/mapbox';
 import { Layer, type LayersList, type PickingInfo } from '@deck.gl/core';
 import { TripsLayer } from '@deck.gl/geo-layers';
 import { PathLayer, ScatterplotLayer } from '@deck.gl/layers';
-import { useUiStore, type ContextMenuState, type ViewMode } from '../store/uiStore';
+import { useUiStore, type ViewMode } from '../store/uiStore';
 import { CORSE_BOUNDS, CORSE_FIT_PADDING, CORSE_MAX_BOUNDS } from '../utils/geo';
 import { type BaseMapId, styleFor, TERRAIN_SOURCE_ID } from './basemaps';
 import {
@@ -24,9 +24,14 @@ import {
   filtrerEtiquettes,
 } from './desencombrer';
 import { ID_LIGNES, ID_LIGNES_HALO } from './layers/lignesLayer';
+import { ID_PICTOS } from './layers/pictosLayer';
+import type { LigneFeature, PosteFeature } from '../types/api';
+import { type Grille, creerGrille, grilleValable, pasGrille } from './layers/grilleLayer';
+import { TERRE_CONTOUR, type Terre, chargerTerre } from './terre';
 import { CAMERA_3D, MAX_PITCH } from './terrain/terrain3d';
 import { eviterEnvoisDemInutiles } from './basemaps/demUploads';
 import { type DayNight, FULL_DAY, applyDayNight } from './dayNight';
+import { enregistrerCarte } from './capture';
 
 interface MapViewProps {
   layers: LayersList;
@@ -46,10 +51,27 @@ interface MapViewProps {
   dayNight?: DayNight;
   /** Clic droit sur la carte (mode simulation) ; sans ce gestionnaire, menu natif inchangé. */
   onContextMenu?: (e: MapContextMenu) => void;
-  /** Clic gauche : point de la carte et poste visé (outils du mode simulation). */
-  onMapClick?: (e: { lngLat: [number, number]; poste: string | null }) => void;
+  /** Clic gauche : point de la carte et élément visé (outils et sélection du mode simulation). */
+  onMapClick?: (e: {
+    lngLat: [number, number];
+    /** Poste le plus proche du clic (outils : déplacer, relier). */
+    poste: string | null;
+    /** Élément sous la souris, le même que celui de l'infobulle (sélection). */
+    cible: { kind: 'poste' | 'groupe' | 'ligne'; id: string } | null;
+  }) => void;
+  /** Glisser-déposer d'un poste au clic gauche maintenu (mode simulation, sans outil actif). */
+  /** `debut` : premier déplacement du geste (pour l'historique « Annuler »). */
+  onPosteDrag?: (id: string, lngLat: [number, number], debut: boolean) => void;
+  /** Quadrillage bleu « blueprint » sous le réseau (mode simulation). */
+  grille?: boolean;
+  /** Carte modifiable (mode simulation) : curseur flèche, main sur les postes déplaçables. */
+  editable?: boolean;
   /** Position de la souris sur la carte, `null` quand elle la quitte. */
   onPointerMove?: (lngLat: [number, number] | null) => void;
+  /** Appui du bouton gauche sur un poste (simulation) : il est sélectionné, même s'il glisse. */
+  onPosteAppui?: (id: string) => void;
+  /** Poste sous la souris (`null` : aucun), pour les raccourcis clavier de la simulation. */
+  onSurvolPoste?: (id: string | null) => void;
 }
 
 /** Clic droit : position à l'écran, point de la carte et élément du réseau visé. */
@@ -60,6 +82,7 @@ export interface MapContextMenu {
   lngLat: [number, number];
   poste: string | null;
   ligne: string | null;
+  groupe: string | null;
 }
 
 const moinsDeMouvement = () =>
@@ -105,10 +128,20 @@ function corsePadding(insets: Insets) {
 const FOCUS_PADDING_PX = 80;
 const FOCUS_MAX_ZOOM = 10.5;
 const FOCUS_DURATION_MS = 700;
-/** Distance (px) à laquelle une ligne ou un poste réagit au survol et au clic. */
-const PICKING_RADIUS_PX = 8;
+/**
+ * Tolérance (px) du survol et du clic : la souris doit être sur l'élément lui-même, pas
+ * dans une zone élargie autour.
+ */
+const PICKING_RADIUS_PX = 2;
+/**
+ * Sortie d'une liaison : la surbrillance s'éteint après ce délai (ms). Un léger écart en
+ * suivant un trait de 3 px ne la fait pas clignoter, sans élargir la zone qui la déclenche.
+ */
+const SORTIE_SURVOL_MS = 150;
 /** Au-delà de ce déplacement (px), un clic droit est un glisser (rotation 3D), pas un menu. */
 const CONTEXT_DRAG_TOLERANCE_PX = 4;
+/** Rayon de sélection d'un groupe électrogène au clic droit (px). */
+const GROUPE_PICK_RADIUS_PX = 3;
 
 export function MapView({
   layers,
@@ -123,12 +156,18 @@ export function MapView({
   dayNight = FULL_DAY,
   onContextMenu,
   onMapClick,
+  onPosteDrag,
+  editable = false,
+  grille = false,
   onPointerMove,
+  onSurvolPoste,
+  onPosteAppui,
 }: MapViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const overlayRef = useRef<MapboxOverlay | null>(null);
   const echelleRef = useRef<ScaleControl | null>(null);
+  const sortieSurvolRef = useRef<number | null>(null);
   const focusRequest = useUiStore((s) => s.focusRequest);
   // Heure de l'apparition en toile (ms) ; `null` : réseau complet. Lue à chaque image, hors React.
   const heureRef = useRef<number | null>(null);
@@ -137,11 +176,33 @@ export function MapView({
   const etiquettesRef = useRef<{ visibles: EtiquettesVisibles; empreinte: string } | null>(null);
 
   /** Couches à dessiner : heure de l'apparition en toile, puis tri des étiquettes. */
-  const composer = () =>
-    filtrerEtiquettes(
+  // Quadrillage du mode simulation, recréé seulement quand le pas ou la zone couverte change.
+  // La grille évite la terre : contour simplifié d'abord, masque du terrain dès qu'il est chargé.
+  const grilleRef = useRef<{ active: boolean; grille: Grille | null; terre: Terre }>({
+    active: grille,
+    grille: null,
+    terre: TERRE_CONTOUR,
+  });
+  const composer = () => {
+    const couches = filtrerEtiquettes(
       aLHeure(layersRef.current, heureRef.current),
       etiquettesRef.current?.visibles ?? null,
     );
+    const g = grilleRef.current;
+    return g.active && g.grille ? [g.grille.layer, ...couches] : couches;
+  };
+  /** Met la grille à jour pour la vue actuelle ; vrai si elle a changé. */
+  const majGrille = (): boolean => {
+    const map = mapRef.current;
+    const g = grilleRef.current;
+    if (!map || !g.active) return false;
+    const b = map.getBounds();
+    const vue: Grille['zone'] = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()];
+    const pas = pasGrille(map.getZoom());
+    if (grilleValable(g.grille, pas, vue)) return false;
+    g.grille = creerGrille(pas, vue, g.terre);
+    return true;
+  };
   /** Refait le tri des étiquettes ; vrai si la sélection a changé. */
   const trierEtiquettes = (): boolean => {
     const map = mapRef.current;
@@ -153,19 +214,51 @@ export function MapView({
     return true;
   };
   // Ces fonctions ne lisent que des refs : celles du premier rendu restent valables.
-  const trierRef = useRef({ trierEtiquettes, composer });
-  const hoveredRef = useRef<PickingInfo | null>(null) as MutableRefObject<PickingInfo | null>;
+  const trierRef = useRef({ trierEtiquettes, composer, majGrille });
 
   // Dernières valeurs connues, lues par les gestionnaires d'événements MapLibre.
   const terrainRef = useRef({ viewMode, exaggeration, offline });
   const insetsRef = useRef(insets);
   const dayNightRef = useRef(dayNight);
-  const pointerRef = useRef({ onContextMenu, onMapClick, onPointerMove });
+  const pointerRef = useRef({
+    onContextMenu,
+    onMapClick,
+    onPosteDrag,
+    onPointerMove,
+    onSurvolPoste,
+    onPosteAppui,
+    editable,
+  });
+  // Poste en cours de glisser-déposer, et couche survolée (`null` : rien sous la souris).
+  const glisseRef = useRef<string | null>(null);
+  const survolRef = useRef<string | null>(null);
+  /**
+   * Curseur de la carte. deck.gl l'impose à chaque image (`getCursor`), on le calcule donc ici :
+   * main sur un élément cliquable ; carte modifiable : flèche dans le vide, main ouverte sur un
+   * poste (déplaçable), fermée pendant le glisser, doigt sur une ligne.
+   */
+  const curseurRef = useRef((isDragging: boolean): string => {
+    // Tracé d'une ligne depuis le menu contextuel : viseur.
+    if (useUiStore.getState().lineDrawing) return 'crosshair';
+    if (glisseRef.current) return 'grabbing';
+    const survol = survolRef.current;
+    if (!pointerRef.current.editable) return survol ? 'pointer' : isDragging ? 'grabbing' : 'grab';
+    if (survol === 'postes') return 'grab';
+    return survol ? 'pointer' : 'default';
+  });
   useEffect(() => {
     terrainRef.current = { viewMode, exaggeration, offline };
     insetsRef.current = insets;
     dayNightRef.current = dayNight;
-    pointerRef.current = { onContextMenu, onMapClick, onPointerMove };
+    pointerRef.current = {
+      onContextMenu,
+      onMapClick,
+      onPosteDrag,
+      onPointerMove,
+      onSurvolPoste,
+      onPosteAppui,
+      editable,
+    };
   });
 
   // Création unique de la carte, avec le fond demandé au premier rendu.
@@ -206,6 +299,7 @@ export function MapView({
     eviterEnvoisDemInutiles(map);
     mapRef.current = map;
     overlayRef.current = overlay;
+    enregistrerCarte(map);
     setRotationEnabled(map, false);
 
     // Tri des étiquettes pendant les déplacements, au plus une fois par image ; la carte n'est
@@ -215,8 +309,9 @@ export function MapView({
       if (image) return;
       image = requestAnimationFrame(() => {
         image = 0;
-        const { trierEtiquettes, composer } = trierRef.current;
-        if (trierEtiquettes()) overlay.setProps({ layers: composer() });
+        const { trierEtiquettes, composer, majGrille } = trierRef.current;
+        const grilleChangee = majGrille();
+        if (trierEtiquettes() || grilleChangee) overlay.setProps({ layers: composer() });
       });
     };
     map.on('move', retrier);
@@ -226,8 +321,40 @@ export function MapView({
     // Clic droit : on cherche le poste (en priorité) ou la ligne sous la souris. Un clic droit
     // glissé (rotation en 3D) n'ouvre pas de menu.
     let appuiDroit: { x: number; y: number } | null = null;
+    // Un simple clic sur un poste ne crée pas d'étape d'historique : seulement s'il bouge.
+    let dejaDeplace = false;
     map.on('mousedown', (e) => {
       if (e.originalEvent.button === 2) appuiDroit = { x: e.point.x, y: e.point.y };
+      // Un clic sur la carte quitte le champ de saisie en cours (chat…) : sinon les raccourcis
+      // clavier, Retour arrière compris, continueraient d'aller dans ce champ.
+      const actif = document.activeElement;
+      if (
+        actif instanceof HTMLElement &&
+        actif.matches('input, textarea, select, [contenteditable]')
+      )
+        actif.blur();
+      // Clic gauche maintenu sur un poste (simulation) : on le déplace au lieu de la carte.
+      if (e.originalEvent.button !== 0 || !pointerRef.current.onPosteDrag) return;
+      const poste = (
+        overlay.pickObject({
+          x: e.point.x,
+          y: e.point.y,
+          radius: PICKING_RADIUS_PX,
+          layerIds: ['postes'],
+        })?.object as { properties?: { id?: string } } | undefined
+      )?.properties?.id;
+      if (!poste) return;
+      e.preventDefault(); // pas de déplacement de la carte pendant ce geste
+      pointerRef.current.onPosteAppui?.(poste);
+      glisseRef.current = poste;
+      dejaDeplace = false;
+      map.getCanvas().style.cursor = curseurRef.current(false);
+      const lacher = () => {
+        glisseRef.current = null;
+        map.getCanvas().style.cursor = curseurRef.current(false);
+        document.removeEventListener('mouseup', lacher);
+      };
+      document.addEventListener('mouseup', lacher);
     });
     map.on('contextmenu', (e) => {
       const handler = pointerRef.current.onContextMenu;
@@ -246,14 +373,25 @@ export function MapView({
           radius: PICKING_RADIUS_PX,
           layerIds: [layerId],
         })?.object as { properties?: { id?: string } } | undefined;
-      const poste = viser('postes')?.properties?.id ?? null;
-      const ligne = poste ? null : (viser(ID_LIGNES)?.properties?.id ?? null);
+      // Groupe électrogène d'abord, mais à courte distance : il est souvent collé à son poste.
+      const groupe =
+        (
+          overlay.pickObject({
+            x: e.point.x,
+            y: e.point.y,
+            radius: GROUPE_PICK_RADIUS_PX,
+            layerIds: ['groupes-electrogenes'],
+          })?.object as { id?: string } | undefined
+        )?.id ?? null;
+      const poste = groupe ? null : (viser('postes')?.properties?.id ?? null);
+      const ligne = groupe || poste ? null : (viser(ID_LIGNES)?.properties?.id ?? null);
       handler({
         x: e.originalEvent.clientX,
         y: e.originalEvent.clientY,
         lngLat: [e.lngLat.lng, e.lngLat.lat],
         poste,
         ligne,
+        groupe,
       });
     });
     // Clic gauche pour les outils de simulation (poser, relier). Géré ici et non par l'overlay :
@@ -261,13 +399,29 @@ export function MapView({
     map.on('click', (e) => {
       const handler = pointerRef.current.onMapClick;
       if (!handler) return;
-      const picked = overlay.pickObject({
-        x: e.point.x,
-        y: e.point.y,
-        radius: PICKING_RADIUS_PX,
-        layerIds: ['postes'],
-      })?.object as { properties?: { id?: string } } | undefined;
-      handler({ lngLat: [e.lngLat.lng, e.lngLat.lat], poste: picked?.properties?.id ?? null });
+      const viser = (layerIds: string[]) =>
+        overlay.pickObject({ x: e.point.x, y: e.point.y, radius: PICKING_RADIUS_PX, layerIds });
+      const poste =
+        (viser(['postes'])?.object as { properties?: { id?: string } } | undefined)?.properties
+          ?.id ?? null;
+      // Comme le survol : l'objet le plus haut sous la souris, toutes couches confondues.
+      const dessus = viser(['groupes-electrogenes', 'postes', ID_LIGNES, ID_PICTOS]);
+      const objet = dessus?.object as { id?: string; properties?: { id?: string } } | undefined;
+      const couche = dessus?.layer?.id;
+      const kind =
+        couche === 'groupes-electrogenes' ? 'groupe' : couche === 'postes' ? 'poste' : 'ligne';
+      const id = kind === 'groupe' ? objet?.id : objet?.properties?.id;
+      handler({
+        lngLat: [e.lngLat.lng, e.lngLat.lat],
+        poste,
+        cible: dessus && id ? { kind, id } : null,
+      });
+    });
+    map.on('mousemove', (e) => {
+      const glisse = glisseRef.current;
+      if (!glisse) return;
+      pointerRef.current.onPosteDrag?.(glisse, [e.lngLat.lng, e.lngLat.lat], !dejaDeplace);
+      dejaDeplace = true;
     });
     map.on('mousemove', (e) => pointerRef.current.onPointerMove?.([e.lngLat.lng, e.lngLat.lat]));
     map.getCanvas().addEventListener('mouseleave', () => pointerRef.current.onPointerMove?.(null));
@@ -276,6 +430,7 @@ export function MapView({
       cancelAnimationFrame(image);
       overlayRef.current = null;
       mapRef.current = null;
+      enregistrerCarte(null);
       map.remove();
     };
   }, []);
@@ -315,6 +470,29 @@ export function MapView({
       });
     }
   }, [viewMode]);
+
+  // Quadrillage du mode simulation : affiché ou retiré.
+  useEffect(() => {
+    const g = grilleRef.current;
+    g.active = grille;
+    if (!grille) g.grille = null;
+    const redessiner = () => {
+      trierRef.current.majGrille();
+      overlayRef.current?.setProps({ layers: trierRef.current.composer() });
+    };
+    redessiner();
+    if (!grille || g.terre !== TERRE_CONTOUR) return;
+    let annule = false;
+    void chargerTerre().then((terre) => {
+      if (annule || terre === g.terre) return;
+      g.terre = terre;
+      g.grille = null; // à recalculer avec le masque précis
+      redessiner();
+    });
+    return () => {
+      annule = true;
+    };
+  }, [grille]);
 
   // Exagération du relief.
   useEffect(() => {
@@ -392,16 +570,37 @@ export function MapView({
     trierEtiquettes();
     overlayRef.current?.setProps({
       layers: composer(),
-      getTooltip,
-      onClick: (info) => {
-        closeContextMenu();
-        onPick?.(info);
-      },
+      // Pas d'infobulle pendant le glisser d'un poste.
+      getTooltip: getTooltip && ((info) => (glisseRef.current ? null : getTooltip(info))),
+      onClick: (info) => onPick?.(info),
+      // Élément survolé et curseur (voir `curseurRef`).
       onHover: (info) => {
-        hoveredRef.current = info.object ? info : null;
+        // Survol d'une liaison (tracé ou pictogramme) : surbrillance, postes et nom affichés.
+        const surLigne = info.layer?.id === ID_LIGNES || info.layer?.id === ID_PICTOS;
+        const ligne = surLigne && info.object ? (info.object as LigneFeature).properties.id : null;
+        const ui = useUiStore.getState();
+        if (sortieSurvolRef.current !== null) {
+          clearTimeout(sortieSurvolRef.current);
+          sortieSurvolRef.current = null;
+        }
+        if (ligne === null && ui.hoveredLigne !== null) {
+          sortieSurvolRef.current = window.setTimeout(() => {
+            sortieSurvolRef.current = null;
+            useUiStore.getState().hoverLigne(null);
+          }, SORTIE_SURVOL_MS);
+        } else if (ui.hoveredLigne !== ligne) {
+          ui.hoverLigne(ligne);
+        }
+        survolRef.current = info.object ? (info.layer?.id ?? 'autre') : null;
+        const poste =
+          info.layer?.id === 'postes' && info.object
+            ? (info.object as PosteFeature).properties.id
+            : null;
+        pointerRef.current.onSurvolPoste?.(poste);
         const canvas = mapRef.current?.getCanvas();
-        if (canvas && !lineDrawing) canvas.style.cursor = info.object ? 'pointer' : '';
+        if (canvas) canvas.style.cursor = curseurRef.current(false);
       },
+      getCursor: ({ isDragging }) => curseurRef.current(isDragging),
     });
   }, [layers, getTooltip, onPick, previewPath, lineDrawing]);
 
@@ -466,39 +665,6 @@ export function MapView({
       duration: FOCUS_DURATION_MS,
     });
   }, [focusRequest]);
-
-  // Clic droit : menu contextuel avec coordonnées et éléments sous le curseur.
-  const openContextMenu = useUiStore((s) => s.openContextMenu);
-  const closeContextMenu = useUiStore((s) => s.closeContextMenu);
-  useEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
-    const handler = (e: MouseEvent) => {
-      e.preventDefault();
-      const map = mapRef.current;
-      if (!map) return;
-      closeContextMenu();
-      const lngLat = map.unproject([e.offsetX, e.offsetY]);
-      let target: ContextMenuState['target'] = null;
-      const hovered = hoveredRef.current;
-      if (hovered?.object && hovered.layer) {
-        const obj = hovered.object as Record<string, unknown>;
-        const id = (obj.properties as Record<string, unknown>)?.id as string
-          ?? (obj as Record<string, unknown>).id as string
-          ?? '';
-        target = { layerId: hovered.layer.id, id, data: obj };
-      }
-      openContextMenu({
-        screenX: e.clientX,
-        screenY: e.clientY,
-        lat: lngLat.lat,
-        lon: lngLat.lng,
-        target,
-      });
-    };
-    el.addEventListener('contextmenu', handler);
-    return () => el.removeEventListener('contextmenu', handler);
-  }, [openContextMenu, closeContextMenu]);
 
   return <div ref={containerRef} className="map-container" aria-label="Carte du réseau HTB" />;
 }

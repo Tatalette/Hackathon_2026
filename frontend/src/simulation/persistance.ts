@@ -28,6 +28,7 @@ export function versApi(sim: SimNetwork): SimReseauApi {
       hors_service: l.horsService,
       origine: l.origine,
     })),
+    groupes: sim.groupes.map((g) => ({ ...g })),
   };
 }
 
@@ -47,6 +48,8 @@ export function depuisApi(r: SimReseauApi): SimNetwork {
       horsService: l.hors_service,
       origine: l.origine,
     })),
+    // Enregistrement antérieur aux groupes électrogènes : aucun groupe.
+    groupes: (r.groupes ?? []).map((g) => ({ ...g })),
   };
 }
 

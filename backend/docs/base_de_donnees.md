@@ -100,9 +100,11 @@ Tables `scenario`, `scenario_ouvrage`, `scenario_resultat`, `trajet`, `meteo_cac
 accès le plus long). Détails dans [simulation.md](simulation.md).
 
 Le **mode simulation de l'interface** y enregistre le réseau HTB modifié (postes ajoutés, déplacés,
-renommés, lignes ajoutées, supprimées ou forcées en / hors service) : tables `sim_poste`,
-`sim_ligne` (`hors_service` NULL = suit la timeline) et `sim_reseau_maj` (date du dernier
-enregistrement). Il est rechargé en revenant en simulation ; la base réelle n'est jamais modifiée.
+renommés, lignes ajoutées, supprimées ou forcées en / hors service, groupes électrogènes) : tables
+`sim_poste`, `sim_ligne` (`hors_service` NULL = suit la timeline), `sim_groupe` et
+`sim_reseau_maj` (date du dernier enregistrement). Il est rechargé en revenant en simulation ;
+« Réinitialiser » le remplace aussitôt par une copie du réseau réel. La base réelle n'est jamais
+modifiée.
 Routes : `GET` / `PUT` / `DELETE /simulation/reseau`.
 
 ## Base météo (`data/meteo.db`)
