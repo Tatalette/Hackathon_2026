@@ -4,6 +4,7 @@
  * Fonctions pures : passage réseau ⇄ modèle éditable, et état du réseau simulé.
  */
 import type {
+  GroupeElectrogene,
   LigneFeature,
   LigneState,
   NetworkGeoJson,
@@ -35,12 +36,22 @@ export interface SimLigne {
 export interface SimNetwork {
   postes: SimPoste[];
   lignes: SimLigne[];
+  /** Groupes électrogènes : ceux du réseau réel, plus les groupes fictifs ajoutés. */
+  groupes: GroupeElectrogene[];
 }
 
-/** Copie éditable du réseau réel, avec les noms affichés. */
-export function fromNetwork(network: NetworkGeoJson, names: StationNames): SimNetwork {
+/** Préfixe des groupes électrogènes fictifs (créés en simulation). */
+export const PREFIXE_GROUPE_FICTIF = 'GESim';
+
+/** Copie éditable du réseau réel, avec les noms affichés et les groupes électrogènes. */
+export function fromNetwork(
+  network: NetworkGeoJson,
+  names: StationNames,
+  groupes: readonly GroupeElectrogene[] = [],
+): SimNetwork {
   const { postes, lignes } = splitNetwork(network);
   return {
+    groupes: groupes.map((g) => ({ ...g })),
     postes: postes.map((p) => ({
       id: p.properties.id,
       name: names.get(p.properties.id)?.name ?? p.properties.id,
@@ -148,4 +159,45 @@ export function sontRelies(sim: SimNetwork, a: string, b: string): boolean {
   return sim.lignes.some(
     (l) => (l.posteA === a && l.posteB === b) || (l.posteA === b && l.posteB === a),
   );
+}
+
+/** Identifiant libre pour un groupe électrogène fictif. */
+export function nouvelIdGroupe(sim: SimNetwork): string {
+  const pris = new Set(sim.groupes.map((g) => g.id));
+  let n = 1;
+  while (pris.has(`${PREFIXE_GROUPE_FICTIF}${n}`)) n++;
+  return `${PREFIXE_GROUPE_FICTIF}${n}`;
+}
+
+/** Décalage d'un groupe généré par rapport à son poste (degrés, vers le sud-est). */
+export const DECALAGE_GROUPE: [number, number] = [0.03, -0.02];
+/** Puissances proposées pour les groupes générés (kW). */
+const PUISSANCES_KW = [500, 800, 1000, 1250, 1500, 2000];
+
+/**
+ * Groupes électrogènes fictifs à générer : un par poste non alimenté ou à risque N-1 qui n'a
+ * pas encore de groupe. Valeurs plausibles et reproductibles (dérivées de l'identifiant).
+ */
+export function groupesAGenerer(
+  sim: SimNetwork,
+  state: NetworkState,
+): Omit<GroupeElectrogene, 'id'>[] {
+  const equipes = new Set(sim.groupes.map((g) => g.poste_htb_id));
+  const statuts = new Map(state.postes.map((p) => [p.id, p.statut]));
+  return sim.postes
+    .filter((p) => statuts.get(p.id) !== 'alimente' && !equipes.has(p.id))
+    .map((p) => {
+      const graine = [...p.id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 9973, 7);
+      return {
+        poste_htb_id: p.id,
+        nom: `Groupe secours ${p.name}`,
+        puissance_kw: PUISSANCES_KW[graine % PUISSANCES_KW.length] ?? 1000,
+        type_carburant: 'diesel',
+        autonomie_h: 24 + (graine % 4) * 12,
+        mobile: 1,
+        etat: 'disponible',
+        lat: p.lat + DECALAGE_GROUPE[1],
+        lon: p.lon + DECALAGE_GROUPE[0],
+      };
+    });
 }

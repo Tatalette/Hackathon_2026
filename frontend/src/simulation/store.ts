@@ -1,9 +1,18 @@
 /**
- * État du mode simulation : réseau modifié localement, outil en cours (déplacer, relier) et
- * menu contextuel ouvert. Rien n'est persistant ni envoyé au backend.
+ * État du mode simulation : réseau modifié localement, historique (annuler / rétablir), outil
+ * en cours (déplacer, relier) et menu contextuel ouvert. Rien n'est persistant ni envoyé au
+ * backend.
  */
 import { create } from 'zustand';
-import { type SimNetwork, type SimPoste, nouvelIdPoste, sontRelies } from './model';
+import type { GroupeElectrogene } from '../types/api';
+import {
+  type SimNetwork,
+  type SimPoste,
+  PREFIXE_GROUPE_FICTIF,
+  nouvelIdGroupe,
+  nouvelIdPoste,
+  sontRelies,
+} from './model';
 
 export type SimOutil =
   | { kind: 'aucun' }
@@ -13,8 +22,11 @@ export type SimOutil =
   | { kind: 'relier'; depuis: string };
 
 export type SimCible =
-  | { kind: 'carte'; lngLat: [number, number] }
-  | { kind: 'poste'; id: string; renommer?: boolean }
+  /** `groupe` : le formulaire s'ouvre sur un groupe électrogène plutôt que sur un poste. */
+  | { kind: 'carte'; lngLat: [number, number]; groupe?: boolean; poste?: string }
+  | { kind: 'groupe'; id: string; edition?: boolean }
+  /** `edition` : le menu s'ouvre directement sur le formulaire (nom, coordonnées). */
+  | { kind: 'poste'; id: string; edition?: boolean }
   | { kind: 'ligne'; id: string };
 
 export interface SimMenu {
@@ -28,10 +40,16 @@ interface SimulationState {
   active: boolean;
   /** Réseau simulé ; `null` tant qu'on n'est jamais entré en simulation. */
   reseau: SimNetwork | null;
+  /** Réseaux précédents (le plus récent en dernier) et réseaux annulés (le prochain en premier). */
+  passe: SimNetwork[];
+  futur: SimNetwork[];
   outil: SimOutil;
   menu: SimMenu | null;
   /** Position de la souris sur la carte (aperçu de la ligne en cours de tracé). */
   curseur: [number, number] | null;
+  /** Message bref affiché dans le bandeau (résultat d'une action). */
+  notification: string | null;
+  notifier: (message: string | null) => void;
 
   entrer: (initial: () => SimNetwork) => void;
   quitter: () => void;
@@ -41,66 +59,148 @@ interface SimulationState {
   fermerMenu: () => void;
   setCurseur: (lngLat: [number, number] | null) => void;
 
-  ajouterPoste: (lngLat: [number, number]) => string;
-  renommerPoste: (id: string, name: string) => void;
-  deplacerPoste: (id: string, lngLat: [number, number]) => void;
+  annuler: () => void;
+  retablir: () => void;
+  /**
+   * Début d'un geste continu (glisser-déposer, outil Déplacer) : l'état actuel est mémorisé une
+   * fois, les modifications du geste se font ensuite sans historique.
+   */
+  memoriser: () => void;
+  /** Geste abandonné (Échap) : retour à l'état mémorisé, sans rien à rétablir. */
+  abandonnerGeste: () => void;
+
+  ajouterPoste: (poste: Omit<SimPoste, 'id'>) => string;
+  /** Nom proposé pour le prochain poste créé. */
+  nomParDefaut: () => string;
+  modifierPoste: (id: string, patch: Partial<Omit<SimPoste, 'id'>>) => void;
+  /** `historique` faux pendant un geste continu (voir `memoriser`). */
+  deplacerPoste: (id: string, lngLat: [number, number], historique?: boolean) => void;
   basculerSource: (id: string) => void;
   supprimerPoste: (id: string) => void;
   ajouterLigne: (a: string, b: string) => boolean;
   supprimerLigne: (id: string) => void;
   forcerLigne: (id: string, horsService: boolean | null) => void;
+
+  ajouterGroupe: (groupe: Omit<GroupeElectrogene, 'id'>) => string;
+  /** Ajoute plusieurs groupes d'un coup ; renvoie leur nombre. */
+  ajouterGroupes: (groupes: Omit<GroupeElectrogene, 'id'>[]) => number;
+  /** Nom proposé pour le prochain groupe fictif. */
+  nomGroupeParDefaut: () => string;
+  modifierGroupe: (id: string, patch: Partial<Omit<GroupeElectrogene, 'id'>>) => void;
+  supprimerGroupe: (id: string) => void;
 }
 
 const AUCUN: SimOutil = { kind: 'aucun' };
+/** Nombre maximal d'étapes gardées pour « Annuler ». */
+const HISTORIQUE_MAX = 100;
 
 export const useSimulationStore = create<SimulationState>()((set, get) => {
+  /** Mémorise `reseau` comme étape précédente ; toute nouvelle modification efface le futur. */
+  const empiler = (s: SimulationState, reseau: SimNetwork) => ({
+    passe: [...s.passe, reseau].slice(-HISTORIQUE_MAX),
+    futur: [],
+  });
   /** Applique une modification au réseau simulé (sans effet hors simulation). */
-  const modifier = (f: (r: SimNetwork) => SimNetwork) =>
-    set((s) => (s.reseau ? { reseau: f(s.reseau) } : {}));
-  const majPoste = (id: string, patch: Partial<SimPoste>) =>
-    modifier((r) => ({
-      ...r,
-      postes: r.postes.map((p) => (p.id === id ? { ...p, ...patch } : p)),
-    }));
+  const modifier = (f: (r: SimNetwork) => SimNetwork, historique = true) =>
+    set((s) =>
+      s.reseau ? { reseau: f(s.reseau), ...(historique ? empiler(s, s.reseau) : {}) } : {},
+    );
+  const majPoste = (id: string, patch: Partial<SimPoste>, historique = true) =>
+    modifier(
+      (r) => ({
+        ...r,
+        postes: r.postes.map((p) => (p.id === id ? { ...p, ...patch } : p)),
+      }),
+      historique,
+    );
 
   return {
     active: false,
     reseau: null,
+    passe: [],
+    futur: [],
     outil: AUCUN,
     menu: null,
     curseur: null,
+    notification: null,
+    notifier: (notification) => set({ notification }),
 
     // On reprend les modifications précédentes si on revient en simulation.
     entrer: (initial) => set((s) => ({ active: true, reseau: s.reseau ?? initial() })),
-    quitter: () => set({ active: false, outil: AUCUN, menu: null, curseur: null }),
-    reinitialiser: (initial) => set({ reseau: initial, outil: AUCUN, menu: null }),
+    quitter: () =>
+      set({ active: false, outil: AUCUN, menu: null, curseur: null, notification: null }),
+    // Réinitialiser s'annule comme une modification.
+    reinitialiser: (initial) =>
+      set((s) => ({
+        reseau: initial,
+        outil: AUCUN,
+        menu: null,
+        ...(s.reseau ? empiler(s, s.reseau) : {}),
+      })),
     setOutil: (outil) => set({ outil, menu: null }),
     ouvrirMenu: (menu) => set({ menu }),
     fermerMenu: () => set({ menu: null }),
     setCurseur: (curseur) => set({ curseur }),
 
-    ajouterPoste: ([lon, lat]) => {
+    annuler: () =>
+      set((s) => {
+        const precedent = s.passe.at(-1);
+        if (!precedent || !s.reseau) return {};
+        return {
+          reseau: precedent,
+          passe: s.passe.slice(0, -1),
+          futur: [s.reseau, ...s.futur],
+          outil: AUCUN,
+          menu: null,
+        };
+      }),
+    retablir: () =>
+      set((s) => {
+        const suivant = s.futur[0];
+        if (!suivant || !s.reseau) return {};
+        return {
+          reseau: suivant,
+          passe: [...s.passe, s.reseau],
+          futur: s.futur.slice(1),
+          outil: AUCUN,
+          menu: null,
+        };
+      }),
+    memoriser: () => set((s) => (s.reseau ? empiler(s, s.reseau) : {})),
+    abandonnerGeste: () =>
+      set((s) => {
+        const precedent = s.passe.at(-1);
+        return precedent ? { reseau: precedent, passe: s.passe.slice(0, -1) } : {};
+      }),
+
+    ajouterPoste: (poste) => {
       const reseau = get().reseau;
       if (!reseau) return '';
       const id = nouvelIdPoste(reseau);
-      const numero = reseau.postes.filter((p) => p.id.startsWith('Sim')).length + 1;
       modifier((r) => ({
         ...r,
-        postes: [...r.postes, { id, name: `Nouveau poste ${numero}`, lon, lat, is_source: false }],
+        postes: [...r.postes, { ...poste, id, name: poste.name.trim() || id }],
       }));
       return id;
     },
-    renommerPoste: (id, name) => majPoste(id, { name: name.trim() || id }),
-    deplacerPoste: (id, [lon, lat]) => majPoste(id, { lon, lat }),
+    nomParDefaut: () => {
+      const n = (get().reseau?.postes ?? []).filter((p) => p.id.startsWith('Sim')).length + 1;
+      return `Nouveau poste ${n}`;
+    },
+    modifierPoste: (id, patch) =>
+      majPoste(id, patch.name === undefined ? patch : { ...patch, name: patch.name.trim() || id }),
+    deplacerPoste: (id, [lon, lat], historique = true) => majPoste(id, { lon, lat }, historique),
     basculerSource: (id) =>
       modifier((r) => ({
         ...r,
         postes: r.postes.map((p) => (p.id === id ? { ...p, is_source: !p.is_source } : p)),
       })),
+    // Les lignes et groupes électrogènes du poste partent avec lui.
     supprimerPoste: (id) =>
       modifier((r) => ({
         postes: r.postes.filter((p) => p.id !== id),
         lignes: r.lignes.filter((l) => l.posteA !== id && l.posteB !== id),
+        groupes: r.groupes.filter((g) => g.poste_htb_id !== id),
       })),
     ajouterLigne: (a, b) => {
       const reseau = get().reseau;
@@ -121,5 +221,43 @@ export const useSimulationStore = create<SimulationState>()((set, get) => {
         ...r,
         lignes: r.lignes.map((l) => (l.id === id ? { ...l, horsService } : l)),
       })),
+
+    ajouterGroupe: (groupe) => {
+      const reseau = get().reseau;
+      if (!reseau) return '';
+      const id = nouvelIdGroupe(reseau);
+      modifier((r) => ({
+        ...r,
+        groupes: [...r.groupes, { ...groupe, id, nom: groupe.nom.trim() || id }],
+      }));
+      return id;
+    },
+    ajouterGroupes: (groupes) => {
+      if (groupes.length === 0) return 0;
+      modifier((r) => {
+        const ajoutes: GroupeElectrogene[] = [];
+        for (const g of groupes) {
+          const id = nouvelIdGroupe({ ...r, groupes: [...r.groupes, ...ajoutes] });
+          ajoutes.push({ ...g, id });
+        }
+        return { ...r, groupes: [...r.groupes, ...ajoutes] };
+      });
+      return groupes.length;
+    },
+    nomGroupeParDefaut: () => {
+      const fictifs = (get().reseau?.groupes ?? []).filter((g) =>
+        g.id.startsWith(PREFIXE_GROUPE_FICTIF),
+      );
+      return `Groupe fictif ${fictifs.length + 1}`;
+    },
+    modifierGroupe: (id, patch) =>
+      modifier((r) => ({
+        ...r,
+        groupes: r.groupes.map((g) =>
+          g.id === id ? { ...g, ...patch, nom: (patch.nom ?? g.nom).trim() || id } : g,
+        ),
+      })),
+    supprimerGroupe: (id) =>
+      modifier((r) => ({ ...r, groupes: r.groupes.filter((g) => g.id !== id) })),
   };
 });

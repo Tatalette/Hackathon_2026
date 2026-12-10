@@ -7,6 +7,7 @@
 import { useMemo } from 'react';
 import type {
   EtatLigne,
+  GroupeElectrogene,
   LigneFeature,
   LigneHtaFeature,
   NetworkGeoJson,
@@ -55,6 +56,8 @@ export function useNetworkLayers(
   terrain: Terrain3D | null,
   /** Rafale maximale prévue demain par ligne (km/h) ; `null` si non chargée. */
   rafales: Map<string, number> | null,
+  /** Groupes électrogènes du mode simulation ; `null` : ceux du backend. */
+  groupesSimulation: GroupeElectrogene[] | null = null,
 ) {
   const visible = useUiStore((s) => s.visibleLayers);
   const baseMap = useUiStore((s) => s.baseMap);
@@ -91,6 +94,7 @@ export function useNetworkLayers(
 
   // Le fond hors ligne est clair : on garde alors le thème « light ».
   const theme = LABEL_THEMES[offline ? 'light' : BASEMAPS[baseMap].tone];
+  const groupesBackend = groupesElec.data;
 
   const layers = useMemo(() => {
     const places = [
@@ -211,7 +215,7 @@ export function useNetworkLayers(
       createNomsLayer({ postes, names, theme, visible: visible.noms, terrain, priorites }),
       createLignesHtaLayer({ lignes: htaLignes, visible: visible.lignesHta, terrain }),
       createGroupesElecLayer({
-        groupes: groupesElec.data ?? [],
+        groupes: groupesSimulation ?? groupesBackend ?? [],
         visible: visible.groupesElec,
         terrain,
       }),
@@ -233,7 +237,8 @@ export function useNetworkLayers(
     calendrier,
     priorites,
     htaLignes,
-    groupesElec.data,
+    groupesBackend,
+    groupesSimulation,
   ]);
 
   return { layers, apparition };

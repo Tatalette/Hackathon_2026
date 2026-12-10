@@ -1,7 +1,7 @@
 /**
  * Altitudes du réseau et des repères, calculées une fois quand on passe en 3D.
  */
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import type { NetworkGeoJson } from '../../types/api';
 import { densifyPath, type LonLat, type LonLatAlt } from '../../utils/terrain';
 import { splitNetwork } from '../../utils/network';
@@ -58,5 +58,7 @@ export function useTerrainProfile(network: NetworkGeoJson | undefined, enabled: 
     enabled: enabled && network !== undefined,
     staleTime: Infinity,
     retry: 1,
+    // Réseau modifié (simulation) : on garde les altitudes précédentes pendant le recalcul.
+    placeholderData: keepPreviousData,
   });
 }

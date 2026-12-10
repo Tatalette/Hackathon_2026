@@ -4,6 +4,7 @@ import { splitNetwork } from '../utils/network';
 import {
   type SimNetwork,
   fromNetwork,
+  groupesAGenerer,
   namesOf,
   nouvelIdPoste,
   simulatedState,
@@ -21,6 +22,7 @@ const reseau: SimNetwork = {
     { id: 'P1-P2', posteA: 'P1', posteB: 'P2', horsService: null, origine: null },
     { id: 'P2-P3', posteA: 'P2', posteB: 'P3', horsService: null, origine: null },
   ],
+  groupes: [],
 };
 
 const statut = (s: NetworkState, id: string) => s.postes.find((p) => p.id === id)?.statut;
@@ -81,5 +83,18 @@ describe('simulation : modèle éditable', () => {
     ).toBe('Sim2');
     expect(sontRelies(reseau, 'P2', 'P1')).toBe(true);
     expect(sontRelies(reseau, 'P1', 'P3')).toBe(false);
+  });
+
+  it('génère un groupe de secours par poste non alimenté ou à risque, sans doublon', () => {
+    const etat = simulatedState(reseau, undefined);
+    const groupes = groupesAGenerer(reseau, etat);
+    // P1 (source) est alimenté ; P2 et P3 sont à risque N-1 (une seule ligne les relie).
+    expect(groupes.map((g) => g.poste_htb_id)).toEqual(['P2', 'P3']);
+    expect(groupes[0]?.nom).toBe('Groupe secours Milieu');
+    expect(groupesAGenerer(reseau, etat)).toEqual(groupes);
+    const premier = groupes[0];
+    if (!premier) throw new Error('aucun groupe généré');
+    const equipe = { ...reseau, groupes: [{ ...premier, id: 'GESim1' }] };
+    expect(groupesAGenerer(equipe, etat).map((g) => g.poste_htb_id)).toEqual(['P3']);
   });
 });
