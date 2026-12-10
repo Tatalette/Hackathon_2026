@@ -1,0 +1,125 @@
+/* Panneau Météo (colonne de widgets de gauche). */
+.meteo__entete {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.meteo__entete .panel__title {
+  margin: 0;
+}
+
+.meteo__interrupteur {
+  font-size: 13px;
+}
+
+.meteo .segmented {
+  margin-top: 8px;
+}
+
+.meteo__heure {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.meteo__heure strong {
+  flex: 1;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.meteo__bouton {
+  width: 28px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.meteo__bouton:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.meteo__bouton:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
+.meteo__curseur {
+  width: 100%;
+  margin: 8px 0 0;
+  accent-color: var(--accent);
+}
+
+.meteo__periode {
+  margin-top: 2px;
+}
+
+.meteo__resume {
+  margin: 8px 0 0;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: #eef4fb;
+  font-size: 12px;
+}
+
+.meteo__resume--vigilance {
+  background: #fff1dc;
+  color: #8a4b00;
+}
+
+.meteo__resume--critique {
+  background: #fde3e1;
+  color: #9b1c13;
+}
+
+/* Échelle des rafales : une case par palier. */
+.meteo__degrade {
+  display: flex;
+  margin-top: 10px;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.meteo__degrade span {
+  flex: 1;
+  padding: 2px 0;
+  font-size: 11px;
+  font-weight: 600;
+  text-align: center;
+  color: #1d2329;
+  text-shadow: 0 0 3px rgb(255 255 255 / 80%);
+}
+
+.meteo__erreur {
+  color: #9b1c13;
+}
+
+.meteo__icones {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px 8px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+}
+
+.meteo__icones li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Entrée sur toute la largeur de la légende (panneau danger). */
+.meteo__icones .meteo__icones-large {
+  grid-column: 1 / -1;
+}

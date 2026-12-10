@@ -42,6 +42,7 @@ src/
 ├── main.tsx              point d'entrée : React + QueryClientProvider
 ├── App.tsx               mise en page (en-tête, carte plein écran, widgets flottants)
 ├── courant/              assistant « Courant » : panneau de questions qui pilote la carte (voir plus bas)
+├── meteo/                météo sur la carte : carte météo en 2D, orages et vent animés en 3D (voir plus bas)
 ├── api/
 │   ├── client.ts         apiRequest<T>() : URL, JSON, erreurs → ApiError, aiguillage vers le mock
 │   ├── errors.ts         ApiError + message lisible
@@ -104,6 +105,52 @@ donc l'altitude dans les tuiles du MNT (`map/terrain/`) : postes et repères re�
 et chaque ligne est échantillonnée tous les 250 m pour épouser le relief. Les couches du réseau sont
 dessinées au premier plan, car le maillage du terrain, simplifié selon le zoom, ne coïncide pas
 exactement avec ces altitudes. Hors ligne, la 3D se limite à incliner la carte.
+
+### Météo
+
+Le panneau **Météo** (colonne de gauche) affiche la météo du backend (`GET /meteo/grille`, toutes
+les variables) sur la carte. Elle a sa propre échelle de temps, indépendante de la timeline du
+réseau : les 72 h de prévision Open-Meteo, ou les heures du scénario d'orage fictif (démonstration).
+Le temps est **continu** : curseur au pas de 6 minutes, flèches d'heure en heure et lecture fluide
+(une heure toutes les 1,5 s). Entre deux heures, les valeurs sont interpolées (direction du vent
+sur le cercle, code temps à l'heure la plus proche) et les orages, suivis d'une heure à l'autre,
+glissent au lieu de sauter ; un orage qui naît ou se dissipe apparaît ou s'efface en fondu.
+
+- **2D, façon carte météo** : fond coloré des rafales, lissé en bicubique (8 pixels par maille de
+  0,1°, sans effet de quadrillage) : transparent sous 35 km/h, puis vert, jaune, orange au seuil
+  de vigilance, rouge au seuil critique, violet au-delà. Une icône par zone d'environ 30 km sur
+  l'île, seulement pour l'orage et le vent violent (rien par temps calme), avec la rafale en km/h
+  écrite en blanc, sans fond, à côté quand elle dépasse la vigilance. Les règles d'orage sont
+  celles du backend (code WMO 95-99, ou CAPE forte avec pluie) ; les seuils viennent de
+  `GET /config/ui`.
+- **3D, animée** (deck.gl seul, 30 images/s) : un nuage d'orage simple sur chaque cellule d'orage,
+  fait de « bouffées » floues toujours face à la caméra (base sombre, sommet plus clair), assez
+  haut pour laisser voir dessous la pluie et le relief. Une pluie fine bleu foncé en tombe en
+  s'effaçant avant le sol. Chaque éclair part d'un point tiré au hasard dans le nuage et descend
+  au sol avec deux ramifications ; pendant le flash, il éclaire le nuage autour de son point de
+  départ, un halo de lumière entoure le nuage et le sol s'illumine à l'impact. Le vent est
+  dessiné par de **fines lignes grises animées**, seulement là où il souffle (rafales au-delà de
+  70 % du seuil de vigilance) : chaque ligne est la trace d'une particule portée par le vent, qui
+  suit le relief et s'estompe derrière elle (`TripsLayer`) ; plus le vent est fort, plus la ligne
+  est longue et marquée. Quand le vent est violent, la rafale flotte en blanc au-dessus du sol.
+  L'altitude du sol est lue une fois sur les tuiles du MNT de la carte, aux nœuds de la grille
+  météo.
+- **Panneaux danger** (2D et 3D) : un panneau près des lignes et postes HTB où la rafale atteint
+  le seuil de vigilance en un point du tracé (lignes échantillonnées tous les kilomètres, circuits
+  A et B d'une même liaison confondus). Les ouvrages menacés à moins de 15 km les uns des autres
+  partagent un panneau, posé au point le plus exposé et libellé par l'ouvrage le plus exposé
+  (« +2 » s'il y en a d'autres). En 2D, une cible jaune marque chaque ouvrage menacé ; en 3D, le
+  panneau flotte au-dessus du sol et des traits le relient aux ouvrages, dont la cible bat
+  doucement. Le calcul suit le temps continu du panneau Météo : les panneaux apparaissent et
+  disparaissent avec le vent.
+
+La précision des données reste celle de la grille du backend (0,1°, environ 11 km) : le lissage
+améliore le rendu, pas l'information. Une grille plus fine se règle côté backend
+(`meteo.grille.pas_deg`), au prix de plus d'appels à Open-Meteo (chaque point compte comme un
+appel, 10 000 par jour en accès gratuit).
+
+Les calculs (couleurs, icônes, cellules, vent en un point, géométrie 3D, ouvrages menacés) sont
+des fonctions pures testées dans `meteo/meteo.test.ts`.
 
 ### Assistant Courant
 
