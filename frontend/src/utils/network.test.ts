@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildMockNetwork } from '../api/mock/data/network';
+import { MOCK_REFERENCE } from '../api/mock/data/reference';
 import { parseLigneId, splitNetwork } from './network';
 
 describe('parseLigneId', () => {
@@ -26,10 +27,10 @@ describe('parseLigneId', () => {
 });
 
 describe('splitNetwork', () => {
-  it('sépare postes et lignes du mock (36 / 48)', () => {
+  it("sépare postes et lignes du mock (36 postes ; 48 lignes, 47 avec l'Excel sans la ligne non anonymisée)", () => {
     const { postes, lignes } = splitNetwork(buildMockNetwork());
     expect(postes).toHaveLength(36);
-    expect(lignes).toHaveLength(48);
+    expect(lignes).toHaveLength(MOCK_REFERENCE.fromExcel ? 47 : 48);
   });
 
   it('décale les circuits parallèles en sens opposés', () => {

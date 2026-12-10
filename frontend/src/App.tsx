@@ -1,28 +1,82 @@
+import { useCallback, useEffect, useMemo } from 'react';
+import type { PickingInfo } from '@deck.gl/core';
 import { errorMessage } from './api/errors';
-import { useNetwork, useUiConfig } from './api/queries';
+import { useNetwork, useNetworkState, useTimelineRange, useUiConfig } from './api/queries';
 import { AppHeader } from './components/AppHeader';
 import { BaseMapSwitcher } from './components/BaseMapSwitcher';
 import { Disclaimer } from './components/Disclaimer';
 import { LayerToggles } from './components/LayerToggles';
 import { Legend } from './components/Legend';
-import { ViewControls } from './components/ViewControls';
+import { LignesPanel } from './components/LignesPanel';
 import { StatusOverlay } from './components/StatusOverlay';
+import { Timeline } from './components/timeline/Timeline';
+import { ViewControls } from './components/ViewControls';
+import { useThrottledValue } from './hooks/useThrottledValue';
 import { MapView } from './map/MapView';
+import { useTerrain3D } from './map/terrain/useTerrain3D';
+import { createTooltip } from './map/tooltip';
 import { useDemAvailability } from './map/useDemAvailability';
 import { useNetworkLayers } from './map/useNetworkLayers';
-import { useTerrain3D } from './map/terrain/useTerrain3D';
 import { useUiStore } from './store/uiStore';
+import type { LigneFeature } from './types/api';
+import { splitNetwork } from './utils/network';
+import { nameStationFeatures } from './utils/placeNames';
 
-/** Mise en page : en-tête, barre latérale (vue, fond, couches, légende), carte, avertissement. */
+/** Pendant un glisser sur la timeline, au plus une requête d'état réseau toutes les 80 ms. */
+const STATE_THROTTLE_MS = 80;
+
+/**
+ * Mise en page : en-tête, barre latérale (vue, fond, couches, légende, état des lignes),
+ * carte + timeline, avertissement.
+ */
 export function App() {
   const config = useUiConfig();
   const network = useNetwork();
+  const range = useTimelineRange();
+
+  // Fond de carte et vue 2D / 3D.
   const { offline } = useDemAvailability();
   const baseMap = useUiStore((s) => s.baseMap);
   const viewMode = useUiStore((s) => s.viewMode);
   const exaggeration = useUiStore((s) => s.exaggeration);
   const terrain = useTerrain3D(network.data, offline ?? false);
-  const layers = useNetworkLayers(network.data, config.data, offline ?? false, terrain.value);
+
+  // Date de la timeline et état du réseau à cette date.
+  const datetime = useUiStore((s) => s.datetime);
+  const setDatetime = useUiStore((s) => s.setDatetime);
+  const queriedDatetime = useThrottledValue(datetime, STATE_THROTTLE_MS);
+  const networkState = useNetworkState(queriedDatetime);
+
+  // Date initiale : début de l'historique, dès que la période est connue.
+  useEffect(() => {
+    if (range.data && datetime === null) setDatetime(range.data.histo.debut);
+  }, [range.data, datetime, setDatetime]);
+
+  const split = useMemo(() => (network.data ? splitNetwork(network.data) : null), [network.data]);
+  const lignes = useMemo(() => split?.lignes ?? [], [split]);
+  // Noms lisibles des postes (commune la plus proche), les identifiants étant anonymisés.
+  const names = useMemo(() => nameStationFeatures(split?.postes ?? []), [split]);
+  const layers = useNetworkLayers(
+    network.data,
+    config.data,
+    networkState.data,
+    names,
+    offline ?? false,
+    terrain.value,
+  );
+  const getTooltip = useMemo(
+    () => createTooltip(config.data, networkState.data, names),
+    [config.data, networkState.data, names],
+  );
+  // Clic sur une ligne de la carte : sélection (ou désélection) ; clic dans le vide : désélection.
+  const selectLigne = useUiStore((s) => s.selectLigne);
+  const onPick = useCallback(
+    ({ object, layer }: PickingInfo) => {
+      const id = layer?.id === 'lignes' ? (object as LigneFeature).properties.id : null;
+      selectLigne(id !== null && id === useUiStore.getState().selectedLigne ? null : id);
+    },
+    [selectLigne],
+  );
 
   const failed = config.error ?? network.error;
   const loading = config.isPending || network.isPending;
@@ -35,6 +89,14 @@ export function App() {
         <BaseMapSwitcher offline={offline ?? false} />
         <LayerToggles />
         {config.data && <Legend config={config.data} />}
+        {config.data && (
+          <LignesPanel
+            config={config.data}
+            lignes={lignes}
+            names={names}
+            state={networkState.data}
+          />
+        )}
       </aside>
       <main className="map-area">
         {/* La carte attend le test du relief pour démarrer directement sur le bon fond. */}
@@ -45,6 +107,8 @@ export function App() {
             offline={offline}
             viewMode={viewMode}
             exaggeration={exaggeration}
+            getTooltip={getTooltip}
+            onPick={onPick}
           />
         )}
         {failed ? (
@@ -58,6 +122,16 @@ export function App() {
           />
         ) : (
           loading && <StatusOverlay kind="loading" message="Chargement du réseau…" />
+        )}
+        {range.data && config.data && (
+          <Timeline
+            names={names}
+            range={range.data}
+            config={config.data}
+            state={networkState.data}
+            fetching={networkState.isFetching}
+            error={networkState.error}
+          />
         )}
       </main>
       <Disclaimer />

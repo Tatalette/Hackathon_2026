@@ -4,15 +4,16 @@
  * La carte est créée une seule fois ; ensuite on met à jour séparément :
  *  - le style du fond (changement de fond) ;
  *  - la vue 2D / 3D (terrain en relief, inclinaison, rotation) et l'exagération du relief ;
- *  - les couches deck.gl.
+ *  - les couches deck.gl, l'infobulle et le clic ;
+ *  - le cadrage demandé par l'interface (clic sur une ligne de la liste).
  * `preserveDrawingBuffer` est activé pour l'export PNG (fond + couches dans le même canvas).
  */
 import { useEffect, useRef } from 'react';
 import { Map as MapLibreMap, NavigationControl, ScaleControl } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
-import { MapboxOverlay } from '@deck.gl/mapbox';
-import type { LayersList } from '@deck.gl/core';
-import type { ViewMode } from '../store/uiStore';
+import { MapboxOverlay, type MapboxOverlayProps } from '@deck.gl/mapbox';
+import type { LayersList, PickingInfo } from '@deck.gl/core';
+import { useUiStore, type ViewMode } from '../store/uiStore';
 import { CORSE_BOUNDS, CORSE_FIT_PADDING, CORSE_MAX_BOUNDS } from '../utils/geo';
 import { type BaseMapId, styleFor, TERRAIN_SOURCE_ID } from './basemaps';
 import { CAMERA_3D, MAX_PITCH } from './terrain/terrain3d';
@@ -24,14 +25,41 @@ interface MapViewProps {
   offline: boolean;
   viewMode: ViewMode;
   exaggeration: number;
+  getTooltip?: MapboxOverlayProps['getTooltip'];
+  /** Clic sur la carte ; `info.object` est nul si l'on a cliqué dans le vide. */
+  onPick?: (info: PickingInfo) => void;
 }
 
 const CAMERA_TRANSITION_MS = 1200;
+/** Hauteur réservée en bas pour la timeline flottante, pour que l'île ne passe pas dessous. */
+const TIMELINE_RESERVED_PX = 150;
+/** Cadrage de l'île entière, timeline comprise. */
+const CORSE_PADDING = {
+  top: CORSE_FIT_PADDING,
+  left: CORSE_FIT_PADDING,
+  right: CORSE_FIT_PADDING,
+  bottom: CORSE_FIT_PADDING + TIMELINE_RESERVED_PX,
+};
+/** Cadrage sur un élément choisi dans la liste : marges, zoom maximal, durée d'animation. */
+const FOCUS_PADDING_PX = 80;
+const FOCUS_MAX_ZOOM = 10.5;
+const FOCUS_DURATION_MS = 700;
+/** Distance (px) à laquelle une ligne ou un poste réagit au survol et au clic. */
+const PICKING_RADIUS_PX = 8;
 
-export function MapView({ layers, baseMap, offline, viewMode, exaggeration }: MapViewProps) {
+export function MapView({
+  layers,
+  baseMap,
+  offline,
+  viewMode,
+  exaggeration,
+  getTooltip,
+  onPick,
+}: MapViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const overlayRef = useRef<MapboxOverlay | null>(null);
+  const focusRequest = useUiStore((s) => s.focusRequest);
 
   // Dernières valeurs connues, lues par les gestionnaires d'événements MapLibre.
   const terrainRef = useRef({ viewMode, exaggeration, offline });
@@ -47,7 +75,7 @@ export function MapView({ layers, baseMap, offline, viewMode, exaggeration }: Ma
       container: containerRef.current,
       style: initialStyle.current,
       bounds: CORSE_BOUNDS,
-      fitBoundsOptions: { padding: CORSE_FIT_PADDING },
+      fitBoundsOptions: { padding: CORSE_PADDING },
       maxBounds: CORSE_MAX_BOUNDS,
       maxPitch: MAX_PITCH,
       attributionControl: { compact: true },
@@ -60,7 +88,13 @@ export function MapView({ layers, baseMap, offline, viewMode, exaggeration }: Ma
     // Un changement de style efface le terrain : on le réapplique une fois le style chargé.
     map.on('style.load', () => applyTerrain(map, terrainRef.current));
 
-    const overlay = new MapboxOverlay({ interleaved: true, layers: [] });
+    // Tolérance de survol : sans elle, l'infobulle clignote dans les trous des lignes en
+    // pointillés et dès que la souris quitte d'un pixel un trait de 3 px.
+    const overlay = new MapboxOverlay({
+      interleaved: true,
+      layers: [],
+      pickingRadius: PICKING_RADIUS_PX,
+    });
     map.addControl(overlay);
     mapRef.current = map;
     overlayRef.current = overlay;
@@ -100,7 +134,7 @@ export function MapView({ layers, baseMap, offline, viewMode, exaggeration }: Ma
     } else {
       // Retour à plat : on recadre l'île entière, nord en haut.
       map.fitBounds(CORSE_BOUNDS, {
-        padding: CORSE_FIT_PADDING,
+        padding: CORSE_PADDING,
         pitch: 0,
         bearing: 0,
         duration: CAMERA_TRANSITION_MS,
@@ -113,10 +147,34 @@ export function MapView({ layers, baseMap, offline, viewMode, exaggeration }: Ma
     if (mapRef.current) applyTerrain(mapRef.current, terrainRef.current);
   }, [exaggeration]);
 
-  // Mise à jour des couches à chaque changement de données, de visibilité ou de relief.
+  // Couches, infobulle et clic, à chaque changement de données, de visibilité ou de relief.
   useEffect(() => {
-    overlayRef.current?.setProps({ layers });
-  }, [layers]);
+    overlayRef.current?.setProps({
+      layers,
+      getTooltip,
+      onClick: (info) => onPick?.(info),
+      // Curseur « main » au survol d'un élément cliquable.
+      onHover: (info) => {
+        const canvas = mapRef.current?.getCanvas();
+        if (canvas) canvas.style.cursor = info.object ? 'pointer' : '';
+      },
+    });
+  }, [layers, getTooltip, onPick]);
+
+  // Cadrage demandé depuis l'interface (clic sur une ligne de la liste).
+  useEffect(() => {
+    if (!focusRequest) return;
+    mapRef.current?.fitBounds(focusRequest.bounds, {
+      padding: {
+        top: FOCUS_PADDING_PX,
+        left: FOCUS_PADDING_PX,
+        right: FOCUS_PADDING_PX,
+        bottom: FOCUS_PADDING_PX + TIMELINE_RESERVED_PX,
+      },
+      maxZoom: FOCUS_MAX_ZOOM,
+      duration: FOCUS_DURATION_MS,
+    });
+  }, [focusRequest]);
 
   return <div ref={containerRef} className="map-container" aria-label="Carte du réseau HTB" />;
 }

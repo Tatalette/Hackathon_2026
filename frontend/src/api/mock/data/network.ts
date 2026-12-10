@@ -1,10 +1,10 @@
 import type { LigneFeature, NetworkGeoJson, PosteFeature } from '../../../types/api';
 import { parseLigneId } from '../../../utils/network';
-import { MOCK_LIGNES } from './lignes';
-import { MOCK_POSTES } from './postes';
+import { MOCK_REFERENCE } from './reference';
 
-/** Construit la réponse de `GET /network` à partir des tables factices. */
+/** Construit la réponse de `GET /network` (réseau de l'Excel si disponible, sinon factice). */
 export function buildMockNetwork(): NetworkGeoJson {
+  const { postes: MOCK_POSTES, lignes: MOCK_LIGNES } = MOCK_REFERENCE;
   const coords = new Map(MOCK_POSTES.map((p) => [p.id, [p.lon, p.lat] as [number, number]]));
 
   const postes: PosteFeature[] = MOCK_POSTES.map((p) => ({

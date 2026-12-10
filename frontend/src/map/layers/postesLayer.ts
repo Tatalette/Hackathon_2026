@@ -8,6 +8,8 @@ export interface PostesLayerOptions {
   postes: PosteFeature[];
   getColor: (poste: PosteFeature) => Rgba;
   visible: boolean;
+  /** Change dès que les états changent, pour que deck.gl recalcule les couleurs. */
+  stateKey: unknown;
   /** Relief en 3D ; `null` en 2D. */
   terrain: Terrain3D | null;
 }
@@ -19,7 +21,13 @@ const SOURCE_RADIUS_PX = 8;
  * Postes 90 kV ; les postes sources sont légèrement plus gros.
  * En 3D, les points sont posés sur le relief et toujours tournés vers la caméra.
  */
-export function createPostesLayer({ postes, getColor, visible, terrain }: PostesLayerOptions) {
+export function createPostesLayer({
+  postes,
+  getColor,
+  visible,
+  stateKey,
+  terrain,
+}: PostesLayerOptions) {
   return new ScatterplotLayer<PosteFeature>({
     id: 'postes',
     data: postes,
@@ -38,6 +46,7 @@ export function createPostesLayer({ postes, getColor, visible, terrain }: Postes
     getLineColor: [255, 255, 255, 255],
     lineWidthUnits: 'pixels',
     getLineWidth: 1.5,
-    updateTriggers: { getFillColor: getColor, getPosition: terrain },
+    transitions: { getFillColor: 250 },
+    updateTriggers: { getFillColor: stateKey, getPosition: terrain },
   });
 }

@@ -2,3 +2,7 @@ node_modules
 dist
 *.local
 *.tsbuildinfo
+
+# Données dérivées de l'Excel de référence (non versionnées, cf. scripts/extract_reference.py)
+*.local.json
+__pycache__/
