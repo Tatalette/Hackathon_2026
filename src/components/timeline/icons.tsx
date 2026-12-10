@@ -10,7 +10,8 @@ interface IconProps {
     | 'calendar'
     | 'collapse'
     | 'expand'
-    | 'dock';
+    | 'dock'
+    | 'today';
 }
 
 const PATHS: Record<IconProps['name'], string> = {
@@ -24,6 +25,7 @@ const PATHS: Record<IconProps['name'], string> = {
   collapse: 'M6 9.5l6 6 6-6',
   expand: 'M6 14.5l6-6 6 6',
   dock: 'M12 4v10M7.5 9.5L12 14l4.5-4.5M5 19h14',
+  today: 'M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6',
 };
 
 export function Icon({ name }: IconProps) {

@@ -12,6 +12,7 @@ import {
   clamp,
   equivalentIn,
   moveMark,
+  presentIn,
   formatHour,
   formatLongDate,
   formatShortDate,
@@ -67,6 +68,8 @@ export function Timeline({ range, config, state, fetching, error, names }: Timel
   const datetime = useUiStore((s) => s.datetime);
   const setDatetime = useUiStore((s) => s.setDatetime);
   const [playing, setPlaying] = useState(false);
+  /** Heure de référence du bouton « Aujourd'hui », relue à chaque clic. */
+  const [today, setToday] = useState(() => Date.now());
   const [playStep, setPlayStep] = useState<PlayStep>('jour');
   /** Points d'entrée / sortie par série (`null` : toute la période). */
   const [marksBySerie, setMarksBySerie] = useState<Record<SourceSerie, Span | null>>({
@@ -203,8 +206,54 @@ export function Timeline({ range, config, state, fetching, error, names }: Timel
   const now = (
     <div className="timeline__now" aria-live="polite">
       <span className="timeline__date">{formatLongDate(ms)}</span>
-      <span className="timeline__hour">{formatHour(ms)}</span>
+      <span className="hour-select">
+        <button
+          type="button"
+          className="hour-select__arrow"
+          aria-label="Heure précédente"
+          title="Heure précédente"
+          disabled={ms <= period.start}
+          onClick={() => step(-HOUR_MS)}
+        >
+          <Icon name="prev" />
+        </button>
+        <span className="timeline__hour">{formatHour(ms)}</span>
+        <button
+          type="button"
+          className="hour-select__arrow"
+          aria-label="Heure suivante"
+          title="Heure suivante"
+          disabled={ms >= period.end}
+          onClick={() => step(HOUR_MS)}
+        >
+          <Icon name="next" />
+        </button>
+      </span>
     </div>
+  );
+  // Aujourd'hui : la vraie date si elle a des données, sinon le même jour dans l'année
+  // couverte la plus proche (l'historique, pour une analyse N-1).
+  const present = presentIn(today, periods);
+  const presentIsReal = present === Math.floor(today / HOUR_MS) * HOUR_MS;
+  const todayButton = (
+    <button
+      type="button"
+      className="timeline__today"
+      aria-pressed={ms === present}
+      onClick={() => {
+        const latest = presentIn(Date.now(), periods);
+        setToday(Date.now());
+        jump(latest);
+      }}
+      title={
+        presentIsReal
+          ? `Revenir à aujourd'hui (${formatShortDate(present)}, ${formatHour(present)})`
+          : `Pas de données pour aujourd'hui : même jour et même heure en ${yearOf(present)} (${formatShortDate(present)}, ${formatHour(present)})`
+      }
+    >
+      <Icon name="today" />
+      Aujourd'hui
+    </button>
   );
   const statusChip = (
     <StatusChip
@@ -237,6 +286,7 @@ export function Timeline({ range, config, state, fetching, error, names }: Timel
             {SERIE_LABELS[serie]} {yearOf(period.start)}
           </span>
           {now}
+          {todayButton}
           {statusChip}
         </div>
         <div
@@ -304,6 +354,7 @@ export function Timeline({ range, config, state, fetching, error, names }: Timel
         </div>
 
         {now}
+        {todayButton}
         {statusChip}
 
         <div className="timeline__spacer" />

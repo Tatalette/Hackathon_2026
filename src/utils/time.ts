@@ -341,3 +341,25 @@ export function moveMark(marks: Span, which: Mark, ms: number, period: Span): Sp
   }
   return { ...marks, end: clamp(ms, Math.min(period.end, marks.start + DAY_MS), period.end) };
 }
+
+/**
+ * « Aujourd'hui » dans les données : la date réelle (à l'heure près) si une période la couvre,
+ * sinon le même jour à la même heure dans l'année couverte la plus proche — la première
+ * période listée (l'historique) l'emporte à égalité.
+ */
+export function presentIn(now: number, periods: readonly Span[]): number {
+  const hour = floorHour(now);
+  if (periods.some((p) => hour >= p.start && hour <= p.end)) return hour;
+  const year = partsOf(hour).year;
+  let best: number | null = null;
+  let bestGap = Infinity;
+  for (const y of yearsOf(periods)) {
+    const candidate = withParts(hour, { year: y });
+    const gap = Math.abs(y - year);
+    if (gap < bestGap && periods.some((p) => candidate >= p.start && candidate <= p.end)) {
+      best = candidate;
+      bestGap = gap;
+    }
+  }
+  return best ?? clampToPeriods(hour, periods);
+}

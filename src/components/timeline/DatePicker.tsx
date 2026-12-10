@@ -144,18 +144,23 @@ function YearSelector({ value, periods, onPick }: PartProps) {
  */
 function MonthSlider({ value, periods, onPick }: PartProps) {
   const trackRef = useRef<HTMLDivElement>(null);
-  const [dragging, setDragging] = useState(false);
+  /** Position du curseur pendant un glisser (en %), `null` au repos. */
+  const [dragPct, setDragPct] = useState<number | null>(null);
   const { year, month } = partsOf(value);
   const span = yearSpan(year);
   const len = span.end - span.start;
   const pct = (ms: number) => clamp((ms - span.start) / len, 0, 1) * 100;
 
-  /** Mois sous le pointeur. */
-  const pickAt = (clientX: number) => {
+  /**
+   * Le curseur suit le pointeur sans délai ; le mois change dès qu'on franchit une
+   * graduation, et le curseur se recale au milieu du mois au relâcher.
+   */
+  const follow = (clientX: number) => {
     const rect = trackRef.current?.getBoundingClientRect();
     if (!rect || rect.width === 0) return;
-    const t = span.start + clamp((clientX - rect.left) / rect.width, 0, 0.99999) * len;
-    const m = partsOf(t).month;
+    const ratio = clamp((clientX - rect.left) / rect.width, 0, 1);
+    setDragPct(ratio * 100);
+    const m = partsOf(span.start + Math.min(ratio, 0.99999) * len).month;
     if (m !== month) onPick(withParts(value, { month: m }));
   };
 
@@ -163,13 +168,13 @@ function MonthSlider({ value, periods, onPick }: PartProps) {
     if (e.button !== 0) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     e.currentTarget.focus();
-    setDragging(true);
-    pickAt(e.clientX);
+    follow(e.clientX);
   };
   const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
-    if (dragging) pickAt(e.clientX);
+    if (dragPct !== null) follow(e.clientX);
   };
-  const endDrag = () => setDragging(false);
+  const endDrag = () => setDragPct(null);
+  const dragging = dragPct !== null;
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const target = {
@@ -228,7 +233,7 @@ function MonthSlider({ value, periods, onPick }: PartProps) {
         {months.slice(1).map((mo) => (
           <span key={mo.m} className="month-slider__tick" style={{ left: `${mo.left}%` }} />
         ))}
-        <div className="month-slider__thumb" style={{ left: `${thumbLeft}%` }} />
+        <div className="month-slider__thumb" style={{ left: `${dragPct ?? thumbLeft}%` }} />
       </div>
       <div className="month-slider__labels">
         {months.map((mo) => (
