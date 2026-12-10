@@ -29,13 +29,11 @@ export function PanneauCourant({ contexte }: PanneauCourantProps) {
   const actif = useCourant((s) => s.actif);
   const envoyer = useCourant((s) => s.envoyer);
   const arreter = useCourant((s) => s.arreter);
-  const revenirEtat = useCourant((s) => s.revenirEtat);
   const effacer = useCourant((s) => s.effacer);
   const setCourantOpen = useUiStore((s) => s.setCourantOpen);
   const fil = useRef<HTMLDivElement>(null);
 
   const enCours = echanges.some((e) => e.statut === 'en-cours');
-  const reponseActive = echanges.find((e) => e.id === actif)?.reponse ?? null;
   const lignesParId = useMemo(
     () => new Map(contexte?.lignes.map((l) => [l.properties.id, l])),
     [contexte],
@@ -82,17 +80,6 @@ export function PanneauCourant({ contexte }: PanneauCourantProps) {
           </button>
         </div>
       </header>
-
-      {reponseActive && (
-        <div className="courant__bandeau" role="status">
-          <span>
-            Sur la carte{NB}: <strong>{reponseActive.titre}</strong>
-          </span>
-          <button type="button" className="courant-bouton-texte" onClick={revenirEtat}>
-            Revenir à l’état du réseau
-          </button>
-        </div>
-      )}
 
       <div
         className="courant__fil"

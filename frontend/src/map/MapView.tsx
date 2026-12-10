@@ -187,10 +187,26 @@ export function MapView({
     });
   }, [layers, getTooltip, onPick]);
 
-  // Cadrage demandé depuis l'interface (clic sur une ligne de la liste).
+  // Cadrage demandé depuis l'interface (clic sur une ligne de la liste, réponse du chat), ou
+  // retour à la vue de départ (« Effacer le filtre »).
   useEffect(() => {
     if (!focusRequest) return;
-    mapRef.current?.fitBounds(focusRequest.bounds, {
+    const map = mapRef.current;
+    if (!map) return;
+    if (focusRequest.initiale) {
+      if (terrainRef.current.viewMode === '3d') {
+        map.easeTo({ ...CAMERA_3D, duration: CAMERA_TRANSITION_MS });
+      } else {
+        map.fitBounds(CORSE_BOUNDS, {
+          padding: corsePadding(insetsRef.current),
+          pitch: 0,
+          bearing: 0,
+          duration: CAMERA_TRANSITION_MS,
+        });
+      }
+      return;
+    }
+    map.fitBounds(focusRequest.bounds, {
       padding: {
         top: FOCUS_PADDING_PX,
         left: FOCUS_PADDING_PX + insetsRef.current.left,

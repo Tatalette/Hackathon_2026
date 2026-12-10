@@ -107,7 +107,7 @@ timeline:
   sources: {histo: 2025, prev: 2027}
 
 api:
-  cors_origins: ["http://localhost:5173", "http://localhost:3000"]
+  cors_origins: ["http://localhost:5173", "http://localhost:5174", "http://localhost:3000", "http://127.0.0.1:5173", "http://127.0.0.1:5174"]
   # Si non vide, l'en-tête X-API-Key est exigé (préférer la variable d'environnement HTB_API_KEY)
   api_key: ""
 

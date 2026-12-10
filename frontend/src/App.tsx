@@ -11,6 +11,7 @@ import {
 } from './api/queries';
 import { AppHeader } from './components/AppHeader';
 import { BaseMapSwitcher } from './components/BaseMapSwitcher';
+import { GestionPanel } from './components/GestionPanel';
 import { LayerToggles } from './components/LayerToggles';
 import { Legend } from './components/Legend';
 import { LignesPanel } from './components/LignesPanel';
@@ -20,6 +21,7 @@ import { FULL_DAY } from './map/dayNight';
 import { corseNight } from './utils/sun';
 import { parseIso } from './utils/time';
 import { ViewControls } from './components/ViewControls';
+import { FiltreChat } from './courant/FiltreChat';
 import { PanneauCourant } from './courant/PanneauCourant';
 import type { ContexteCarte } from './courant/moteur';
 import { useThrottledValue } from './hooks/useThrottledValue';
@@ -185,6 +187,7 @@ export function App() {
             <ViewControls offline={offline ?? false} terrainLoading={terrain.loading} />
             <BaseMapSwitcher offline={offline ?? false} />
             <LayerToggles />
+            <GestionPanel />
             {config.data && <Legend config={config.data} />}
             {config.data && (
               <LignesPanel
@@ -196,6 +199,7 @@ export function App() {
             )}
           </aside>
         )}
+        {!masquee && <FiltreChat />}
         {courantOpen && <PanneauCourant contexte={contexte} />}
       </main>
     </div>

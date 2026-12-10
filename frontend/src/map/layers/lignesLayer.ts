@@ -4,6 +4,10 @@ import type { LigneFeature } from '../../types/api';
 import type { Rgba } from '../../utils/color';
 import { displayAltitude, type LonLat, type LonLatAlt } from '../../utils/terrain';
 import { ALWAYS_ON_TOP, NETWORK_CLEARANCE_M, type Terrain3D } from '../terrain/terrain3d';
+import { type Calendrier, avancement, portionTrace } from '../apparition';
+
+/** Apparition en toile en cours : instant `t` (ms) du `calendrier`. `null` : réseau complet. */
+export type ApparitionEnCours = { t: number; calendrier: Calendrier } | null;
 
 export interface LignesLayerOptions {
   lignes: LigneFeature[];
@@ -15,6 +19,7 @@ export interface LignesLayerOptions {
   stateKey: unknown;
   /** Relief en 3D ; `null` en 2D. */
   terrain: Terrain3D | null;
+  apparition?: ApparitionEnCours;
 }
 
 /** Largeur du trait en pixels ; le décalage des circuits _A/_B s'exprime en multiples de celle-ci. */
@@ -28,9 +33,10 @@ const DASH_NONE: [number, number] = [0, 0];
 /** Fondu de couleur quand on change de date sur la timeline. */
 const COLOR_TRANSITION_MS = 250;
 
-/** Tracé d'une ligne : à plat en 2D, posé sur le profil du relief en 3D. */
-function pathFor(terrain: Terrain3D | null) {
-  return (d: LigneFeature): LonLat[] | LonLatAlt[] => {
+/** Tracé d'une ligne : à plat en 2D, posé sur le profil du relief en 3D ; pendant l'apparition
+ *  en toile, seule la part déjà tracée. */
+function pathFor(terrain: Terrain3D | null, apparition: ApparitionEnCours = null) {
+  const complet = (d: LigneFeature): LonLat[] | LonLatAlt[] => {
     const profile = terrain?.profile.lignes.get(d.properties.id);
     if (!terrain || !profile) return d.geometry.coordinates as LonLat[];
     return profile.map(([lon, lat, alt]): LonLatAlt => [
@@ -38,6 +44,12 @@ function pathFor(terrain: Terrain3D | null) {
       lat,
       displayAltitude(alt, terrain.exaggeration, NETWORK_CLEARANCE_M),
     ]);
+  };
+  if (!apparition) return complet;
+  return (d: LigneFeature): LonLat[] | LonLatAlt[] => {
+    const a = apparition.calendrier.lignes.get(d.properties.id);
+    return portionTrace<number[]>(complet(d), avancement(a, apparition.t), a?.depuisB ?? false) as
+      LonLat[] | LonLatAlt[];
   };
 }
 
@@ -52,6 +64,7 @@ export function createLignesLayer({
   visible,
   stateKey,
   terrain,
+  apparition = null,
 }: LignesLayerOptions) {
   return new PathLayer<LigneFeature, PathStyleExtensionProps<LigneFeature>>({
     id: 'lignes',
@@ -59,7 +72,7 @@ export function createLignesLayer({
     visible,
     pickable: true,
     parameters: terrain ? ALWAYS_ON_TOP : {},
-    getPath: pathFor(terrain),
+    getPath: pathFor(terrain, apparition),
     getColor,
     getWidth: (d) => (isOff(d) ? LINE_WIDTH_OFF_PX : LINE_WIDTH_PX),
     widthUnits: 'pixels',
@@ -74,7 +87,7 @@ export function createLignesLayer({
       getColor: stateKey,
       getWidth: stateKey,
       getDashArray: stateKey,
-      getPath: terrain,
+      getPath: [terrain, apparition?.t ?? null],
     },
   });
 }
@@ -87,15 +100,22 @@ export interface LignesHaloOptions {
   getColor: (ligne: LigneFeature) => Rgba;
   visible: boolean;
   terrain: Terrain3D | null;
+  apparition?: ApparitionEnCours;
 }
 
-export function createLignesHaloLayer({ lignes, getColor, visible, terrain }: LignesHaloOptions) {
+export function createLignesHaloLayer({
+  lignes,
+  getColor,
+  visible,
+  terrain,
+  apparition = null,
+}: LignesHaloOptions) {
   return new PathLayer<LigneFeature, PathStyleExtensionProps<LigneFeature>>({
     id: 'lignes-halo',
     data: lignes,
     visible,
     parameters: terrain ? ALWAYS_ON_TOP : {},
-    getPath: pathFor(terrain),
+    getPath: pathFor(terrain, apparition),
     getColor,
     getWidth: HALO_WIDTH_PX,
     widthUnits: 'pixels',
@@ -104,6 +124,6 @@ export function createLignesHaloLayer({ lignes, getColor, visible, terrain }: Li
     extensions: [new PathStyleExtension({ offset: true })],
     // Le décalage s'exprime en largeurs de trait : on le ramène à celle des lignes.
     getOffset: (d) => (d.properties.offset_index * CIRCUIT_SPACING * LINE_WIDTH_PX) / HALO_WIDTH_PX,
-    updateTriggers: { getColor, getPath: terrain },
+    updateTriggers: { getColor, getPath: [terrain, apparition?.t ?? null] },
   });
 }
