@@ -79,9 +79,6 @@ interface UiState {
   /** Filtre posé par le chat : seuls ces lignes et postes restent sur la carte. Non retenu. */
   filtre: { lignes: string[]; postes: string[] } | null;
   setFiltre: (filtre: { lignes: string[]; postes: string[] } | null) => void;
-  /** Lecture automatique de la timeline en cours : on coupe les animations coûteuses. Non retenu. */
-  lectureEnCours: boolean;
-  setLectureEnCours: (enCours: boolean) => void;
   /** Widgets de gauche dépliés, par identifiant (absent = valeur par défaut du widget). */
   panneauxOuverts: Record<string, boolean>;
   setPanneauOuvert: (id: string, ouvert: boolean) => void;
@@ -147,8 +144,6 @@ export const useUiStore = create<UiState>()(
       setInterfaceMasquee: (interfaceMasquee) => set({ interfaceMasquee }),
       filtre: null,
       setFiltre: (filtre) => set({ filtre }),
-      lectureEnCours: false,
-      setLectureEnCours: (lectureEnCours) => set({ lectureEnCours }),
       panneauxOuverts: {},
       setPanneauOuvert: (id, ouvert) =>
         set((state) => ({ panneauxOuverts: { ...state.panneauxOuverts, [id]: ouvert } })),

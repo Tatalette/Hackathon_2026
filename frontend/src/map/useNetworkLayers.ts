@@ -65,7 +65,6 @@ export function useNetworkLayers(
   const highlighted = useUiStore((s) => s.highlighted);
   const filtre = useUiStore((s) => s.filtre);
   const viewMode = useUiStore((s) => s.viewMode);
-  const animer = !useUiStore((s) => s.lectureEnCours);
   const split = useMemo(() => (network ? splitNetwork(network) : null), [network]);
   const htaGeo = useHtaGeometrie();
   const groupesElec = useGroupesElectrogenes();
@@ -189,7 +188,6 @@ export function useNetworkLayers(
         visible: visible.lignes,
         stateKey,
         terrain,
-        animer,
       }),
       createLignesTisseesLayer({
         lignes,
@@ -206,7 +204,6 @@ export function useNetworkLayers(
         visible: visible.postes,
         stateKey,
         terrain,
-        animer,
       }),
       createPostesLayer({
         postes,
@@ -214,7 +211,6 @@ export function useNetworkLayers(
         visible: visible.postes,
         stateKey,
         terrain,
-        animer,
       }),
       createLignesHtaLayer({ lignes: htaLignes, visible: visible.lignesHta, terrain }),
       createGroupesElecLayer({
@@ -251,7 +247,6 @@ export function useNetworkLayers(
     rafales,
     calendrier,
     priorites,
-    animer,
     htaLignes,
     groupesElec.data,
   ]);

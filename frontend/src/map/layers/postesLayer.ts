@@ -11,8 +11,6 @@ export interface PostesLayerOptions {
   visible: boolean;
   /** Change dès que les états changent, pour que deck.gl recalcule les couleurs. */
   stateKey: unknown;
-  /** Fondu des couleurs au changement d'état (coupé pendant la lecture : il relit le GPU). */
-  animer?: boolean;
   /** Relief en 3D ; `null` en 2D. */
   terrain: Terrain3D | null;
 }
@@ -30,7 +28,6 @@ export function createPostesLayer({
   visible,
   stateKey,
   terrain,
-  animer = true,
 }: PostesLayerOptions) {
   return new ScatterplotLayer<PosteFeature, ObstacleProps<PosteFeature>>({
     id: 'postes',
@@ -53,7 +50,6 @@ export function createPostesLayer({
     getLineColor: [255, 255, 255, 255],
     lineWidthUnits: 'pixels',
     getLineWidth: 1.5,
-    transitions: animer ? { getFillColor: 250 } : {},
     updateTriggers: { getFillColor: stateKey, getPosition: terrain },
   });
 }
@@ -64,8 +60,6 @@ export interface PostesGlowOptions {
   isConnected: (poste: PosteFeature) => boolean;
   visible: boolean;
   stateKey: unknown;
-  /** Fondu des couleurs au changement d'état (coupé pendant la lecture : il relit le GPU). */
-  animer?: boolean;
   terrain: Terrain3D | null;
 }
 
@@ -100,7 +94,6 @@ export function createPostesGlowLayer({
   visible,
   stateKey,
   terrain,
-  animer = true,
 }: PostesGlowOptions) {
   const rings: GlowRing[] = GLOW_RINGS.flatMap((r) => postes.map((poste) => ({ poste, ...r })));
   return new ScatterplotLayer<GlowRing>({
@@ -121,7 +114,6 @@ export function createPostesGlowLayer({
       ...(isConnected(poste) ? GLOW_CONNECTED : GLOW_ISOLATED),
       alpha,
     ],
-    transitions: animer ? { getFillColor: 250 } : {},
     updateTriggers: { getFillColor: stateKey, getPosition: terrain },
   });
 }

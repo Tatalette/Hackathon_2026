@@ -118,12 +118,6 @@ export function Timeline({ range, config, state, fetching, error, names }: Timel
     return () => clearInterval(id);
   }, [playing, stepMs, intervalMs, period.end]);
 
-  // Pendant la lecture, la carte coupe les fondus de couleur (ils relisent le GPU à chaque pas).
-  useEffect(() => {
-    useUiStore.getState().setLectureEnCours(playing);
-    return () => useUiStore.getState().setLectureEnCours(false);
-  }, [playing]);
-
   const togglePlay = () => {
     if (!playing && ms >= period.end) go(period.start);
     setPlaying((p) => !p);

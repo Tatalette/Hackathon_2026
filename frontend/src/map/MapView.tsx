@@ -128,6 +128,7 @@ export function MapView({
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const overlayRef = useRef<MapboxOverlay | null>(null);
+  const echelleRef = useRef<ScaleControl | null>(null);
   const focusRequest = useUiStore((s) => s.focusRequest);
   // Heure de l'apparition en toile (ms) ; `null` : réseau complet. Lue à chaque image, hors React.
   const heureRef = useRef<number | null>(null);
@@ -178,11 +179,15 @@ export function MapView({
       maxBounds: CORSE_MAX_BOUNDS,
       maxPitch: MAX_PITCH,
       attributionControl: { compact: true },
-      canvasContextAttributes: { preserveDrawingBuffer: true, antialias: true },
+      // Sans `preserveDrawingBuffer` : l'image n'est pas recopiée à chaque rendu.
+      canvasContextAttributes: { antialias: true },
     });
     // La boussole remet le nord en haut (et la carte à plat) d'un clic.
     map.addControl(new NavigationControl({ visualizePitch: true }), 'top-right');
-    map.addControl(new ScaleControl({ unit: 'metric' }), 'bottom-right');
+    const echelle = new ScaleControl({ unit: 'metric' });
+    map.addControl(echelle, 'bottom-right');
+    echelleRef.current = echelle;
+    setEchelleActive(map, echelle, terrainRef.current.viewMode !== '3d');
 
     // Un changement de style efface le terrain : on le réapplique une fois le style chargé.
     map.on('style.load', () => applyTerrain(map, terrainRef.current));
@@ -293,6 +298,7 @@ export function MapView({
     const is3d = viewMode === '3d';
     applyTerrain(map, terrainRef.current);
     setRotationEnabled(map, is3d);
+    setEchelleActive(map, echelleRef.current, !is3d);
     // En vue inclinée, la limite de navigation inclut l'horizon et forcerait un dézoom : on la
     // lève en 3D et on la rétablit en 2D.
     map.setMaxBounds(is3d ? null : CORSE_MAX_BOUNDS);
@@ -412,6 +418,20 @@ function applyTerrain(
   if (!map.isStyleLoaded() && !map.getSource(TERRAIN_SOURCE_ID)) return;
   const wanted = viewMode === '3d' && !offline && map.getSource(TERRAIN_SOURCE_ID) !== undefined;
   map.setTerrain(wanted ? { source: TERRAIN_SOURCE_ID, exaggeration } : null);
+}
+
+/**
+ * Échelle seulement en 2D. Vue inclinée, elle ne veut rien dire (la distance par pixel varie
+ * du premier plan à l'horizon), et avec le relief chaque calcul relit l'altitude sur le GPU
+ * (readPixels), à chaque image du mouvement : la bascule 2D / 3D saccadait.
+ */
+function setEchelleActive(map: MapLibreMap, echelle: ScaleControl | null, active: boolean) {
+  const interne = echelle as unknown as { _onMove?: () => void; _container?: HTMLElement } | null;
+  const maj = interne?._onMove;
+  if (!maj) return;
+  map.off('move', maj);
+  if (active) map.on('move', maj);
+  if (interne._container) interne._container.style.display = active ? '' : 'none';
 }
 
 /** En 2D la carte reste orientée au nord et à plat ; en 3D clic droit + glisser fait pivoter. */
