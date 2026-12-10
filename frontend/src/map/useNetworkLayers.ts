@@ -33,9 +33,10 @@ import {
 } from './layers/lignesLayer';
 import { createLignesHtaLayer } from './layers/lignesHtaLayer';
 import { createNomsLayer } from './layers/nomsLayer';
+import { createPictosLayer } from './layers/pictosLayer';
 import { createPlacesLayers } from './layers/placesLayers';
 import { createPostesGlowLayer, createPostesLayer } from './layers/postesLayer';
-import { SOMMETS, VILLES } from './places';
+import { COMMUNES, SOMMETS, VILLES } from './places';
 import type { Terrain3D } from './terrain/terrain3d';
 
 /** Halo bleu (couleur d'accent) : plus marqué pour la sélection que pour le survol. */
@@ -102,6 +103,13 @@ export function useNetworkLayers(
         terrain,
       }),
       ...createPlacesLayers({
+        id: 'communes',
+        places: COMMUNES,
+        theme,
+        visible: visible.communes && !filtre,
+        terrain,
+      }),
+      ...createPlacesLayers({
         id: 'sommets',
         places: SOMMETS,
         theme,
@@ -110,6 +118,9 @@ export function useNetworkLayers(
         terrain,
       }),
     ];
+    // Points des repères sous le réseau ; leurs noms au premier plan (ajoutés en dernier).
+    const placesPoints = places.filter((l) => l.id.endsWith('-points'));
+    const placesNoms = places.filter((l) => !l.id.endsWith('-points'));
     if (!split || !config) return places;
 
     // Sans état (date pas encore choisie), tout est affiché « disponible » / « alimenté ».
@@ -166,7 +177,7 @@ export function useNetworkLayers(
     };
 
     return [
-      ...places,
+      ...placesPoints,
       createLignesHaloLayer({
         lignes: halo,
         getColor: haloColor,
@@ -208,13 +219,24 @@ export function useNetworkLayers(
         stateKey,
         terrain,
       }),
-      createNomsLayer({ postes, names, theme, visible: visible.noms, terrain, priorites }),
       createLignesHtaLayer({ lignes: htaLignes, visible: visible.lignesHta, terrain }),
       createGroupesElecLayer({
         groupes: groupesElec.data ?? [],
         visible: visible.groupesElec,
         terrain,
       }),
+      // Pictogramme au milieu de chaque liaison hors service.
+      createPictosLayer({
+        lignes,
+        etatOf,
+        config,
+        visible: visible.lignes,
+        stateKey,
+        terrain,
+      }),
+      // Noms en dernier : au premier plan, ceux des villes tout en haut.
+      createNomsLayer({ postes, names, theme, visible: visible.noms, terrain, priorites }),
+      ...placesNoms,
     ];
   }, [
     split,

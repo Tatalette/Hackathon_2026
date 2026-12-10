@@ -52,6 +52,7 @@ export function createNomsLayer({
     // Noms qui se chevauchent (entre eux ou avec les villes) : le moins important s'efface
     // (voir etiquettes.ts et MapView).
     prioriteEtiquette: (d) => priorites.get(d.properties.id) ?? 0,
+    ancreEtiquette: (d) => d.properties.id,
     updateTriggers: { getColor: theme, getPosition: terrain, getText: names },
   });
 }

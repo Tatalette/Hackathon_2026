@@ -10,6 +10,7 @@ import { SEUIL_ORANGE_KMH, SEUIL_ROUGE_KMH } from './danger';
 import { cellulesInterpolees, valeur } from './grille';
 import { LIBELLES_ICONES, URL_DANGER, URL_ICONES } from './icones';
 import { useMeteoStore } from './store';
+import { Repliable } from '../components/Repliable';
 import { useMeteo } from './useMeteo';
 import './meteo.css';
 
@@ -95,9 +96,8 @@ export function MeteoPanel({ config, vue3d }: MeteoPanelProps) {
         : null;
 
   return (
-    <section className="panel meteo" aria-label="Météo">
+    <Repliable id="meteo" titre="Météo" className="meteo">
       <div className="meteo__entete">
-        <h2 className="panel__title">Météo</h2>
         <label className="toggle meteo__interrupteur">
           <input type="checkbox" checked={actif} onChange={(e) => setActif(e.target.checked)} />
           Afficher
@@ -228,6 +228,6 @@ export function MeteoPanel({ config, vue3d }: MeteoPanelProps) {
           )}
         </>
       )}
-    </section>
+    </Repliable>
   );
 }

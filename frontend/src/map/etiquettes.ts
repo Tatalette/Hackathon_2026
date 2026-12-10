@@ -10,11 +10,25 @@
 import type { LigneFeature, PosteFeature } from '../types/api';
 import type { Place } from './places';
 
-/** Propriétés ajoutées aux couches de texte qui participent au tri. */
+/** Propriétés ajoutées aux couches qui participent au tri (textes, points des villes). */
 export interface EtiquetteProps<D> {
   /** Importance d'une étiquette : la plus haute l'emporte en cas de chevauchement. */
   prioriteEtiquette: (d: D) => number;
+  /** Objet désigné (ex. identifiant du poste) : son propre point ne masque pas son nom. */
+  ancreEtiquette?: (d: D) => string;
+  /** Vrai pour les noms des villes : affichés au premier plan, ils ignorent les points. */
+  auDessusDesPoints?: boolean;
 }
+
+/** Propriétés des couches de points qui font obstacle aux noms (points des postes). */
+export interface ObstacleProps<D> {
+  obstacleEtiquette: true;
+  ancreEtiquette: (d: D) => string;
+}
+
+/** Points des villes : sous les noms des villes, au-dessus des noms des postes. Masqués s'ils
+ *  tombent sur un point de poste (on les confondrait). */
+export const PRIORITE_POINT_VILLE = 450;
 
 /** Villes : de 500 (village) à 1000 (≥ 100 000 habitants), sur une échelle logarithmique. */
 export function prioriteVille(ville: Place): number {
@@ -58,9 +72,15 @@ export type Boite = [number, number, number, number];
 export interface Candidat {
   cle: string;
   /** Texte affiché : deux étiquettes identiques et proches ne s'affichent qu'une fois. */
-  texte: string;
+  texte?: string;
   boite: Boite;
   priorite: number;
+  /** Objet désigné : un obstacle de même ancre ne masque pas ce candidat. */
+  ancre?: string;
+  /** Obstacle : toujours affiché, il masque les candidats moins prioritaires qu'il touche. */
+  obstacle?: boolean;
+  /** Ignore les obstacles (noms des villes, dessinés par-dessus). */
+  auDessus?: boolean;
 }
 
 /** Marge entre deux étiquettes gardées (px). */
@@ -80,13 +100,19 @@ const chevauche = (a: Boite, b: Boite) =>
  * départage (tri stable).
  */
 export function choisirEtiquettes(candidats: Candidat[]): Set<string> {
+  const obstacles = candidats.filter((c) => c.obstacle);
   const gardees: Candidat[] = [];
-  for (const c of [...candidats].sort((a, b) => b.priorite - a.priorite)) {
-    const masquee = gardees.some(
-      (g) =>
-        chevauche(g.boite, c.boite) ||
-        (g.texte === c.texte && distance(g.boite, c.boite) < DOUBLON_PX),
-    );
+  for (const c of candidats.filter((c) => !c.obstacle).sort((a, b) => b.priorite - a.priorite)) {
+    const masquee =
+      (!c.auDessus &&
+        obstacles.some(
+          (o) => o.priorite > c.priorite && o.ancre !== c.ancre && chevauche(o.boite, c.boite),
+        )) ||
+      gardees.some(
+        (g) =>
+          chevauche(g.boite, c.boite) ||
+          (g.texte !== undefined && g.texte === c.texte && distance(g.boite, c.boite) < DOUBLON_PX),
+      );
     if (!masquee) gardees.push(c);
   }
   return new Set(gardees.map((g) => g.cle));

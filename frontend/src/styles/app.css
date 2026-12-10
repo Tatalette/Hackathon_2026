@@ -56,6 +56,9 @@ body,
   --widget-radius: 14px;
   --widget-marge: 16px;
   --widgets-largeur: 280px;
+  /* Réglages du bas à gauche : bouton Calques (carré) et interrupteur 2D / 3D. */
+  --calques-taille: 80px;
+  --reglages-largeur: 240px;
   --courant-largeur: 360px;
   /* Écart entre la timeline et les colonnes de widgets. */
   --widget-ecart: 28px;
@@ -105,7 +108,8 @@ body,
   position: absolute;
   top: var(--widget-marge);
   left: var(--widget-marge);
-  bottom: var(--widget-marge);
+  /* Au-dessus des réglages du bas à gauche. */
+  bottom: calc(var(--widget-marge) + var(--calques-taille) + 12px);
   z-index: 3;
   width: var(--widgets-largeur);
   overflow-y: auto;
@@ -226,6 +230,11 @@ fieldset.panel > legend.panel__title ~ * {
 
 .map-area[data-widgets] {
   --gauche: calc(var(--widgets-largeur) + var(--widget-marge) + var(--widget-ecart));
+}
+
+/* Panneaux fermés : la timeline laisse la place aux réglages du bas à gauche (Calques, 2D / 3D). */
+.map-area:not([data-widgets], [data-masquee]) {
+  --gauche: calc(var(--widget-marge) + var(--reglages-largeur) + var(--widget-ecart));
 }
 
 .map-area[data-courant] {
@@ -366,12 +375,15 @@ fieldset.panel > legend.panel__title ~ * {
 .timeline {
   --tl-accent: var(--accent);
   --tl-accent-soft: rgb(21 101 192 / 14%);
-  --tl-track: rgb(255 255 255 / 28%);
+  --tl-track: rgb(255 255 255 / 45%);
 
   /* Sur la carte : textes clairs, ombrés pour rester lisibles sur tous les fonds. */
-  --tl-on-map: rgb(255 255 255 / 92%);
-  --tl-on-map-muted: rgb(255 255 255 / 72%);
-  --tl-text-shadow: 0 1px 2px rgb(0 0 0 / 70%);
+  --tl-on-map: #fff;
+  --tl-on-map-muted: rgb(255 255 255 / 90%);
+  /* Sans ombre : le contraste vient des fonds pleins et des textes en gras. */
+  --tl-text-shadow: none;
+  --tl-fond: rgb(6 14 40 / 92%);
+  --tl-bord: rgb(255 255 255 / 38%);
 
   position: absolute;
   /* Ancrée en bas, entre les widgets de gauche et le chat, sans cadre. */
@@ -386,13 +398,6 @@ fieldset.panel > legend.panel__title ~ * {
   flex-direction: column;
   gap: 8px;
   padding: 36px 20px 10px;
-  /* Pas de fenêtre : un simple dégradé sombre depuis le bas pour détacher la barre. */
-  background: linear-gradient(
-    to top,
-    rgb(8 18 32 / 82%) 0%,
-    rgb(8 18 32 / 55%) 55%,
-    rgb(8 18 32 / 0%) 100%
-  );
   user-select: none;
   /* Le haut du dégradé laisse passer la souris vers la carte. */
   pointer-events: none;
@@ -423,8 +428,8 @@ fieldset.panel > legend.panel__title ~ * {
   display: inline-flex;
   padding: 3px;
   gap: 2px;
-  background: rgb(10 20 35 / 55%);
-  border: 1px solid rgb(255 255 255 / 14%);
+  background: var(--tl-fond);
+  border: 1px solid var(--tl-bord);
   border-radius: 9px;
 }
 
@@ -452,8 +457,8 @@ fieldset.panel > legend.panel__title ~ * {
 
 .timeline .segmented__item[aria-checked='true'] {
   background: #fff;
-  color: var(--text);
-  box-shadow: 0 1px 3px rgb(15 30 50 / 14%);
+  color: var(--edf-bleu);
+  font-weight: 700;
 }
 
 .timeline .segmented--small .segmented__item {
@@ -525,18 +530,10 @@ fieldset.panel > legend.panel__title ~ * {
 /* Panneau « État des lignes »                                         */
 /* ------------------------------------------------------------------ */
 
-.lignes-panel {
+.lignes-panel .repliable__contenu:not([hidden]) {
   display: flex;
   flex-direction: column;
   gap: 8px;
-}
-
-.lignes-panel__title {
-  display: flex;
-  align-items: baseline;
-  justify-content: flex-start;
-  gap: 8px;
-  margin-bottom: 0;
 }
 
 .lignes-panel__when {
@@ -1012,7 +1009,7 @@ fieldset.panel > legend.panel__title ~ * {
   border: 3px solid #fff;
   border-radius: 50%;
   background: var(--tl-accent);
-  box-shadow: 0 1px 4px rgb(15 30 50 / 35%);
+  box-shadow: 0 0 0 1px rgb(6 14 40);
   pointer-events: none;
   transition:
     left 0.18s ease,
@@ -1290,12 +1287,11 @@ fieldset.panel > legend.panel__title ~ * {
   place-items: center;
   width: 40px;
   height: 40px;
-  border: 1px solid rgb(255 255 255 / 18%);
+  border: 1px solid var(--tl-bord);
   border-radius: 50%;
-  background: rgb(10 20 35 / 70%);
+  background: var(--tl-fond);
   color: #fff;
   cursor: pointer;
-  box-shadow: 0 2px 6px rgb(0 0 0 / 30%);
   transition:
     background 0.15s ease,
     border-color 0.15s ease,
@@ -1309,8 +1305,8 @@ fieldset.panel > legend.panel__title ~ * {
 }
 
 .bar-button__round:hover:not(:disabled) {
-  border-color: rgb(255 255 255 / 45%);
-  background: rgb(10 20 35 / 88%);
+  border-color: #fff;
+  background: rgb(6 14 40);
 }
 
 .bar-button__round:active:not(:disabled) {
@@ -1344,6 +1340,7 @@ fieldset.panel > legend.panel__title ~ * {
   color: var(--tl-on-map);
   text-shadow: var(--tl-text-shadow);
   font-size: 11px;
+  font-weight: 600;
   white-space: nowrap;
 }
 
@@ -1373,7 +1370,6 @@ fieldset.panel > legend.panel__title ~ * {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   cursor: pointer;
-  box-shadow: 0 1px 3px rgb(15 30 50 / 10%);
   transition:
     border-color 0.15s ease,
     background 0.15s ease;
@@ -1461,13 +1457,13 @@ fieldset.panel > legend.panel__title ~ * {
   top: 25px;
   width: 1px;
   height: 6px;
-  background: rgb(255 255 255 / 55%);
+  background: rgb(255 255 255 / 80%);
   pointer-events: none;
 }
 
 .hour-slider__tick--major {
   height: 12px;
-  background: rgb(255 255 255 / 85%);
+  background: #fff;
 }
 
 .hour-slider__tick--off {
@@ -1483,10 +1479,17 @@ fieldset.panel > legend.panel__title ~ * {
   border: 3px solid #fff;
   border-radius: 50%;
   background: var(--tl-accent);
-  box-shadow: 0 1px 4px rgb(15 30 50 / 35%);
+  box-shadow: 0 0 0 1px rgb(6 14 40);
   pointer-events: none;
   transition:
     left 0.18s ease,
+    transform 0.12s ease;
+}
+
+/* Lecture heure par heure : le curseur glisse en continu, au rythme de la lecture. */
+.timeline[data-lecture='heure'] .hour-slider__thumb {
+  transition:
+    left var(--lecture-ms) linear,
     transform 0.12s ease;
 }
 
@@ -1538,6 +1541,7 @@ fieldset.panel > legend.panel__title ~ * {
   color: var(--tl-on-map);
   font: inherit;
   font-size: 12px;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   text-shadow: var(--tl-text-shadow);
   cursor: pointer;
@@ -1690,6 +1694,8 @@ input[type='checkbox'] {
 
 .hour-slider__rail {
   overflow: hidden;
+  /* Contour net : le rail reste lisible même sur les heures de nuit, très sombres. */
+  outline: 1px solid rgb(255 255 255 / 70%);
 }
 
 .hour-slider__bubble--night {
@@ -1702,9 +1708,9 @@ input[type='checkbox'] {
   gap: 5px;
   height: 28px;
   padding: 0 10px;
-  border: 1px solid rgb(255 255 255 / 18%);
+  border: 1px solid var(--tl-bord);
   border-radius: 14px;
-  background: rgb(10 20 35 / 55%);
+  background: var(--tl-fond);
   color: var(--tl-on-map-muted);
   font: inherit;
   font-size: 12px;
@@ -1935,4 +1941,498 @@ input[type='checkbox'] {
   border-color: var(--accent);
   background: var(--accent);
   color: #fff;
+}
+
+/* ------------------------------------------------------------------ */
+/* Widgets repliables : le titre seul, une flèche déplie le contenu.    */
+/* ------------------------------------------------------------------ */
+
+.repliable__titre {
+  margin: 0;
+}
+
+.repliable__bouton {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  text-transform: inherit;
+  cursor: pointer;
+}
+
+.repliable__libelle {
+  flex: 1 1 auto;
+}
+
+.repliable__chevron {
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  margin: 0 3px 3px 0;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg);
+  transition:
+    transform 0.18s ease,
+    margin 0.18s ease;
+}
+
+.repliable.is-ouvert .repliable__chevron {
+  margin: 4px 3px 0 0;
+  transform: rotate(-135deg);
+}
+
+.repliable__bouton:hover .repliable__chevron {
+  color: var(--edf-orange-texte);
+}
+
+.repliable__contenu {
+  margin-top: 8px;
+}
+
+.repliable__contenu[hidden] {
+  display: none;
+}
+
+/* ------------------------------------------------------------------ */
+/* Interrupteur à deux positions (vue 2D / 3D).                        */
+/* ------------------------------------------------------------------ */
+
+.bascule {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.bascule__cote {
+  min-width: 2.2em;
+  text-align: center;
+  transition: color 0.15s ease;
+}
+
+.bascule__cote.is-actif {
+  color: var(--edf-bleu);
+  font-weight: 700;
+}
+
+.bascule__piste {
+  position: relative;
+  flex-shrink: 0;
+  width: 38px;
+  height: 20px;
+  border-radius: 10px;
+  background: var(--edf-bleu);
+  transition: background 0.15s ease;
+}
+
+.bascule__curseur {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 30%);
+  transition: transform 0.18s ease;
+}
+
+.bascule[aria-checked='true'] .bascule__curseur {
+  transform: translateX(18px);
+}
+
+.bascule:hover:not(:disabled) .bascule__piste {
+  background: var(--edf-bleu-clair);
+}
+
+.bascule:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .repliable__chevron,
+  .bascule__curseur {
+    transition: none;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Réglages du bas à gauche : Calques (fond de carte) et vue 2D / 3D.   */
+/* ------------------------------------------------------------------ */
+
+.reglages-carte {
+  position: absolute;
+  left: var(--widget-marge);
+  bottom: var(--widget-marge);
+  z-index: 3;
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+/* Comme sur les cartes en ligne : un aperçu de l'autre fond, un clic pour y passer. */
+.calques {
+  position: relative;
+  flex-shrink: 0;
+  width: var(--calques-taille);
+  height: var(--calques-taille);
+  padding: 0;
+  border: 2px solid #fff;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--edf-bleu);
+  box-shadow: var(--widget-shadow);
+  cursor: pointer;
+}
+
+.calques__apercu {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.2s ease;
+}
+
+.calques:hover:not(:disabled) .calques__apercu {
+  transform: scale(1.08);
+}
+
+.calques__libelle {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 16px 4px 6px;
+  background: linear-gradient(transparent, rgb(0 10 40 / 78%));
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.calques__libelle svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.calques__libelle svg path:first-child {
+  fill: currentColor;
+}
+
+.calques:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.reglages-carte__vue {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 12px;
+  border: 1px solid var(--widget-border);
+  border-radius: 12px;
+  background: var(--widget-bg);
+  backdrop-filter: blur(10px) saturate(1.4);
+  box-shadow: var(--widget-shadow);
+}
+
+.reglages-carte__relief {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.reglages-carte__relief strong {
+  color: var(--edf-bleu);
+}
+
+.reglages-carte__relief input {
+  width: 120px;
+  margin: 0;
+  accent-color: var(--edf-bleu-clair);
+}
+
+.reglages-carte__etat {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .calques__apercu {
+    transition: none;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Menu contextuel (clic droit sur la carte)                           */
+/* ------------------------------------------------------------------ */
+
+.ctx-menu {
+  min-width: 200px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--widget-bg);
+  backdrop-filter: blur(12px) saturate(1.4);
+  box-shadow: 0 8px 24px rgb(15 30 50 / 18%), 0 2px 6px rgb(15 30 50 / 10%);
+  animation: ctx-pop 0.12s ease-out;
+}
+
+@keyframes ctx-pop {
+  from { opacity: 0; transform: scale(0.95); }
+}
+
+.ctx-menu__coords {
+  padding: 5px 10px;
+  font-size: 10px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ctx-menu__sep {
+  height: 1px;
+  margin: 2px 6px;
+  background: var(--border);
+}
+
+.ctx-menu__item {
+  display: block;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.1s ease, color 0.1s ease;
+}
+
+.ctx-menu__item:hover {
+  background: var(--accent);
+  color: #fff;
+}
+
+.ctx-menu__item--danger:hover {
+  background: #dc2626;
+  color: #fff;
+}
+
+.ctx-menu__item--accent {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.ctx-menu__item--accent:hover {
+  background: var(--accent);
+  color: #fff;
+}
+
+.ctx-menu__item:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ------------------------------------------------------------------ */
+/* Modale de création                                                  */
+/* ------------------------------------------------------------------ */
+
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-items: center;
+  background: rgb(0 0 0 / 40%);
+  animation: modal-fade 0.15s ease-out;
+}
+
+@keyframes modal-fade {
+  from { opacity: 0; }
+}
+
+.modal {
+  width: min(420px, 90vw);
+  max-height: 85vh;
+  overflow-y: auto;
+  padding: 20px;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 20px 50px rgb(15 30 50 / 25%);
+  animation: modal-up 0.18s ease-out;
+}
+
+@keyframes modal-up {
+  from { opacity: 0; transform: translateY(12px); }
+}
+
+.modal__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+.modal__title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.modal__close {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 14px;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+
+.modal__close:hover {
+  background: #f1f4f7;
+  color: var(--text);
+}
+
+.modal__form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.modal__form label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.modal__form input,
+.modal__form select {
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  outline: 0;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.modal__form input:focus,
+.modal__form select:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgb(21 101 192 / 12%);
+}
+
+.modal__row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.modal__submit {
+  margin-top: 6px;
+  padding: 9px 16px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--accent);
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.1s ease;
+}
+
+.modal__submit:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.modal__submit:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.modal__submit:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.modal__error {
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: 7px;
+  background: #fef2f2;
+  color: #b91c1c;
+  font-size: 12px;
+}
+
+/* ------------------------------------------------------------------ */
+/* Bandeau de tracé de ligne                                           */
+/* ------------------------------------------------------------------ */
+
+.drawing-banner {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 16px;
+  border-radius: 10px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: 0 4px 16px rgb(21 101 192 / 35%);
+  animation: ctx-pop 0.15s ease-out;
+}
+
+.drawing-banner__cancel {
+  padding: 4px 10px;
+  border: 1px solid rgb(255 255 255 / 40%);
+  border-radius: 6px;
+  background: rgb(255 255 255 / 15%);
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+.drawing-banner__cancel:hover {
+  background: rgb(255 255 255 / 30%);
 }
