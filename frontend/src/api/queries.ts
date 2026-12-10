@@ -3,7 +3,8 @@
  * une session : elles sont mises en cache sans expiration.
  */
 import { keepPreviousData, queryOptions, useQuery } from '@tanstack/react-query';
-import type { IsoDateTime } from '../types/api';
+import type { IsoDateTime, SourceMeteo } from '../types/api';
+import { VARIABLES_METEO } from '../meteo/grille';
 import { api } from './endpoints';
 
 export const queryKeys = {
@@ -12,6 +13,7 @@ export const queryKeys = {
   timelineRange: ['timeline', 'range'] as const,
   networkState: (datetime: IsoDateTime | null) => ['network', 'state', datetime] as const,
   rafales: ['meteo', 'grille', 'prevision', 'wind_gusts_10m'] as const,
+  meteo: (source: SourceMeteo) => ['meteo', 'grille', source, 'toutes'] as const,
   htaGeometrie: ['hta', 'geometrie'] as const,
   groupesElectrogenes: ['hta', 'groupes-electrogenes'] as const,
 };
@@ -68,6 +70,19 @@ export function useNetworkState(datetime: IsoDateTime | null) {
     enabled: datetime !== null,
     staleTime: Infinity,
     placeholderData: keepPreviousData,
+  });
+}
+
+/**
+ * Grille météo complète (vent, rafales, direction, pluie, CAPE, code temps) pour l'affichage
+ * météo de la carte. Le scénario est recalculé à partir de l'heure courante : même durée de cache.
+ */
+export function useMeteoGrille(source: SourceMeteo, enabled: boolean) {
+  return useQuery({
+    queryKey: queryKeys.meteo(source),
+    queryFn: ({ signal }) => api.getMeteoGrille(source, [...VARIABLES_METEO], signal),
+    enabled,
+    staleTime: PREVISION_STALE_MS,
   });
 }
 

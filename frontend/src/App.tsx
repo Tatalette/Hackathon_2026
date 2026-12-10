@@ -29,6 +29,9 @@ import { type MapContextMenu, MapView } from './map/MapView';
 import { useTerrain3D } from './map/terrain/useTerrain3D';
 import { createTooltip } from './map/tooltip';
 import { useDemAvailability } from './map/useDemAvailability';
+import { MeteoPanel } from './meteo/MeteoPanel';
+import { useMeteo } from './meteo/useMeteo';
+import { useMeteoLayers } from './meteo/useMeteoLayers';
 import { useNetworkLayers } from './map/useNetworkLayers';
 import { useUiStore } from './store/uiStore';
 import { fromNetwork, namesOf, simulatedState, toNetwork } from './simulation/model';
@@ -133,7 +136,7 @@ export function App() {
         : null,
     [config.data, split, lignes, names, stateData],
   );
-  const { layers, apparition } = useNetworkLayers(
+  const { layers: reseauLayers, apparition } = useNetworkLayers(
     networkData,
     config.data,
     stateData,
@@ -141,6 +144,20 @@ export function App() {
     offline ?? false,
     terrain.value,
     rafalesAffichees,
+  );
+  // Météo à l'heure du panneau Météo : fond et icônes en 2D, orages et vent animés en 3D.
+  const meteo = useMeteo();
+  const meteoLayers = useMeteoLayers(
+    meteo.grille.data,
+    meteo.t,
+    config.data?.meteo,
+    meteo.actif,
+    viewMode === '3d',
+    terrain.value ? exaggeration : 1,
+  );
+  const layers = useMemo(
+    () => [...meteoLayers.dessous, ...reseauLayers, ...meteoLayers.dessus],
+    [meteoLayers, reseauLayers],
   );
   const getTooltip = useMemo(() => {
     const tooltip = createTooltip(config.data, stateData, names, rafalesAffichees);
@@ -322,6 +339,7 @@ export function App() {
               terrainLoading={terrain.loading}
               simulation={simActive}
             />
+            {config.data && <MeteoPanel config={config.data.meteo} vue3d={viewMode === '3d'} />}
             <BaseMapSwitcher offline={offline ?? false} />
             <LayerToggles />
             {config.data && <Legend config={config.data} />}
