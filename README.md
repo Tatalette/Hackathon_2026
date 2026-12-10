@@ -60,6 +60,8 @@ Détails dans [docs/base_de_donnees.md](docs/base_de_donnees.md).
 | Ajouter une consignation à la main | `uv run python scripts/consignations.py ajouter --ligne ... --debut ... --fin ...` |
 | Corriger une table dans Excel | `scripts/export_csv.py` puis `scripts/import_csv.py` |
 | Régénérer le jeu de démo anonymisé | `uv run python scripts/make_demo_dataset.py` |
+| Générer le réseau HTA fictif (tensions calculées) | `uv run python scripts/generate_hta.py` |
+| Importer les communes de Corse (geo.api.gouv.fr) | `uv run python scripts/import_communes.py` (hors ligne : `--fichier`) |
 
 ### Endpoints
 
@@ -69,6 +71,12 @@ Détails dans [docs/base_de_donnees.md](docs/base_de_donnees.md).
 | GET | `/network` | Postes et lignes en GeoJSON |
 | GET | `/network/state?datetime=` | État des lignes et des postes à une date-heure |
 | GET | `/timeline/range` | Périodes couvertes (historique 2025, prévision 2027) |
+| GET | `/communes?population_min=&departement=` | Communes de Corse en GeoJSON (point = mairie) |
+| GET | `/communes/recherche?q=` | Recherche de commune par nom (sans accents) ou code postal |
+| GET | `/communes/{code_insee}` | Une commune (ex. `2A004`) |
+| GET | `/hta/departs/{depart_id}/tensions?datetime=` | Réseau HTA fictif : tension et charge de chaque tronçon d'un départ (calculées) |
+| POST | `/hta/contingence` | Perte d'un tronçon HTA : clients coupés, reprise par bouclage, tensions et courants avant/après |
+| GET | `/hta/n1?datetime=&depart_id=` | Perte de chaque tronçon d'un départ (ou `poste_hta_id=`), du plus grave au moins grave |
 | GET | `/timeline/risks?source=prev` | Frise : risques N-1 créés par les indisponibilités, par segment de temps |
 | GET | `/events?from=&to=` | Travaux prévus et chevauchements (avec `risque_n1`) |
 | POST | `/simulation` | État + analyse N-1 + secours + alertes, avec consignations fictives |

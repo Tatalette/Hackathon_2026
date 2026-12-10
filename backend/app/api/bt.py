@@ -6,8 +6,10 @@ from datetime import datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from pydantic import BaseModel, Field
 
 from ...data.bt_repository import BTRepository
+from ..services.hta import ServiceHTA
 
 router = APIRouter(prefix="/hta", tags=["moyenne tension"])
 
@@ -15,11 +17,27 @@ router = APIRouter(prefix="/hta", tags=["moyenne tension"])
 def _repo(request: Request) -> BTRepository:
     repo = request.app.state.bt_repo
     if repo is None:
-        raise HTTPException(503, "Base HTA non disponible. Lancer : python -c \"from backend.data.generate_bt import peupler_base; peupler_base()\"")
+        raise HTTPException(503, "Base HTA non disponible. Lancer : uv run python scripts/generate_hta.py")
     return repo
 
 
 Repo = Annotated[BTRepository, Depends(_repo)]
+
+
+def _service(request: Request, repo: Repo) -> ServiceHTA:
+    if getattr(request.app.state, "hta", None) is None:
+        request.app.state.hta = ServiceHTA(repo, request.app.state.cfg)
+    return request.app.state.hta
+
+
+Service = Annotated[ServiceHTA, Depends(_service)]
+Instant = Annotated[datetime, Query(alias="datetime", description="Date-heure (charges : profil horaire et semaine)")]
+
+
+class ContingenceIn(BaseModel):
+    ligne_id: str = Field(description="Tronçon HTA perdu, ex. LHTA-000012")
+    datetime: datetime
+    deja_hors_service: list[str] = Field(default_factory=list, description="Tronçons déjà hors service")
 
 
 @router.get("/stats", summary="Statistiques globales du réseau HTA")
@@ -65,3 +83,26 @@ def incidents_par_cause(repo: Repo) -> list[dict[str, Any]]:
 @router.get("/lignes-critiques", summary="Lignes HTA en surcharge (charge > seuil)")
 def lignes_critiques(repo: Repo, seuil: float = 80) -> list[dict[str, Any]]:
     return repo.lignes_critiques(seuil)
+
+
+@router.get("/bouclages", summary="Bouclages entre départs (normalement ouverts)")
+def bouclages(repo: Repo, depart_id: str | None = None) -> list[dict[str, Any]]:
+    return repo.bouclages(depart_id)
+
+
+@router.get("/departs/{depart_id}/tensions", summary="Profil de tension et de charge d'un départ (calculé)")
+def tensions_depart(service: Service, depart_id: str, instant: Instant,
+                    hors_service: Annotated[list[str] | None, Query(description="Tronçons hors service")] = None
+                    ) -> dict[str, Any]:
+    return service.profil_depart(depart_id, instant, hors_service)
+
+
+@router.post("/contingence", summary="Perte d'un tronçon : coupure, reprise par bouclage, tensions avant/après")
+def contingence(service: Service, corps: ContingenceIn) -> dict[str, Any]:
+    return service.contingence(corps.ligne_id, corps.datetime, corps.deja_hors_service)
+
+
+@router.get("/n1", summary="Perte de chaque tronçon d'un départ ou d'un poste source, du plus grave au moins grave")
+def n1(service: Service, instant: Instant, depart_id: str | None = None,
+       poste_hta_id: str | None = None) -> dict[str, Any]:
+    return service.n1(instant, depart_id, poste_hta_id)
