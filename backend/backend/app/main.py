@@ -20,6 +20,8 @@ from .api import alertes, bt, communes, meteo, network, reports, scenarios, simu
 from .deps import verifier_cle
 from .errors import installer_gestionnaires
 from .services.circulation import ServiceCirculation
+from .services.hta import ServiceHTA
+from .services.impact_meteo import ServiceImpactMeteo
 from .services.meteo import ServiceMeteo
 from .services.rapports import ServiceRapports
 from .services.reseau import ServiceReseau
@@ -57,6 +59,8 @@ def creer_app(cfg: dict[str, Any] | None = None) -> FastAPI:
         app.state.bt_repo = BTRepository(lambda: connecter(base_bt, lecture_seule=True))
     else:
         app.state.bt_repo = None
+    app.state.hta = ServiceHTA(app.state.bt_repo, cfg) if app.state.bt_repo else None
+    app.state.impact = ServiceImpactMeteo(app.state.meteo, app.state.hta, cfg)
 
     for module in (network, timeline, simulation, reports, alertes, meteo, scenarios, bt, communes):
         app.include_router(module.router)

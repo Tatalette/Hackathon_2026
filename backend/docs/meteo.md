@@ -96,6 +96,37 @@ Une consignation aggrave l'exposition : avec une ligne en travaux, l'ouvrage res
 identique à celle des prévisions réelles. La démo affiche donc toujours des alertes, et les tests
 sont reproductibles.
 
+## Risque de déclenchement à une heure donnée (`/meteo/impact`)
+
+Pour l'heure X choisie (curseur temporel), chaque ouvrage est croisé avec la grille météo :
+
+- **ouvrages** : lignes et postes HTB (base principale), tronçons HTA **aériens** (base `bt.db`, avec
+  la position de leurs deux extrémités). Les câbles souterrains ne sont pas sensibles au vent ni à la foudre ;
+- **exposition** : une ligne est échantillonnée tous les `pas_echantillonnage_ligne_km` ; en chaque point
+  on interpole les rafales et on regarde si la maille est sous un orage (avec ou sans grêle) ;
+- **probabilité de déclenchement** (`core/meteo_risque.py`, réglages `meteo.fragilite`) :
+  - vent : courbe logistique par km et par heure, `p = p_max / (1 + exp(-(rafale - r50) / largeur))`.
+    Une ligne HTA sur poteaux (`r50` = 105 km/h, chutes d'arbres) est plus fragile qu'une ligne HTB
+    (`r50` = 140 km/h) ;
+  - orage : probabilité constante par km et par heure passés sous la cellule (foudre), doublée avec la grêle ;
+  - les taux s'additionnent le long de la ligne : `P = 1 − exp(−Σ λ·longueur)`. Une longue ligne
+    traversant la tempête risque donc plus qu'un court tronçon. Un poste compte pour 1 km équivalent ;
+  - `probabilite_episode` cumule toutes les heures de la prévision : `1 − Π(1 − P(heure))` ;
+- **conséquences de la perte** :
+  - HTB : flux DC (postes HTB coupés, surcharges), puis clients HTA desservis sous ces postes ;
+  - HTA : coupure de l'aval du tronçon, puis reprise par bouclage avec contrôle des tensions
+    (`clients_coupes` = `clients_realimentes` + `clients_sans_courant`) ;
+- **risque** = probabilité dans l'heure × clients sans courant. Les ouvrages sont triés par risque, et
+  les totaux donnent le nombre de déclenchements attendus et de clients sans courant attendus.
+
+Les paramètres des courbes sont pédagogiques : ils se calibrent sur l'historique des incidents
+(rafale et orage relevés au moment de chaque déclenchement).
+
+```bash
+curl "localhost:8000/meteo/impact?source=scenario&dans_h=3"
+curl "localhost:8000/meteo/impact/chronologie?source=scenario&reseau=hta"
+```
+
 ## API
 
 | Méthode | Route | Rôle |
@@ -103,6 +134,8 @@ sont reproductibles.
 | GET | `/meteo/grille?source=prevision&variables=wind_gusts_10m,weather_code&pas_h=1` | Grille horaire : `valeurs[variable][instant][lat][lon]`, `lats`, `lons`, `instants`, `unites` |
 | GET | `/meteo/trajectoires?source=prevision` | GeoJSON : une LineString par cellule (`phenomene`, `debut`, `fin`, `vitesse_kmh`, `cap_deg`, `rafale_max_kmh`, `points` horaires) |
 | POST | `/meteo/alertes` | `{source, consignations: [Element], niveau_min?}` → expositions et conséquences |
+| GET | `/meteo/impact?source=&datetime=` (ou `dans_h=`) `&reseau=tous\|htb\|hta` | Ouvrages menacés à cette heure, probabilité de déclenchement, clients sans courant, cellules présentes |
+| GET | `/meteo/impact/chronologie?source=&reseau=` | Heure par heure : ouvrages exposés, déclenchements et clients sans courant attendus |
 | GET | `/config/ui` | entrée `meteo` : libellés, couleurs et seuils des phénomènes |
 
 Exemple d'alerte :

@@ -73,6 +73,24 @@ class BTRepository:
                                  self._rows("SELECT ligne_id, pointe_kw, nb_clients_bt FROM poste_distribution"),
                                  self._rows("SELECT * FROM facteur_semaine_hta"))
 
+    def geometrie(self) -> dict[str, dict[str, Any]]:
+        """Tronçons avec leurs deux extrémités (lat, lon), leur longueur et leur pose (aérien ou non)."""
+        position = {p["id"]: (p["lat"], p["lon"]) for p in self._rows("SELECT id, lat, lon FROM poste_hta")}
+        lignes = self._rows("SELECT id, depart_id, origine, extremite, longueur_km, aerien, commune_insee, "
+                            "commune_nom, extremite_lat, extremite_lon FROM ligne_hta ORDER BY depart_id, ordre")
+        for lg in lignes:
+            if lg["extremite_lat"] is not None:
+                position[lg["extremite"]] = (lg["extremite_lat"], lg["extremite_lon"])
+        return {lg["id"]: {**lg, "a": position.get(lg["origine"]), "b": position.get(lg["extremite"])}
+                for lg in lignes}
+
+    def clients_par_poste_htb(self) -> dict[str, int]:
+        """Clients BT desservis sous chaque poste HTB (coupés si le poste HTB n'est plus alimenté)."""
+        return {r["poste_htb_id"]: int(r["clients"] or 0) for r in self._rows(
+            "SELECT ph.poste_htb_id, SUM(pd.nb_clients_bt) AS clients FROM poste_distribution pd "
+            "JOIN ligne_hta l ON l.id = pd.ligne_id JOIN depart_hta d ON d.id = l.depart_id "
+            "JOIN poste_hta ph ON ph.id = d.poste_hta_id GROUP BY ph.poste_htb_id")}
+
     def ligne(self, ligne_id: str) -> dict[str, Any] | None:
         lignes = self._rows("SELECT * FROM ligne_hta WHERE id = ?", (ligne_id,))
         return lignes[0] if lignes else None
