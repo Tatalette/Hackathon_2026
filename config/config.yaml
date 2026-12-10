@@ -195,6 +195,16 @@ meteo:
     vent_violent: {label: "Vent violent", color: "#5b8def"}
     orage: {label: "Orage", color: "#8e44ad"}
   # Scénario fictif pour la démo : une cellule orageuse traverse la Corse
+  # Probabilité de déclenchement des ouvrages (courbes de fragilité, voir core/meteo_risque.py).
+  # Paramètres PÉDAGOGIQUES, à calibrer sur l'historique d'incidents. Les câbles HTA souterrains ne
+  # sont sensibles ni au vent ni à la foudre.
+  fragilite:
+    facteur_grele: 2.0              # orage avec grêle : probabilité « foudre » multipliée
+    probabilite_min: 0.01           # en dessous (dans l'heure), l'ouvrage n'est pas listé
+    htb_ligne:  {rafale_50_kmh: 140, largeur_kmh: 12, p_max_km_h: 0.02, p_orage_km_h: 0.002}
+    htb_poste:  {rafale_50_kmh: 160, largeur_kmh: 12, p_max_km_h: 0.02, p_orage_km_h: 0.004,
+                 longueur_equivalente_km: 1.0}
+    hta_aerien: {rafale_50_kmh: 105, largeur_kmh: 10, p_max_km_h: 0.05, p_orage_km_h: 0.01}
   scenario:
     decalage_depart_h: 6        # départ = maintenant (arrondi à l'heure) + décalage
     duree_h: 18

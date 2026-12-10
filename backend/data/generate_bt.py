@@ -255,6 +255,7 @@ def generer_departs_et_lignes(postes_hta: list[dict], unites: dict[str, list[dic
                         "tension_kv": ps["tension_kv"], "annee_pose": annee, "ordre": j,
                         "commune_insee": c.code_insee,
                         "commune_nom": c.nom + (f" (quartier {u['quartier']})" if u["quartier"] else ""),
+                        "extremite_lat": round(u["lat"], 5), "extremite_lon": round(u["lon"], 5),
                         "_lat": u["lat"], "_lon": u["lon"],
                     }
                     lignes.append(t)

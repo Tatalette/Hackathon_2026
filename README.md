@@ -88,6 +88,8 @@ Détails dans [docs/base_de_donnees.md](docs/base_de_donnees.md).
 | GET | `/meteo/grille?source=prevision` | Météo horaire des 3 prochains jours sur une grille (affichage 2D/3D) |
 | GET | `/meteo/trajectoires?source=prevision` | Déplacement des orages et vents violents (GeoJSON) |
 | POST | `/meteo/alertes` | Postes et lignes exposés (orage, vent violent) et conséquences de leur perte |
+| GET | `/meteo/impact?source=prevision&datetime=…` | Ouvrages HTB et HTA menacés à cette heure : probabilité de déclenchement, clients sans courant |
+| GET | `/meteo/impact/chronologie?source=prevision` | Déclenchements et clients sans courant attendus, heure par heure |
 
 ### Alertes de surcharge par mail
 
@@ -131,6 +133,7 @@ backend/
     meteo.py         exposition météo des postes et lignes, suivi des cellules orageuses
     meteo_scenario.py  orage fictif de démonstration
     meteo_impact.py  conséquences réseau de la perte des ouvrages exposés
+    meteo_risque.py  probabilité de déclenchement sous le vent et les orages (courbes de fragilité)
   notifications/     mailer.py : mail texte + HTML, SMTP, repli en fichier .eml
   data/              db.py (schéma), importer.py (Excel -> SQLite), repository.py (requêtes),
                      parametres_lignes.py (réactances, capacités), meteo_open_meteo.py (prévisions)
