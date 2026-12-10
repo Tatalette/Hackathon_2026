@@ -4,7 +4,7 @@
  * postes, puis noms.
  */
 import { useMemo } from 'react';
-import type { EtatLigne, NetworkGeoJson, NetworkState, UiConfig } from '../types/api';
+import type { EtatLigne, NetworkGeoJson, NetworkState, StatutPoste, UiConfig } from '../types/api';
 import { hexToRgba, type Rgba } from '../utils/color';
 import { splitNetwork } from '../utils/network';
 import type { StationNames } from '../utils/placeNames';
@@ -62,12 +62,16 @@ export function useNetworkLayers(
 
     // Sans état (date pas encore choisie), tout est affiché « disponible » / « alimenté ».
     const etats = new Map<string, EtatLigne>(state?.lignes.map((l) => [l.id, l.etat]));
-    const alimentes = new Map(state?.postes.map((p) => [p.id, p.alimente]));
+    const statuts = new Map(state?.postes.map((p) => [p.id, p.statut]));
     const ligneColors = Object.fromEntries(
       Object.entries(config.states).map(([etat, entry]) => [etat, hexToRgba(entry.color)]),
     ) as Record<EtatLigne, Rgba>;
-    const posteOn = hexToRgba(config.poste_status.alimente.color);
-    const posteOff = hexToRgba(config.poste_status.non_alimente.color);
+    const posteColors = Object.fromEntries(
+      Object.entries(config.poste_status).map(([statut, entry]) => [
+        statut,
+        hexToRgba(entry.color),
+      ]),
+    ) as Record<StatutPoste, Rgba>;
     const etatOf = (id: string): EtatLigne => etats.get(id) ?? 'disponible';
     const stateKey = state?.datetime ?? null;
 
@@ -93,7 +97,7 @@ export function useNetworkLayers(
       }),
       createPostesLayer({
         postes: split.postes,
-        getColor: (d) => (alimentes.get(d.properties.id) === false ? posteOff : posteOn),
+        getColor: (d) => posteColors[statuts.get(d.properties.id) ?? 'alimente'],
         visible: visible.postes,
         stateKey,
         terrain,

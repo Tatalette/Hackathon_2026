@@ -23,7 +23,7 @@ interface Row {
 }
 
 /** Ordre d'affichage : les états les plus graves d'abord. */
-const ETAT_ORDER: EtatLigne[] = ['indisponible', 'consigne', 'special', 'disponible'];
+const ETAT_ORDER: EtatLigne[] = ['indisponible', 'consigne', 'fictif', 'special', 'disponible'];
 
 /**
  * État de chaque ligne à la date choisie sur la timeline : synthèse, lignes hors service en tête,
@@ -60,6 +60,7 @@ export function LignesPanel({ config, lignes, names, state }: LignesPanelProps) 
     const c: Record<EtatLigne, number> = {
       indisponible: 0,
       consigne: 0,
+      fictif: 0,
       special: 0,
       disponible: 0,
     };
@@ -202,7 +203,12 @@ interface LigneListProps {
   onClick: (row: Row) => void;
 }
 
-const ORIGINE_SHORT = { serie: 'série', evenement: 'planifiée', fictif: 'simulée' } as const;
+const ORIGINE_SHORT = {
+  serie: 'série',
+  evenement: 'planifiée',
+  manuel: 'enregistrée',
+  fictif: 'simulée',
+} as const;
 
 function LigneList({ rows, config, selected, onHover, onClick }: LigneListProps) {
   return (

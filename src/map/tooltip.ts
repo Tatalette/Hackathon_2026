@@ -11,6 +11,7 @@ const escape = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCode
 const ORIGINE_LABELS = {
   serie: 'série horaire',
   evenement: 'indisponibilité planifiée',
+  manuel: 'consignation enregistrée',
   fictif: 'consignation simulée',
 } as const;
 
@@ -44,8 +45,7 @@ export function createTooltip(
 
     if (layer.id === 'postes') {
       const { id, is_source } = (object as PosteFeature).properties;
-      const alimente = postes.get(id)?.alimente ?? true;
-      const status = config.poste_status[alimente ? 'alimente' : 'non_alimente'];
+      const status = config.poste_status[postes.get(id)?.statut ?? 'alimente'];
       return wrap(
         `<strong>${escape(stationLabel(id, names))}</strong>` +
           `<span class="map-tooltip__state"><i style="background:${escape(status.color)}"></i>${escape(status.label)}</span>` +

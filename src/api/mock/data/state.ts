@@ -35,7 +35,7 @@ export function buildMockState(datetime: string | null): NetworkState {
     datetime,
     source,
     lignes,
-    postes: MOCK_REFERENCE.postes.map((p) => ({ id: p.id, alimente: true })),
+    postes: MOCK_REFERENCE.postes.map((p) => ({ id: p.id, alimente: true, statut: 'alimente' })),
   };
 }
 

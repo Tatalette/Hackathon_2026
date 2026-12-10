@@ -21,12 +21,12 @@ export interface UiEntry {
 }
 
 /** États possibles d'une ligne (clés fournies par le backend). */
-export type EtatLigne = 'disponible' | 'consigne' | 'indisponible' | 'special';
+export type EtatLigne = 'disponible' | 'consigne' | 'indisponible' | 'special' | 'fictif';
 
 /** Statut d'alimentation d'un poste. */
 export type StatutPoste = 'alimente' | 'risque_n1' | 'non_alimente';
 
-export type StatutSecours = 'total' | 'partiel' | 'nul';
+export type StatutSecours = 'total' | 'partiel' | 'nul' | 'inconnu';
 
 export type NiveauAlerte = 'critique' | 'majeur' | 'info';
 
@@ -37,6 +37,20 @@ export interface UiConfig {
   alert_levels: Record<NiveauAlerte, UiEntry>;
   /** Seuils numériques nommés (ex. `transit_fort_mw`). */
   thresholds: Record<string, number>;
+  meteo: MeteoUiConfig;
+}
+
+export type PhenomeneMeteo = 'vent_violent' | 'orage';
+
+export interface MeteoUiConfig {
+  phenomenes: Record<PhenomeneMeteo, UiEntry>;
+  seuils: {
+    rafales_kmh: { vigilance: number; critique: number };
+    codes_orage: number[];
+    codes_orage_critique: number[];
+    cape_orage_jkg: number;
+    pluie_orage_mm: number;
+  };
 }
 
 /* ------------------------------------------------------------------ */
@@ -92,8 +106,11 @@ export interface Element {
 /** Série de données d'où provient l'état : historique (2025) ou prévision (2027). */
 export type SourceSerie = 'histo' | 'prev';
 
-/** D'où vient l'état d'une ligne : la série horaire, un événement planifié ou une consignation fictive. */
-export type OrigineEtat = 'serie' | 'evenement' | 'fictif';
+/**
+ * D'où vient l'état d'une ligne : la série horaire, un événement planifié, une consignation
+ * enregistrée à la main ou une consignation fictive (simulation).
+ */
+export type OrigineEtat = 'serie' | 'evenement' | 'manuel' | 'fictif';
 
 export interface Contrainte {
   numero: number;
@@ -112,6 +129,8 @@ export interface LigneState {
 export interface PosteState {
   id: string;
   alimente: boolean;
+  /** Alimenté, alimenté mais coupé à la prochaine perte (`risque_n1`), ou non alimenté. */
+  statut: StatutPoste;
 }
 
 export interface NetworkState {
