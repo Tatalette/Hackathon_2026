@@ -53,7 +53,6 @@ body,
   --courant-largeur: 360px;
   /* Écart entre la timeline et les colonnes de widgets. */
   --widget-ecart: 28px;
-  --timeline-largeur-max: 960px;
 }
 
 .app-header {
@@ -352,7 +351,7 @@ fieldset.panel > legend.panel__title ~ * {
 }
 
 /* ------------------------------------------------------------------ */
-/* Timeline : carte flottante en bas de la carte                       */
+/* Timeline : barre posée sur le bas de la carte                       */
 /* ------------------------------------------------------------------ */
 
 /* Les contrôles MapLibre du bas (échelle, attribution) remontent au-dessus de la timeline. */
@@ -373,31 +372,40 @@ fieldset.panel > legend.panel__title ~ * {
 .timeline {
   --tl-accent: var(--accent);
   --tl-accent-soft: rgb(21 101 192 / 14%);
-  --tl-track: #e3e8ee;
+  --tl-track: rgb(255 255 255 / 28%);
+
+  /* Sur la carte : textes clairs, ombrés pour rester lisibles sur tous les fonds. */
+  --tl-on-map: rgb(255 255 255 / 92%);
+  --tl-on-map-muted: rgb(255 255 255 / 72%);
+  --tl-text-shadow: 0 1px 2px rgb(0 0 0 / 70%);
 
   position: absolute;
-  /* Ancrée en bas, centrée entre les widgets de gauche et le chat, largeur limitée. */
+  /* Ancrée en bas, entre les widgets de gauche et le chat, sans cadre. */
   left: var(--gauche);
   right: var(--droite);
-  max-width: var(--timeline-largeur-max);
-  margin-inline: auto;
-  bottom: var(--widget-marge);
+  bottom: 0;
   z-index: 2;
   transition:
     left 0.2s ease,
     right 0.2s ease;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 12px 16px 14px;
-  background: rgb(255 255 255 / 92%);
-  backdrop-filter: blur(10px) saturate(1.4);
-  border: 1px solid rgb(216 221 227 / 80%);
-  border-radius: 14px;
-  box-shadow:
-    0 10px 30px rgb(15 30 50 / 14%),
-    0 2px 6px rgb(15 30 50 / 8%);
+  gap: 8px;
+  padding: 36px 20px 10px;
+  /* Pas de fenêtre : un simple dégradé sombre depuis le bas pour détacher la barre. */
+  background: linear-gradient(
+    to top,
+    rgb(8 18 32 / 82%) 0%,
+    rgb(8 18 32 / 55%) 55%,
+    rgb(8 18 32 / 0%) 100%
+  );
   user-select: none;
+  /* Le haut du dégradé laisse passer la souris vers la carte. */
+  pointer-events: none;
+}
+
+.timeline > * {
+  pointer-events: auto;
 }
 
 .timeline[data-serie='prev'] {
@@ -416,85 +424,13 @@ fieldset.panel > legend.panel__title ~ * {
   flex: 1;
 }
 
-.timeline__now {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  min-width: 0;
-}
-
-.timeline__date {
-  display: inline-block;
-  font-size: 15px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.timeline__date::first-letter {
-  text-transform: uppercase;
-}
-
-.timeline__hour {
-  padding: 1px 7px;
-  border-radius: 6px;
-  background: var(--tl-accent-soft);
-  color: var(--tl-accent);
-  font-size: 14px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
-/* Heure avec ses flèches ‹ 12:00 ›. */
-.hour-select {
-  display: inline-flex;
-  align-items: center;
-  gap: 1px;
-  align-self: center;
-}
-
-.hour-select__arrow {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 24px;
-  padding: 0;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-  transition:
-    background 0.12s ease,
-    color 0.12s ease;
-}
-
-.hour-select__arrow svg {
-  width: 14px;
-  height: 14px;
-}
-
-.hour-select__arrow:hover:not(:disabled) {
-  background: var(--tl-accent-soft);
-  color: var(--tl-accent);
-}
-
-.hour-select__arrow:disabled {
-  opacity: 0.3;
-  cursor: not-allowed;
-}
-
-.hour-select__arrow:focus-visible {
-  outline: 2px solid var(--tl-accent);
-  outline-offset: 1px;
-}
-
-/* Boutons segmentés (série, zoom). */
+/* Boutons segmentés (pas de lecture). */
 .timeline .segmented {
   display: inline-flex;
   padding: 3px;
   gap: 2px;
-  background: #eef1f5;
+  background: rgb(10 20 35 / 55%);
+  border: 1px solid rgb(255 255 255 / 14%);
   border-radius: 9px;
 }
 
@@ -506,7 +442,7 @@ fieldset.panel > legend.panel__title ~ * {
   border: 0;
   border-radius: 7px;
   background: transparent;
-  color: var(--muted);
+  color: var(--tl-on-map-muted);
   font: inherit;
   font-weight: 500;
   cursor: pointer;
@@ -517,7 +453,7 @@ fieldset.panel > legend.panel__title ~ * {
 }
 
 .timeline .segmented__item:hover {
-  color: var(--text);
+  color: #fff;
 }
 
 .timeline .segmented__item[aria-checked='true'] {
@@ -526,29 +462,12 @@ fieldset.panel > legend.panel__title ~ * {
   box-shadow: 0 1px 3px rgb(15 30 50 / 14%);
 }
 
-.timeline .segmented__item--histo[aria-checked='true'] .segmented__year {
-  color: var(--accent);
-}
-
-.timeline .segmented__item--prev[aria-checked='true'] .segmented__year {
-  color: #6a3fb5;
-}
-
-.timeline .segmented__year {
-  font-size: 12px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
 .timeline .segmented--small .segmented__item {
   padding: 4px 9px;
   font-size: 12px;
 }
 
-.timeline .segmented__item:focus-visible,
-.icon-button:focus-visible,
-.timeline__play:focus-visible,
-.ruler:focus-visible {
+.timeline .segmented__item:focus-visible {
   outline: 2px solid var(--tl-accent);
   outline-offset: 2px;
 }
@@ -595,254 +514,6 @@ fieldset.panel > legend.panel__title ~ * {
   }
 }
 
-/* Ligne du bas : boutons de lecture + règle. */
-.timeline__bottom {
-  display: flex;
-  align-items: flex-end;
-  gap: 16px;
-}
-
-.timeline__controls {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding-bottom: 14px;
-}
-
-.icon-button,
-.timeline__play {
-  display: inline-grid;
-  place-items: center;
-  border: 0;
-  cursor: pointer;
-  transition:
-    background 0.15s ease,
-    color 0.15s ease,
-    transform 0.1s ease;
-}
-
-.icon-button {
-  width: 28px;
-  height: 28px;
-  border-radius: 7px;
-  background: transparent;
-  color: var(--muted);
-}
-
-.icon-button:hover {
-  background: #eef1f5;
-  color: var(--text);
-}
-
-.timeline__play {
-  width: 36px;
-  height: 36px;
-  margin: 0 4px;
-  border-radius: 50%;
-  background: var(--tl-accent);
-  color: #fff;
-  box-shadow: 0 3px 10px var(--tl-accent-soft);
-}
-
-.timeline__play:hover {
-  transform: scale(1.06);
-}
-
-.icon-button:active,
-.timeline__play:active {
-  transform: scale(0.94);
-}
-
-/* Règle graduée. */
-.ruler {
-  position: relative;
-  height: 54px;
-  margin: 0 6px;
-  cursor: pointer;
-  touch-action: none;
-  border-radius: 4px;
-}
-
-.timeline[data-serie='prev'] .ruler {
-  /* Hachures légères : on regarde une prévision, pas un historique. */
-  background: repeating-linear-gradient(-45deg, transparent 0 6px, rgb(106 63 181 / 5%) 6px 12px);
-}
-
-.ruler__track {
-  position: absolute;
-  top: 8px;
-  left: 0;
-  right: 0;
-  height: 4px;
-  border-radius: 2px;
-  background: var(--tl-track);
-  overflow: hidden;
-}
-
-/* Plage du timelapse, entre le point d'entrée et le point de sortie. */
-.ruler__range {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  background: var(--tl-accent);
-  opacity: 0.75;
-}
-
-.ruler__band {
-  position: absolute;
-  top: 4px;
-  bottom: 0;
-  border-radius: 4px;
-  background: var(--tl-accent-soft);
-  pointer-events: none;
-}
-
-.ruler__mark {
-  position: absolute;
-  top: 6px;
-  bottom: 0;
-  width: 18px;
-  margin-left: -9px;
-  cursor: ew-resize;
-  touch-action: none;
-  z-index: 1;
-}
-
-.ruler__mark::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  bottom: 12px;
-  left: 8px;
-  width: 2px;
-  background: var(--tl-accent);
-  opacity: 0.6;
-}
-
-.ruler__flag {
-  position: absolute;
-  bottom: 0;
-  left: 1px;
-  width: 16px;
-  height: 15px;
-  border-radius: 4px;
-  background: var(--tl-accent);
-  color: #fff;
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 15px;
-  text-align: center;
-  box-shadow: 0 1px 3px rgb(15 30 50 / 25%);
-  transition: transform 0.12s ease;
-}
-
-.ruler__mark:hover .ruler__flag {
-  transform: scale(1.15);
-}
-
-.ruler__tick {
-  position: absolute;
-  top: 14px;
-  width: 1px;
-  background: #b4bdc7;
-  pointer-events: none;
-}
-
-.ruler__tick--minor {
-  height: 5px;
-}
-
-.ruler__tick--medium {
-  height: 8px;
-}
-
-.ruler__tick--major {
-  height: 13px;
-  background: #7d8893;
-}
-
-.ruler__label {
-  position: absolute;
-  top: 14px;
-  left: 4px;
-  color: var(--muted);
-  font-size: 11px;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-
-.ruler__thumb,
-.ruler__ghost {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 0;
-  pointer-events: none;
-}
-
-.ruler__thumb::before {
-  content: '';
-  position: absolute;
-  top: 10px;
-  bottom: 2px;
-  left: -1px;
-  width: 2px;
-  border-radius: 1px;
-  background: var(--tl-accent);
-}
-
-.ruler__ghost::before {
-  content: '';
-  position: absolute;
-  top: 4px;
-  bottom: 2px;
-  left: 0;
-  border-left: 1px dashed #8a96a3;
-}
-
-.ruler__knob {
-  position: absolute;
-  top: 2px;
-  left: -8px;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: #fff;
-  border: 3px solid var(--tl-accent);
-  box-shadow: 0 2px 6px rgb(15 30 50 / 25%);
-  transition: transform 0.12s ease;
-}
-
-.ruler:hover .ruler__knob,
-.ruler--dragging .ruler__knob {
-  transform: scale(1.15);
-}
-
-.ruler--dragging {
-  cursor: grabbing;
-}
-
-.ruler__bubble {
-  position: absolute;
-  bottom: calc(100% + 6px);
-  left: 0;
-  transform: translateX(-50%);
-  padding: 3px 8px;
-  border-radius: 6px;
-  background: #1d2329;
-  color: #fff;
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-  box-shadow: 0 4px 12px rgb(15 30 50 / 25%);
-}
-
-.ruler__bubble--ghost {
-  background: rgb(29 35 41 / 75%);
-  font-weight: 500;
-}
-
 /* Messages sous la timeline. */
 .timeline__message {
   margin: 0;
@@ -851,83 +522,9 @@ fieldset.panel > legend.panel__title ~ * {
   font-size: 12px;
 }
 
-.timeline__message--warn {
-  background: var(--warn-bg);
-  color: var(--warn-text);
-}
-
 .timeline__message--error {
   background: #fdecea;
   color: #8e1b1b;
-}
-
-/* ------------------------------------------------------------------ */
-/* Timeline réduite                                                    */
-/* ------------------------------------------------------------------ */
-
-.timeline--compact {
-  /* Centrée dans l'espace libre entre les deux colonnes de widgets. */
-  left: calc((var(--gauche) + 100% - var(--droite)) / 2);
-  right: auto;
-  margin-inline: 0;
-  transform: translateX(-50%);
-  max-width: calc(100% - var(--gauche) - var(--droite));
-  gap: 0;
-  padding: 8px 12px 10px;
-}
-
-.timeline--compact .timeline__top {
-  flex-wrap: nowrap;
-  gap: 12px;
-}
-
-.timeline--compact .timeline__controls {
-  padding-bottom: 0;
-}
-
-.timeline--compact .timeline__play {
-  width: 30px;
-  height: 30px;
-  margin: 0 2px;
-}
-
-.timeline--compact .timeline__date {
-  font-size: 14px;
-}
-
-.serie-badge {
-  padding: 2px 8px;
-  border-radius: 6px;
-  background: var(--tl-accent-soft);
-  color: var(--tl-accent);
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-/* Fine barre de progression dans la période, cliquable. */
-.timeline__progress {
-  position: absolute;
-  left: 14px;
-  right: 14px;
-  bottom: 4px;
-  height: 3px;
-  border-radius: 2px;
-  background: var(--tl-track);
-  cursor: pointer;
-}
-
-.timeline__progress::before {
-  /* Zone cliquable plus haute que le trait visible. */
-  content: '';
-  position: absolute;
-  inset: -5px 0;
-}
-
-.timeline__progress-fill {
-  height: 100%;
-  border-radius: inherit;
-  background: var(--tl-accent);
 }
 
 /* ------------------------------------------------------------------ */
@@ -1217,125 +814,15 @@ fieldset.panel > legend.panel__title ~ * {
   color: #b9c3cd;
 }
 
-/* ------------------------------------------------------------------ */
-/* Timeline : comportement de fenêtre                                  */
-/* ------------------------------------------------------------------ */
-
-.timeline {
-  padding-top: 22px;
-}
-
-.timeline--compact {
-  padding-top: 20px;
-}
-
-/* Barre de titre : poignée de déplacement au centre, boutons à droite. */
-.timeline__chrome {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 22px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 14px 14px 0 0;
-  cursor: grab;
-  touch-action: none;
-}
-
-.timeline[data-active='move'] .timeline__chrome {
-  cursor: grabbing;
-}
-
-.timeline__grip {
-  width: 36px;
-  height: 4px;
-  border-radius: 2px;
-  background: #c7cfd8;
-  transition:
-    background 0.15s ease,
-    width 0.15s ease;
-}
-
-.timeline__chrome:hover .timeline__grip,
-.timeline[data-active='move'] .timeline__grip {
-  width: 48px;
-  background: var(--tl-accent);
-}
-
-.timeline__chrome-actions {
-  position: absolute;
-  top: 2px;
-  right: 6px;
-  display: flex;
-  gap: 2px;
-}
-
-.icon-button--small {
-  width: 22px;
-  height: 20px;
-  border-radius: 5px;
-}
-
-.icon-button--small svg {
-  width: 14px;
-  height: 14px;
-}
-
-/* Fenêtre déplacée : ombre plus marquée, comme une fenêtre au premier plan. */
-.timeline[data-floating] {
-  box-shadow:
-    0 18px 40px rgb(15 30 50 / 20%),
-    0 3px 8px rgb(15 30 50 / 10%);
-}
-
-.timeline[data-active] {
-  transition: none;
-  user-select: none;
-}
-
-/* Poignées de redimensionnement sur les bords gauche et droit. */
-.timeline__resize {
-  position: absolute;
-  top: 14px;
-  bottom: 14px;
-  width: 10px;
-  cursor: ew-resize;
-  touch-action: none;
-  z-index: 1;
-}
-
-.timeline__resize--w {
-  left: -5px;
-}
-
-.timeline__resize--e {
-  right: -5px;
-}
-
-.timeline__resize::after {
-  content: '';
-  position: absolute;
-  top: 50%;
-  left: 3px;
-  width: 4px;
-  height: 28px;
-  margin-top: -14px;
-  border-radius: 2px;
-  background: var(--tl-accent);
-  opacity: 0;
-  transition: opacity 0.15s ease;
-}
-
-.timeline__resize:hover::after,
-.timeline[data-active='resize'] .timeline__resize::after {
-  opacity: 0.5;
-}
-
-/* La fenêtre peut être étroite : le contenu passe à la ligne proprement. */
-.timeline__top {
-  row-gap: 8px;
+/* Badge « Prévision » quand la date choisie tombe dans la série prévisionnelle. */
+.timeline__badge {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #6a3fb5;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
 }
 
 .map-tooltip strong em {
@@ -1350,74 +837,6 @@ fieldset.panel > legend.panel__title ~ * {
 .map-tooltip__id {
   color: #8d99a5 !important;
   font-size: 10px;
-}
-
-/* ------------------------------------------------------------------ */
-/* Timeline : onglets « Date » / « Timelapse »                         */
-/* ------------------------------------------------------------------ */
-
-.timeline__tabs {
-  display: inline-flex;
-  gap: 2px;
-  padding-right: 12px;
-  border-right: 1px solid var(--border);
-}
-
-.timeline__tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 5px 10px;
-  border: 0;
-  border-radius: 7px;
-  background: transparent;
-  color: var(--muted);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  transition:
-    background 0.15s ease,
-    color 0.15s ease;
-}
-
-.timeline__tab svg {
-  width: 14px;
-  height: 14px;
-}
-
-.timeline__tab:hover {
-  background: #eef1f5;
-  color: var(--text);
-}
-
-.timeline__tab[aria-selected='true'] {
-  background: var(--tl-accent-soft);
-  color: var(--tl-accent);
-}
-
-.timeline__tab:focus-visible {
-  outline: 2px solid var(--tl-accent);
-  outline-offset: 2px;
-}
-
-/* ------------------------------------------------------------------ */
-/* Sélecteur année / mois / jour                                       */
-/* ------------------------------------------------------------------ */
-
-.timeline__bottom--date {
-  align-items: center;
-}
-
-.timeline__controls--stack {
-  flex-direction: column;
-  gap: 4px;
-  padding-bottom: 0;
-}
-
-.timeline__controls--stack > div {
-  display: flex;
-  gap: 2px;
 }
 
 .date-picker {
@@ -1800,118 +1219,6 @@ fieldset.panel > legend.panel__title ~ * {
   outline-offset: 1px;
 }
 
-/* ------------------------------------------------------------------ */
-/* Timelapse : point d'entrée, point de sortie, pas de lecture          */
-/* ------------------------------------------------------------------ */
-
-.timeline__lapse {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.timeline__lapse-bar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.timeline__lapse-arrow {
-  color: var(--muted);
-}
-
-.timeline__lapse-caption {
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
-.timeline__link {
-  padding: 2px 4px;
-  border: 0;
-  background: transparent;
-  color: var(--tl-accent);
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.timeline__link:hover {
-  text-decoration: underline;
-}
-
-.mark-field {
-  position: relative;
-}
-
-.mark-field__button {
-  display: inline-flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 1px;
-  min-width: 104px;
-  padding: 4px 10px;
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  background: #fff;
-  color: var(--text);
-  font: inherit;
-  cursor: pointer;
-  transition:
-    border-color 0.12s ease,
-    background 0.12s ease;
-}
-
-.mark-field__button:hover,
-.mark-field__button[aria-expanded='true'] {
-  border-color: var(--tl-accent);
-  background: var(--tl-accent-soft);
-}
-
-.mark-field__button:focus-visible {
-  outline: 2px solid var(--tl-accent);
-  outline-offset: 1px;
-}
-
-.mark-field__caption {
-  color: var(--muted);
-  font-size: 10px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
-.mark-field__value {
-  font-size: 13px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
-.mark-field__popover {
-  position: absolute;
-  bottom: calc(100% + 8px);
-  left: 0;
-  z-index: 4;
-  display: flex;
-  width: min(560px, 80vw);
-  padding: 12px 14px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: #fff;
-  box-shadow: 0 12px 30px rgb(15 30 50 / 18%);
-  animation: popover-up 0.14s ease-out;
-}
-
-@keyframes popover-up {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-}
-
 /* Bouton « Aujourd'hui ». */
 .timeline__today {
   display: inline-flex;
@@ -1962,6 +1269,302 @@ fieldset.panel > legend.panel__title ~ * {
 
 .month-slider--dragging .month-slider__track {
   cursor: grabbing;
+}
+
+/* ------------------------------------------------------------------ */
+/* Barre de la timeline : Précédent, Lecture, date, heures, Suivant     */
+/* ------------------------------------------------------------------ */
+
+.timeline__bar {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.bar-button {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 64px;
+}
+
+.bar-button__round {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid rgb(255 255 255 / 18%);
+  border-radius: 50%;
+  background: rgb(10 20 35 / 70%);
+  color: #fff;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 30%);
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease,
+    transform 0.1s ease;
+}
+
+.bar-button__round svg {
+  width: 18px;
+  height: 18px;
+}
+
+.bar-button__round:hover:not(:disabled) {
+  border-color: rgb(255 255 255 / 45%);
+  background: rgb(10 20 35 / 88%);
+}
+
+.bar-button__round:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+.bar-button__round:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.bar-button__round--play {
+  border-color: var(--tl-accent);
+  background: var(--tl-accent);
+  color: #fff;
+}
+
+.bar-button__round--play:hover:not(:disabled) {
+  background: var(--tl-accent);
+  color: #fff;
+  filter: brightness(1.1);
+}
+
+.bar-button__round:focus-visible,
+.date-button__pill:focus-visible {
+  outline: 2px solid var(--tl-accent);
+  outline-offset: 2px;
+}
+
+.bar-button__caption {
+  color: var(--tl-on-map);
+  text-shadow: var(--tl-text-shadow);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+/* Bouton de date et son sélecteur, ouvert vers le haut. */
+.date-button {
+  position: relative;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.date-button__pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 14px 0 18px;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: #fff;
+  color: var(--tl-accent);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 1px 3px rgb(15 30 50 / 10%);
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease;
+}
+
+.date-button__pill svg {
+  width: 16px;
+  height: 16px;
+  transform: rotate(180deg);
+  transition: transform 0.15s ease;
+}
+
+.date-button__pill[aria-expanded='true'] svg {
+  transform: none;
+}
+
+.date-button__pill:hover,
+.date-button__pill[aria-expanded='true'] {
+  border-color: var(--tl-accent);
+  background: var(--tl-accent-soft);
+}
+
+.date-button__popover {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(580px, 80vw);
+  padding: 12px 14px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 12px 30px rgb(15 30 50 / 18%);
+  animation: popover-up 0.14s ease-out;
+}
+
+.date-button__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+@keyframes popover-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+/* Règle des 24 heures du jour. */
+.hour-slider {
+  flex: 1;
+  min-width: 0;
+  padding: 0 18px;
+}
+
+.hour-slider__track {
+  position: relative;
+  height: 40px;
+  cursor: pointer;
+  touch-action: none;
+  outline: 0;
+}
+
+.hour-slider__rail {
+  position: absolute;
+  top: 17px;
+  left: 0;
+  right: 0;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--tl-track);
+}
+
+.hour-slider__tick {
+  position: absolute;
+  top: 25px;
+  width: 1px;
+  height: 6px;
+  background: rgb(255 255 255 / 55%);
+  pointer-events: none;
+}
+
+.hour-slider__tick--major {
+  height: 12px;
+  background: rgb(255 255 255 / 85%);
+}
+
+.hour-slider__tick--off {
+  opacity: 0.3;
+}
+
+.hour-slider__thumb {
+  position: absolute;
+  top: 12px;
+  width: 16px;
+  height: 16px;
+  margin-left: -8px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: var(--tl-accent);
+  box-shadow: 0 1px 4px rgb(15 30 50 / 35%);
+  pointer-events: none;
+  transition:
+    left 0.18s ease,
+    transform 0.12s ease;
+}
+
+.hour-slider--dragging .hour-slider__thumb {
+  transition: transform 0.12s ease;
+}
+
+.hour-slider__track:hover .hour-slider__thumb,
+.hour-slider--dragging .hour-slider__thumb {
+  transform: scale(1.15);
+}
+
+.hour-slider__track:focus-visible .hour-slider__thumb {
+  outline: 2px solid var(--tl-accent);
+  outline-offset: 2px;
+}
+
+.hour-slider--dragging .hour-slider__track {
+  cursor: grabbing;
+}
+
+.hour-slider__bubble {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 50%;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--tl-accent);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.hour-slider__labels {
+  position: relative;
+  height: 18px;
+}
+
+.hour-slider__label {
+  position: absolute;
+  top: 0;
+  padding: 0 3px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--tl-on-map);
+  font: inherit;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-shadow: var(--tl-text-shadow);
+  cursor: pointer;
+  transform: translateX(-50%);
+  transition:
+    background 0.12s ease,
+    color 0.12s ease;
+}
+
+.hour-slider__label:hover:not(:disabled) {
+  background: rgb(255 255 255 / 18%);
+  color: #fff;
+}
+
+.hour-slider__label[aria-pressed='true'] {
+  color: #fff;
+  font-weight: 700;
+}
+
+.hour-slider__label:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
 }
 
 /* Interface masquée (œil) : contrôles de navigation et d'échelle retirés ; l'attribution

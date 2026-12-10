@@ -21,16 +21,6 @@ export const LAYER_LABELS: Record<LayerKey, string> = {
 
 export type ViewMode = '2d' | '3d';
 
-/** Onglet de la timeline : choix d'une date précise, ou défilement continu (timelapse). */
-export type TimelineMode = 'date' | 'timelapse';
-
-/** Position libre de la timeline dans la zone carte (px) ; `width` nul : largeur automatique. */
-export interface WindowGeometry {
-  left: number;
-  top: number;
-  width: number | null;
-}
-
 interface UiState {
   visibleLayers: Record<LayerKey, boolean>;
   toggleLayer: (key: LayerKey) => void;
@@ -46,13 +36,6 @@ interface UiState {
   /** Date-heure consultée sur la timeline ; `null` tant que la période n'est pas connue. */
   datetime: IsoDateTime | null;
   setDatetime: (datetime: IsoDateTime) => void;
-  timelineCollapsed: boolean;
-  setTimelineCollapsed: (collapsed: boolean) => void;
-  timelineMode: TimelineMode;
-  setTimelineMode: (mode: TimelineMode) => void;
-  /** `null` : timeline ancrée en bas de la carte (position par défaut). */
-  timelineGeometry: WindowGeometry | null;
-  setTimelineGeometry: (geometry: WindowGeometry | null) => void;
 
   /** Ligne sélectionnée (clic dans la liste ou sur la carte) : mise en évidence durable. */
   selectedLigne: string | null;
@@ -93,10 +76,7 @@ interface UiState {
 }
 
 /** Réglages retenus d'une visite à l'autre (voir `partialize`). */
-type PersistedUi = Pick<
-  UiState,
-  'timelineCollapsed' | 'timelineMode' | 'timelineGeometry' | 'courantOpen' | 'widgetsOpen'
->;
+type PersistedUi = Pick<UiState, 'courantOpen' | 'widgetsOpen'>;
 
 export const useUiStore = create<UiState>()(
   persist(
@@ -115,12 +95,6 @@ export const useUiStore = create<UiState>()(
 
       datetime: null,
       setDatetime: (datetime) => set({ datetime }),
-      timelineCollapsed: false,
-      setTimelineCollapsed: (timelineCollapsed) => set({ timelineCollapsed }),
-      timelineMode: 'date',
-      setTimelineMode: (timelineMode) => set({ timelineMode }),
-      timelineGeometry: null,
-      setTimelineGeometry: (timelineGeometry) => set({ timelineGeometry }),
 
       selectedLigne: null,
       hoveredLigne: null,
@@ -153,19 +127,19 @@ export const useUiStore = create<UiState>()(
       setFiltre: (filtre) => set({ filtre }),
     }),
     {
-      // Seules la disposition de la timeline et l'ouverture des panneaux sont retenues.
+      // Seule l'ouverture des panneaux est retenue d'une visite à l'autre.
       name: 'htb-corse-ui',
-      // v1 : mise en page plein écran ; une position de timeline enregistrée avant ne
-      // correspond plus (elle passerait sous les widgets), on la remet ancrée en bas.
-      version: 1,
-      migrate: (persisted) => ({
-        ...(persisted as PersistedUi),
-        timelineGeometry: null,
-      }),
+      // v2 : la timeline n'est plus une fenêtre ; on oublie sa disposition enregistrée
+      // (position, réduction, onglet) et on ne garde que l'ouverture des panneaux.
+      version: 2,
+      migrate: (persisted) => {
+        const { courantOpen, widgetsOpen } = (persisted ?? {}) as Partial<PersistedUi>;
+        return {
+          ...(courantOpen === undefined ? {} : { courantOpen }),
+          ...(widgetsOpen === undefined ? {} : { widgetsOpen }),
+        };
+      },
       partialize: (state) => ({
-        timelineCollapsed: state.timelineCollapsed,
-        timelineMode: state.timelineMode,
-        timelineGeometry: state.timelineGeometry,
         courantOpen: state.courantOpen,
         widgetsOpen: state.widgetsOpen,
       }),
