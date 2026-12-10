@@ -14,7 +14,7 @@ const API_URL = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
 export const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true';
 
 export interface RequestOptions {
-  method?: 'GET' | 'POST';
+  method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
   body?: unknown;
   signal?: AbortSignal;
 }

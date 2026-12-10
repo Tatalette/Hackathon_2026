@@ -8,12 +8,14 @@ import { useMemo } from 'react';
 import type {
   EtatLigne,
   LigneFeature,
+  LigneHtaFeature,
   NetworkGeoJson,
   NetworkState,
   PosteFeature,
   StatutPoste,
   UiConfig,
 } from '../types/api';
+import { useGroupesElectrogenes, useHtaGeometrie } from '../api/queries';
 import { hexToRgba, type Rgba } from '../utils/color';
 import { splitNetwork } from '../utils/network';
 import type { StationNames } from '../utils/placeNames';
@@ -22,8 +24,10 @@ import { BASEMAPS } from './basemaps';
 import { calendrierApparition } from './apparition';
 import { couleurTension, couleurVent } from './colorModes';
 import { LABEL_THEMES } from './labelTheme';
+import { createGroupesElecLayer } from './layers/groupesElecLayer';
 import { createInterconnexionsLayer } from './layers/interconnexionsLayer';
 import { createLignesHaloLayer, createLignesLayer } from './layers/lignesLayer';
+import { createLignesHtaLayer } from './layers/lignesHtaLayer';
 import { createNomsLayer } from './layers/nomsLayer';
 import { createPlacesLayers } from './layers/placesLayers';
 import { createPostesLayer } from './layers/postesLayer';
@@ -66,6 +70,12 @@ export function useNetworkLayers(
   const filtre = useUiStore((s) => s.filtre);
   const viewMode = useUiStore((s) => s.viewMode);
   const split = useMemo(() => (network ? splitNetwork(network) : null), [network]);
+  const htaGeo = useHtaGeometrie();
+  const groupesElec = useGroupesElectrogenes();
+  const htaLignes = useMemo(
+    () => (htaGeo.data?.features ?? []) as LigneHtaFeature[],
+    [htaGeo.data],
+  );
 
   // Apparition en toile au premier affichage et à chaque bascule 2D ⇄ 3D (y compris quand le
   // relief arrive et que les lignes passent du plat au profil du terrain).
@@ -193,6 +203,8 @@ export function useNetworkLayers(
         echelleKey: t,
       }),
       createNomsLayer({ postes: postesVus, names, theme, visible: visible.noms, terrain }),
+      createLignesHtaLayer({ lignes: htaLignes, visible: visible.lignesHta, terrain }),
+      createGroupesElecLayer({ groupes: groupesElec.data ?? [], visible: visible.groupesElec, terrain }),
     ];
   }, [
     split,
@@ -210,5 +222,7 @@ export function useNetworkLayers(
     rafales,
     calendrier,
     t,
+    htaLignes,
+    groupesElec.data,
   ]);
 }

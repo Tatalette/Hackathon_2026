@@ -2,6 +2,8 @@
  * Une fonction par endpoint du backend. Aucune logique : seulement le chemin et le type de réponse.
  */
 import type {
+  GroupeElectrogene,
+  HtaGeoJson,
   IsoDateTime,
   MeteoGrille,
   NetworkGeoJson,
@@ -26,4 +28,14 @@ export const api = {
       `/meteo/grille?source=${source}&variables=${encodeURIComponent(variables.join(','))}`,
       { signal },
     ),
+  getHtaGeometrie: (signal?: AbortSignal) =>
+    apiRequest<HtaGeoJson>('/hta/geometrie', { signal }),
+  getGroupesElectrogenes: (signal?: AbortSignal) =>
+    apiRequest<GroupeElectrogene[]>('/hta/groupes-electrogenes', { signal }),
+  creerGroupeElectrogene: (body: Omit<GroupeElectrogene, 'etat'> & { etat?: string }) =>
+    apiRequest<GroupeElectrogene>('/hta/groupes-electrogenes', { method: 'POST', body }),
+  supprimerGroupeElectrogene: (id: string) =>
+    apiRequest<{ status: string }>(`/hta/groupes-electrogenes/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
 };

@@ -9,14 +9,16 @@ import { EXAGGERATION } from '../map/terrain/terrain3d';
 import type { IsoDateTime } from '../types/api';
 import { CORSE_BOUNDS } from '../utils/geo';
 
-export type LayerKey = 'lignes' | 'postes' | 'noms' | 'villes' | 'sommets';
+export type LayerKey = 'lignes' | 'postes' | 'noms' | 'villes' | 'sommets' | 'lignesHta' | 'groupesElec';
 
 export const LAYER_LABELS: Record<LayerKey, string> = {
-  lignes: 'Lignes',
+  lignes: 'Lignes HTB',
   postes: 'Postes',
   noms: 'Noms des postes',
   villes: 'Villes',
   sommets: 'Sommets',
+  lignesHta: 'Lignes HTA',
+  groupesElec: 'Groupes élec.',
 };
 
 export type ViewMode = '2d' | '3d';
@@ -81,7 +83,7 @@ type PersistedUi = Pick<UiState, 'courantOpen' | 'widgetsOpen'>;
 export const useUiStore = create<UiState>()(
   persist(
     (set) => ({
-      visibleLayers: { lignes: true, postes: true, noms: true, villes: true, sommets: false },
+      visibleLayers: { lignes: true, postes: true, noms: true, villes: true, sommets: false, lignesHta: true, groupesElec: true },
       toggleLayer: (key) =>
         set((state) => ({
           visibleLayers: { ...state.visibleLayers, [key]: !state.visibleLayers[key] },

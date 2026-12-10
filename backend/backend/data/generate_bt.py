@@ -55,6 +55,9 @@ CAUSES_INCIDENT = [
     "intemperie", "vieillissement", "tiers",
     "defaut_cable", "feu_vegetation", "inconnu",
 ]
+TYPES_CARBURANT = ["diesel", "gaz", "fioul"]
+ETATS_GE = ["disponible", "disponible", "disponible", "en_marche", "maintenance", "hors_service"]
+PUISSANCES_GE_KW = [200, 500, 800, 1000, 1500, 2000, 2500]
 SECTIONS = sorted(CONDUCTEURS)
 PUISSANCES_TRANSFO_MVA = (20, 36, 40, 63)
 CHARGE_MAX_DIMENSIONNEMENT = 0.5   # à la pointe, un tronçon ne dépasse pas 50 % de son intensité max
@@ -440,6 +443,35 @@ def generer_etats(modele: ModeleHTA, lignes: list[dict], incidents: list[dict], 
 
 
 # ---------------------------------------------------------------------------------------------
+# Groupes électrogènes
+# ---------------------------------------------------------------------------------------------
+
+def generer_groupes_electrogenes(postes_htb: list[PosteHTB], rng: random.Random) -> list[dict]:
+    """1 à 3 groupes électrogènes par poste HTB, positionnés à proximité."""
+    groupes = []
+    gid = 0
+    for htb in postes_htb:
+        nb = rng.randint(1, 3)
+        for i in range(nb):
+            gid += 1
+            puissance = rng.choice(PUISSANCES_GE_KW)
+            lat, lon = _deplacer(htb.lat, htb.lon, rng.uniform(0.05, 0.3), rng.uniform(0, 2 * math.pi))
+            groupes.append({
+                "id": f"GE-{gid:04d}",
+                "poste_htb_id": htb.id,
+                "nom": f"Groupe {htb.id}-{i + 1}",
+                "puissance_kw": puissance,
+                "type_carburant": rng.choice(TYPES_CARBURANT),
+                "autonomie_h": rng.choice([8, 12, 24, 48, 72]),
+                "mobile": 1 if rng.random() < 0.3 else 0,
+                "etat": rng.choice(ETATS_GE),
+                "lat": round(lat, 5),
+                "lon": round(lon, 5),
+            })
+    return groupes
+
+
+# ---------------------------------------------------------------------------------------------
 # Écriture
 # ---------------------------------------------------------------------------------------------
 
@@ -480,13 +512,14 @@ def peupler_base(chemin_db: Path | str | None = None, postes_htb: list[PosteHTB]
     incidents = generer_incidents(lignes, rng, debut, jours)
     completer_incidents(modele, incidents, limites)
     etats = generer_etats(modele, lignes, incidents, limites, debut, jours)
+    groupes_elec = generer_groupes_electrogenes(postes_htb, rng)
 
     cx = connecter(chemin_db)
     try:
         appliquer_migrations(cx, "bt")
         with cx:
             for table in ("incident_hta", "etat_ligne_hta", "bouclage_hta", "poste_distribution", "ligne_hta",
-                          "depart_hta", "poste_hta", "facteur_semaine_hta"):
+                          "depart_hta", "poste_hta", "facteur_semaine_hta", "groupe_electrogene"):
                 cx.execute(f"DELETE FROM {table}")  # noqa: S608 - noms de tables internes
             _inserer(cx, "poste_hta", postes_hta)
             _inserer(cx, "depart_hta", departs)
@@ -498,6 +531,7 @@ def peupler_base(chemin_db: Path | str | None = None, postes_htb: list[PosteHTB]
                 "INSERT INTO etat_ligne_hta (ts, ligne_id, disponible, charge_pct, puissance_mw, intensite_a, "
                 "tension_kv, alimentee, tension_pu, en_secours) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", etats)
             _inserer(cx, "incident_hta", incidents)
+            _inserer(cx, "groupe_electrogene", groupes_elec)
     finally:
         cx.close()
 
@@ -505,7 +539,8 @@ def peupler_base(chemin_db: Path | str | None = None, postes_htb: list[PosteHTB]
     for nom, n in (("communes desservies", len({lg["commune_insee"] for lg in lignes})),
                    ("postes sources HTA", len(postes_hta)), ("départs", len(departs)), ("tronçons", len(lignes)),
                    ("postes de distribution", len(postes_distrib)), ("bouclages", len(bouclages)),
-                   ("états horaires", len(etats)), ("incidents", len(incidents))):
+                   ("états horaires", len(etats)), ("incidents", len(incidents)),
+                   ("groupes électrogènes", len(groupes_elec))):
         print(f"  {nom:25s} : {n:>8,}")
     return chemin_db
 

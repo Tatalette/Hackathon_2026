@@ -11,6 +11,7 @@ import {
 } from './api/queries';
 import { AppHeader } from './components/AppHeader';
 import { BaseMapSwitcher } from './components/BaseMapSwitcher';
+import { GestionPanel } from './components/GestionPanel';
 import { LayerToggles } from './components/LayerToggles';
 import { Legend } from './components/Legend';
 import { LignesPanel } from './components/LignesPanel';
@@ -175,6 +176,7 @@ export function App() {
             <ViewControls offline={offline ?? false} terrainLoading={terrain.loading} />
             <BaseMapSwitcher offline={offline ?? false} />
             <LayerToggles />
+            <GestionPanel />
             {config.data && <Legend config={config.data} />}
             {config.data && (
               <LignesPanel
