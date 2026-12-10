@@ -3,12 +3,16 @@ import { useUiStore } from '../store/uiStore';
 
 interface AppHeaderProps {
   offlineMap: boolean;
+  /** Mode simulation actif (réseau modifiable localement). */
+  simulation: boolean;
+  /** Entrée / sortie du mode simulation ; absent tant que le réseau n'est pas chargé. */
+  onSimulation?: () => void;
 }
 
 /**
  * Bandeau supérieur : logo EDF et titre, indicateur hors ligne, affichage des widgets et du chat.
  */
-export function AppHeader({ offlineMap }: AppHeaderProps) {
+export function AppHeader({ offlineMap, simulation, onSimulation }: AppHeaderProps) {
   const courantOpen = useUiStore((s) => s.courantOpen);
   const setCourantOpen = useUiStore((s) => s.setCourantOpen);
   const widgetsOpen = useUiStore((s) => s.widgetsOpen);
@@ -38,6 +42,20 @@ export function AppHeader({ offlineMap }: AppHeaderProps) {
         </button>
         {!masquee && (
           <>
+            <button
+              type="button"
+              className="courant-ouvrir courant-ouvrir--neutre sim-ouvrir"
+              aria-pressed={simulation}
+              disabled={!onSimulation}
+              title={
+                simulation
+                  ? 'Quitter la simulation (le réseau réel réapparaît)'
+                  : 'Modifier le réseau localement : ajouter, déplacer, relier ou supprimer des postes et des lignes'
+              }
+              onClick={onSimulation}
+            >
+              Simulation
+            </button>
             <button
               type="button"
               className="courant-ouvrir courant-ouvrir--neutre"

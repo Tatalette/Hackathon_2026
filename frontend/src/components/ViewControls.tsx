@@ -6,6 +6,8 @@ interface ViewControlsProps {
   offline: boolean;
   /** Vrai pendant le calcul des altitudes du réseau. */
   terrainLoading: boolean;
+  /** En mode simulation, la carte reste en 2D (édition à plat). */
+  simulation: boolean;
 }
 
 const MODES: { id: ViewMode; label: string }[] = [
@@ -14,7 +16,7 @@ const MODES: { id: ViewMode; label: string }[] = [
 ];
 
 /** Choix de la vue (2D à plat / 3D en relief) et réglage de l'exagération du relief. */
-export function ViewControls({ offline, terrainLoading }: ViewControlsProps) {
+export function ViewControls({ offline, terrainLoading, simulation }: ViewControlsProps) {
   const viewMode = useUiStore((s) => s.viewMode);
   const setViewMode = useUiStore((s) => s.setViewMode);
   const exaggeration = useUiStore((s) => s.exaggeration);
@@ -30,6 +32,8 @@ export function ViewControls({ offline, terrainLoading }: ViewControlsProps) {
             type="button"
             role="radio"
             aria-checked={viewMode === id}
+            disabled={simulation && id === '3d'}
+            title={simulation && id === '3d' ? 'Indisponible en mode simulation' : undefined}
             className={viewMode === id ? 'segmented__item is-active' : 'segmented__item'}
             onClick={() => setViewMode(id)}
           >

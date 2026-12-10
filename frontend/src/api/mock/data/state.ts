@@ -1,6 +1,6 @@
 import { ApiError } from '../../errors';
-import type { LigneState, NetworkState, SourceSerie, StatutPoste } from '../../../types/api';
-import { parseLigneId } from '../../../utils/network';
+import type { LigneState, NetworkState, SourceSerie } from '../../../types/api';
+import { statutsPostes as statutsAlimentation } from '../../../utils/alimentation';
 import { MOCK_REFERENCE, type MockSerie } from './reference';
 
 const ISO_HOUR = /^\d{4}-\d{2}-\d{2}T\d{2}:00:00$/;
@@ -41,43 +41,12 @@ export function buildMockState(datetime: string | null): NetworkState {
   };
 }
 
-/** Postes reliés à un poste source par les lignes données. */
-function postesAlimentes(lignes: readonly string[]): Set<string> {
-  const voisins = new Map<string, string[]>();
-  for (const id of lignes) {
-    const { posteA, posteB } = parseLigneId(id);
-    voisins.set(posteA, [...(voisins.get(posteA) ?? []), posteB]);
-    voisins.set(posteB, [...(voisins.get(posteB) ?? []), posteA]);
-  }
-  const atteints = new Set(MOCK_REFERENCE.postes.filter((p) => p.is_source).map((p) => p.id));
-  const file = [...atteints];
-  for (let poste = file.pop(); poste !== undefined; poste = file.pop()) {
-    for (const v of voisins.get(poste) ?? []) {
-      if (!atteints.has(v)) {
-        atteints.add(v);
-        file.push(v);
-      }
-    }
-  }
-  return atteints;
-}
-
-/** Statut de chaque poste selon les lignes disponibles (règle du backend, analyse N-1). */
+/** Statut des postes du réseau de référence selon les lignes disponibles (règle du backend). */
 export function statutsPostes(disponibles: readonly string[]): NetworkState['postes'] {
-  const alimentes = postesAlimentes(disponibles);
-  const aRisque = new Set<string>();
-  for (const perdue of disponibles) {
-    const apres = postesAlimentes(disponibles.filter((id) => id !== perdue));
-    for (const p of alimentes) if (!apres.has(p)) aRisque.add(p);
-  }
-  return MOCK_REFERENCE.postes.map(({ id }) => {
-    const statut: StatutPoste = !alimentes.has(id)
-      ? 'non_alimente'
-      : aRisque.has(id)
-        ? 'risque_n1'
-        : 'alimente';
-    return { id, alimente: alimentes.has(id), statut };
-  });
+  return statutsAlimentation(
+    MOCK_REFERENCE.postes.map((p) => ({ id: p.id, is_source: p.is_source ?? false })),
+    disponibles,
+  );
 }
 
 function serieFor(datetime: string): SourceSerie {
