@@ -12,6 +12,8 @@ export const queryKeys = {
   timelineRange: ['timeline', 'range'] as const,
   networkState: (datetime: IsoDateTime | null) => ['network', 'state', datetime] as const,
   rafales: ['meteo', 'grille', 'prevision', 'wind_gusts_10m'] as const,
+  htaGeometrie: ['hta', 'geometrie'] as const,
+  groupesElectrogenes: ['hta', 'groupes-electrogenes'] as const,
 };
 
 /** Rafales prévues (km/h) : utilisé par la carte et par l'assistant Courant. */
@@ -66,5 +68,21 @@ export function useNetworkState(datetime: IsoDateTime | null) {
     enabled: datetime !== null,
     staleTime: Infinity,
     placeholderData: keepPreviousData,
+  });
+}
+
+export function useHtaGeometrie() {
+  return useQuery({
+    queryKey: queryKeys.htaGeometrie,
+    queryFn: ({ signal }) => api.getHtaGeometrie(signal),
+    staleTime: Infinity,
+  });
+}
+
+export function useGroupesElectrogenes() {
+  return useQuery({
+    queryKey: queryKeys.groupesElectrogenes,
+    queryFn: ({ signal }) => api.getGroupesElectrogenes(signal),
+    staleTime: 5 * 60 * 1000,
   });
 }

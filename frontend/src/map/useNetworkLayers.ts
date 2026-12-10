@@ -8,13 +8,15 @@ import { useMemo } from 'react';
 import type {
   EtatLigne,
   LigneFeature,
+  LigneHtaFeature,
   NetworkGeoJson,
   NetworkState,
   StatutPoste,
   UiConfig,
 } from '../types/api';
+import { useGroupesElectrogenes, useHtaGeometrie } from '../api/queries';
 import { hexToRgba, type Rgba } from '../utils/color';
-import { splitNetwork } from '../utils/network';
+import { parseLigneId, splitNetwork } from '../utils/network';
 import type { StationNames } from '../utils/placeNames';
 import { useUiStore } from '../store/uiStore';
 import { BASEMAPS } from './basemaps';
@@ -22,15 +24,17 @@ import { calendrierApparition } from './apparition';
 import { prioritesPostes } from './etiquettes';
 import { couleurTension, couleurVent } from './colorModes';
 import { LABEL_THEMES } from './labelTheme';
+import { createGroupesElecLayer } from './layers/groupesElecLayer';
 import { createInterconnexionsLayer } from './layers/interconnexionsLayer';
 import {
   createLignesHaloLayer,
   createLignesLayer,
   createLignesTisseesLayer,
 } from './layers/lignesLayer';
+import { createLignesHtaLayer } from './layers/lignesHtaLayer';
 import { createNomsLayer } from './layers/nomsLayer';
 import { createPlacesLayers } from './layers/placesLayers';
-import { createPostesLayer } from './layers/postesLayer';
+import { createPostesGlowLayer, createPostesLayer } from './layers/postesLayer';
 import { SOMMETS, VILLES } from './places';
 import type { Terrain3D } from './terrain/terrain3d';
 
@@ -61,6 +65,12 @@ export function useNetworkLayers(
   const filtre = useUiStore((s) => s.filtre);
   const viewMode = useUiStore((s) => s.viewMode);
   const split = useMemo(() => (network ? splitNetwork(network) : null), [network]);
+  const htaGeo = useHtaGeometrie();
+  const groupesElec = useGroupesElectrogenes();
+  const htaLignes = useMemo(
+    () => (htaGeo.data?.features ?? []) as LigneHtaFeature[],
+    [htaGeo.data],
+  );
 
   // Apparition en toile au premier affichage et à chaque bascule 2D ⇄ 3D (y compris quand le
   // relief arrive et que les lignes passent du plat au profil du terrain).
@@ -115,6 +125,14 @@ export function useNetworkLayers(
       ]),
     ) as Record<StatutPoste, Rgba>;
     const etatOf = (id: string): EtatLigne => etats.get(id) ?? 'disponible';
+    // Postes touchés par au moins une ligne disponible (aura verte ; rouge sinon).
+    const connectes = new Set<string>();
+    for (const l of split.lignes) {
+      if (etatOf(l.properties.id) !== 'disponible') continue;
+      const { posteA, posteB } = parseLigneId(l.properties.id);
+      connectes.add(posteA);
+      connectes.add(posteB);
+    }
     // deck.gl compare les déclencheurs élément par élément : nouvelle date, mode ou prévision.
     const stateKey = [state?.datetime ?? null, colorMode, rafales];
     const ligneColor = (d: LigneFeature): Rgba => {
@@ -175,6 +193,14 @@ export function useNetworkLayers(
         terrain,
         calendrier,
       }),
+      createPostesGlowLayer({
+        // Avec un filtre du chat, seulement autour des postes affichés.
+        postes,
+        isConnected: (d) => connectes.has(d.properties.id),
+        visible: visible.postes,
+        stateKey,
+        terrain,
+      }),
       createPostesLayer({
         postes,
         getColor: (d) => posteColors[statuts.get(d.properties.id) ?? 'alimente'],
@@ -183,6 +209,12 @@ export function useNetworkLayers(
         terrain,
       }),
       createNomsLayer({ postes, names, theme, visible: visible.noms, terrain, priorites }),
+      createLignesHtaLayer({ lignes: htaLignes, visible: visible.lignesHta, terrain }),
+      createGroupesElecLayer({
+        groupes: groupesElec.data ?? [],
+        visible: visible.groupesElec,
+        terrain,
+      }),
     ];
   }, [
     split,
@@ -200,6 +232,8 @@ export function useNetworkLayers(
     rafales,
     calendrier,
     priorites,
+    htaLignes,
+    groupesElec.data,
   ]);
 
   return { layers, apparition };

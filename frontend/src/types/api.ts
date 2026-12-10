@@ -175,6 +175,38 @@ export interface ApiErrorBody {
 export type SourceMeteo = 'prevision' | 'scenario';
 
 /** Grille météo horaire : `valeurs[variable][instant][indice lat][indice lon]`. */
+/* ------------------------------------------------------------------ */
+/* HTA (moyenne tension) et groupes électrogènes                       */
+/* ------------------------------------------------------------------ */
+
+export interface LigneHtaProperties {
+  id: string;
+  depart_id: string;
+  aerien: number;
+  longueur_km: number;
+  commune_nom: string | null;
+}
+
+export type LigneHtaFeature = Feature<LineString, LigneHtaProperties>;
+export type HtaGeoJson = FeatureCollection<LineString, LigneHtaProperties>;
+
+export interface GroupeElectrogene {
+  id: string;
+  poste_htb_id: string;
+  nom: string;
+  puissance_kw: number;
+  type_carburant: 'diesel' | 'gaz' | 'fioul';
+  autonomie_h: number;
+  mobile: number;
+  etat: 'disponible' | 'en_marche' | 'maintenance' | 'hors_service';
+  lat: number | null;
+  lon: number | null;
+}
+
+/* ------------------------------------------------------------------ */
+/* GET /meteo/grille?source=&variables=                                */
+/* ------------------------------------------------------------------ */
+
 export interface MeteoGrille {
   source: string;
   modele: string;

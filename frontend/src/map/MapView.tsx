@@ -25,6 +25,7 @@ import {
 } from './desencombrer';
 import { ID_LIGNES, ID_LIGNES_HALO } from './layers/lignesLayer';
 import { CAMERA_3D, MAX_PITCH } from './terrain/terrain3d';
+import { type DayNight, FULL_DAY, applyDayNight } from './dayNight';
 
 interface MapViewProps {
   layers: LayersList;
@@ -40,6 +41,8 @@ interface MapViewProps {
   insets?: Insets;
   /** Apparition en toile : rejouée à chaque changement de `cle`, pendant `fin` ms. */
   apparition?: { cle: string; fin: number } | null;
+  /** Obscurité du fond de carte (cycle jour / nuit) ; le réseau reste toujours lisible. */
+  dayNight?: DayNight;
 }
 
 const moinsDeMouvement = () =>
@@ -98,6 +101,7 @@ export function MapView({
   onPick,
   insets = NO_INSETS,
   apparition = null,
+  dayNight = FULL_DAY,
 }: MapViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
@@ -131,9 +135,11 @@ export function MapView({
   // Dernières valeurs connues, lues par les gestionnaires d'événements MapLibre.
   const terrainRef = useRef({ viewMode, exaggeration, offline });
   const insetsRef = useRef(insets);
+  const dayNightRef = useRef(dayNight);
   useEffect(() => {
     terrainRef.current = { viewMode, exaggeration, offline };
     insetsRef.current = insets;
+    dayNightRef.current = dayNight;
   });
 
   // Création unique de la carte, avec le fond demandé au premier rendu.
@@ -156,6 +162,8 @@ export function MapView({
 
     // Un changement de style efface le terrain : on le réapplique une fois le style chargé.
     map.on('style.load', () => applyTerrain(map, terrainRef.current));
+    // Idem pour les voiles jour / nuit, et deck.gl peut ré-insérer ses couches par-dessus.
+    map.on('styledata', () => applyDayNight(map, dayNightRef.current));
 
     // Tolérance de survol : sans elle, l'infobulle clignote dans les trous des lignes en
     // pointillés et dès que la souris quitte d'un pixel un trait de 3 px.
@@ -231,6 +239,11 @@ export function MapView({
   useEffect(() => {
     if (mapRef.current) applyTerrain(mapRef.current, terrainRef.current);
   }, [exaggeration]);
+
+  // Cycle jour / nuit : obscurité du fond selon la hauteur du soleil à la date affichée.
+  useEffect(() => {
+    if (mapRef.current) applyDayNight(mapRef.current, dayNight);
+  }, [dayNight]);
 
   // Couches, infobulle et clic, à chaque changement de données, de visibilité ou de relief.
   useEffect(() => {

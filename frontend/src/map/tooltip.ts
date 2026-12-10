@@ -3,7 +3,7 @@
  * Libellés et couleurs viennent de `GET /config/ui`, comme partout ailleurs.
  */
 import type { PickingInfo } from '@deck.gl/core';
-import type { LigneFeature, NetworkState, PosteFeature, UiConfig } from '../types/api';
+import type { GroupeElectrogene, LigneFeature, LigneHtaFeature, NetworkState, PosteFeature, UiConfig } from '../types/api';
 import { type StationNames, ligneLabel, stationLabel } from '../utils/placeNames';
 import type { InterconnexionFeature } from './layers/interconnexionsLayer';
 
@@ -56,6 +56,27 @@ export function createTooltip(
           `<span class="map-tooltip__state"><i style="background:${escape(status.color)}"></i>${escape(status.label)}</span>` +
           (is_source ? '<small>poste source (hypothèse)</small>' : '') +
           `<small class="map-tooltip__id">${escape(id)} · nom d'après la commune la plus proche</small>`,
+      );
+    }
+    if (layer.id === 'lignes-hta') {
+      const p = (object as LigneHtaFeature).properties;
+      return wrap(
+        `<strong>Ligne HTA ${escape(p.id)}</strong>` +
+          `<small>${p.aerien ? 'aérien' : 'souterrain'} · ${p.longueur_km?.toFixed(1) ?? '?'} km</small>` +
+          (p.commune_nom ? `<small>${escape(p.commune_nom)}</small>` : '') +
+          `<small class="map-tooltip__id">${escape(p.depart_id)}</small>`,
+      );
+    }
+    if (layer.id === 'groupes-electrogenes') {
+      const g = object as GroupeElectrogene;
+      const etats: Record<string, string> = {
+        disponible: 'Disponible', en_marche: 'En marche', maintenance: 'Maintenance', hors_service: 'Hors service',
+      };
+      return wrap(
+        `<strong>${escape(g.nom)}</strong>` +
+          `<small>${g.puissance_kw} kW · ${g.type_carburant} · ${g.autonomie_h}h</small>` +
+          `<small>${etats[g.etat] ?? g.etat}${g.mobile ? ' · mobile' : ''}</small>` +
+          `<small class="map-tooltip__id">${escape(g.id)}</small>`,
       );
     }
     if (layer.id === 'interconnexions') {
