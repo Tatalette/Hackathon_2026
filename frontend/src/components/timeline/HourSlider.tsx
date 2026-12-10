@@ -7,6 +7,8 @@ interface HourSliderProps {
   period: Span;
   onChange: (ms: number) => void;
   onTogglePlay: () => void;
+  /** Obscurité (0 à 1) à une date : les heures de nuit sont teintées sur la règle. */
+  nightAt?: (ms: number) => number;
 }
 
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
@@ -22,7 +24,7 @@ const pctOf = (hour: number) => (hour / 23) * 100;
  * se cale sur l'heure la plus proche ; ← → changent d'heure (en passant au jour voisin),
  * Début / Fin vont à 00:00 / 23:00, Espace lance ou arrête la lecture.
  */
-export function HourSlider({ value, period, onChange, onTogglePlay }: HourSliderProps) {
+export function HourSlider({ value, period, onChange, onTogglePlay, nightAt }: HourSliderProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [dragPct, setDragPct] = useState<number | null>(null);
   const [widthPx, setWidthPx] = useState(0);
@@ -85,6 +87,14 @@ export function HourSlider({ value, period, onChange, onTogglePlay }: HourSlider
   };
 
   const thumbPct = dragPct ?? pctOf(hour);
+  // Nuit sur la règle : un dégradé qui suit l'obscurité heure par heure (crépuscules compris).
+  const nightGradient = nightAt
+    ? `linear-gradient(to right, ${HOURS.map(
+        (h) =>
+          `rgb(4 12 40 / ${(0.9 * nightAt(dayStart + h * HOUR_MS)).toFixed(2)}) ${pctOf(h).toFixed(2)}%`,
+      ).join(', ')})`
+    : undefined;
+  const isNight = nightAt ? nightAt(value) > 0.5 : false;
   const reachable = (h: number) => {
     const t = dayStart + h * HOUR_MS;
     return t >= period.start && t <= period.end;
@@ -108,7 +118,11 @@ export function HourSlider({ value, period, onChange, onTogglePlay }: HourSlider
         onPointerCancel={endDrag}
         onKeyDown={onKeyDown}
       >
-        <div className="hour-slider__rail" />
+        <div className="hour-slider__rail">
+          {nightGradient && (
+            <div className="hour-slider__night" style={{ backgroundImage: nightGradient }} />
+          )}
+        </div>
         {HOURS.map((h) => (
           <span
             key={h}
@@ -117,7 +131,10 @@ export function HourSlider({ value, period, onChange, onTogglePlay }: HourSlider
           />
         ))}
         <div className="hour-slider__thumb" style={{ left: `${thumbPct}%` }}>
-          <span className="hour-slider__bubble">{formatHour(value)}</span>
+          <span className={`hour-slider__bubble${isNight ? ' hour-slider__bubble--night' : ''}`}>
+            {isNight && <span aria-hidden="true">☾ </span>}
+            {formatHour(value)}
+          </span>
         </div>
       </div>
       <div className="hour-slider__labels" aria-hidden="true">

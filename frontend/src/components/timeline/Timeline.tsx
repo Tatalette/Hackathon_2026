@@ -20,6 +20,7 @@ import {
 import { DatePicker } from './DatePicker';
 import { Icon } from './icons';
 import { HourSlider } from './HourSlider';
+import { corseNight } from '../../utils/sun';
 import { useMenu } from './useMenu';
 
 interface TimelineProps {
@@ -41,6 +42,8 @@ const PLAY_STEPS: Record<PlayStep, { ms: number; intervalMs: number; label: stri
   heure: { ms: HOUR_MS, intervalMs: 350, label: 'Heure par heure' },
   jour: { ms: DAY_MS, intervalMs: 700, label: 'Jour par jour' },
 };
+
+const nightAt = (ms: number) => corseNight(ms).night;
 
 const numericDate = new Intl.DateTimeFormat('fr-FR', {
   day: '2-digit',
@@ -66,6 +69,8 @@ export function Timeline({ range, config, state, fetching, error, names }: Timel
   const [today, setToday] = useState(() => Date.now());
   const [playStep, setPlayStep] = useState<PlayStep>('heure');
   const rootRef = useRef<HTMLElement>(null);
+  const dayNight = useUiStore((s) => s.dayNight);
+  const setDayNight = useUiStore((s) => s.setDayNight);
 
   // Hauteur occupée en bas de la carte : les contrôles MapLibre du bas remontent d'autant.
   useLayoutEffect(() => {
@@ -156,6 +161,20 @@ export function Timeline({ range, config, state, fetching, error, names }: Timel
         />
         {serie === 'prev' && <span className="timeline__badge">Prévision</span>}
         <div className="timeline__spacer" />
+        <button
+          type="button"
+          className="timeline__daynight"
+          aria-pressed={dayNight}
+          title={
+            dayNight
+              ? 'Cycle jour / nuit activé : la carte s’assombrit après le coucher du soleil'
+              : 'Activer le cycle jour / nuit'
+          }
+          onClick={() => setDayNight(!dayNight)}
+        >
+          <Icon name="moon" />
+          Jour / nuit
+        </button>
         <div className="segmented segmented--small" role="radiogroup" aria-label="Pas">
           {(Object.keys(PLAY_STEPS) as PlayStep[]).map((k) => (
             <button
@@ -194,7 +213,13 @@ export function Timeline({ range, config, state, fetching, error, names }: Timel
           onChange={jump}
           onToday={goToday}
         />
-        <HourSlider value={ms} period={period} onChange={jump} onTogglePlay={togglePlay} />
+        <HourSlider
+          value={ms}
+          period={period}
+          onChange={jump}
+          onTogglePlay={togglePlay}
+          nightAt={dayNight ? nightAt : undefined}
+        />
         <BarButton
           icon="nextDay"
           caption="Suivant"

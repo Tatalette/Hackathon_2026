@@ -14,7 +14,7 @@ import type {
   UiConfig,
 } from '../types/api';
 import { hexToRgba, type Rgba } from '../utils/color';
-import { splitNetwork } from '../utils/network';
+import { parseLigneId, splitNetwork } from '../utils/network';
 import type { StationNames } from '../utils/placeNames';
 import { useUiStore } from '../store/uiStore';
 import { BASEMAPS } from './basemaps';
@@ -24,7 +24,7 @@ import { createInterconnexionsLayer } from './layers/interconnexionsLayer';
 import { createLignesHaloLayer, createLignesLayer } from './layers/lignesLayer';
 import { createNomsLayer } from './layers/nomsLayer';
 import { createPlacesLayers } from './layers/placesLayers';
-import { createPostesLayer } from './layers/postesLayer';
+import { createPostesGlowLayer, createPostesLayer } from './layers/postesLayer';
 import { SOMMETS, VILLES } from './places';
 import type { Terrain3D } from './terrain/terrain3d';
 
@@ -89,6 +89,14 @@ export function useNetworkLayers(
       ]),
     ) as Record<StatutPoste, Rgba>;
     const etatOf = (id: string): EtatLigne => etats.get(id) ?? 'disponible';
+    // Postes touchés par au moins une ligne disponible (aura verte ; rouge sinon).
+    const connectes = new Set<string>();
+    for (const l of split.lignes) {
+      if (etatOf(l.properties.id) !== 'disponible') continue;
+      const { posteA, posteB } = parseLigneId(l.properties.id);
+      connectes.add(posteA);
+      connectes.add(posteB);
+    }
     // deck.gl compare les déclencheurs élément par élément : nouvelle date, mode ou prévision.
     const stateKey = [state?.datetime ?? null, colorMode, rafales];
     const ligneColor = (d: LigneFeature): Rgba => {
@@ -125,6 +133,13 @@ export function useNetworkLayers(
         getColor: ligneColor,
         isOff: (d) => etatOf(d.properties.id) !== 'disponible',
         visible: visible.lignes,
+        stateKey,
+        terrain,
+      }),
+      createPostesGlowLayer({
+        postes: split.postes,
+        isConnected: (d) => connectes.has(d.properties.id),
+        visible: visible.postes,
         stateKey,
         terrain,
       }),

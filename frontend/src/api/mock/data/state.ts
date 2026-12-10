@@ -1,5 +1,6 @@
 import { ApiError } from '../../errors';
-import type { LigneState, NetworkState, SourceSerie } from '../../../types/api';
+import type { LigneState, NetworkState, SourceSerie, StatutPoste } from '../../../types/api';
+import { parseLigneId } from '../../../utils/network';
 import { MOCK_REFERENCE, type MockSerie } from './reference';
 
 const ISO_HOUR = /^\d{4}-\d{2}-\d{2}T\d{2}:00:00$/;
@@ -10,7 +11,8 @@ const ISO_HOUR = /^\d{4}-\d{2}-\d{2}T\d{2}:00:00$/;
  * Reproduit les règles du backend : la série est déduite de la date (H14), une heure à 0 est
  * « consignée » si un événement planifié la couvre (toutes celles de la prévision) et
  * « indisponible » sinon (l'historique n'a pas d'événements) (H4).
- * Le mock ne calcule pas l'alimentation des postes : ils sont tous déclarés alimentés.
+ * Alimentation des postes comme le backend : « non alimenté » si plus aucune ligne disponible
+ * ne le relie à un poste source, « risque N-1 » si la perte d'une ligne de plus le couperait.
  */
 export function buildMockState(datetime: string | null): NetworkState {
   if (!datetime || !ISO_HOUR.test(datetime)) {
@@ -35,8 +37,47 @@ export function buildMockState(datetime: string | null): NetworkState {
     datetime,
     source,
     lignes,
-    postes: MOCK_REFERENCE.postes.map((p) => ({ id: p.id, alimente: true, statut: 'alimente' })),
+    postes: statutsPostes(lignes.filter((l) => l.etat === 'disponible').map((l) => l.id)),
   };
+}
+
+/** Postes reliés à un poste source par les lignes données. */
+function postesAlimentes(lignes: readonly string[]): Set<string> {
+  const voisins = new Map<string, string[]>();
+  for (const id of lignes) {
+    const { posteA, posteB } = parseLigneId(id);
+    voisins.set(posteA, [...(voisins.get(posteA) ?? []), posteB]);
+    voisins.set(posteB, [...(voisins.get(posteB) ?? []), posteA]);
+  }
+  const atteints = new Set(MOCK_REFERENCE.postes.filter((p) => p.is_source).map((p) => p.id));
+  const file = [...atteints];
+  for (let poste = file.pop(); poste !== undefined; poste = file.pop()) {
+    for (const v of voisins.get(poste) ?? []) {
+      if (!atteints.has(v)) {
+        atteints.add(v);
+        file.push(v);
+      }
+    }
+  }
+  return atteints;
+}
+
+/** Statut de chaque poste selon les lignes disponibles (règle du backend, analyse N-1). */
+export function statutsPostes(disponibles: readonly string[]): NetworkState['postes'] {
+  const alimentes = postesAlimentes(disponibles);
+  const aRisque = new Set<string>();
+  for (const perdue of disponibles) {
+    const apres = postesAlimentes(disponibles.filter((id) => id !== perdue));
+    for (const p of alimentes) if (!apres.has(p)) aRisque.add(p);
+  }
+  return MOCK_REFERENCE.postes.map(({ id }) => {
+    const statut: StatutPoste = !alimentes.has(id)
+      ? 'non_alimente'
+      : aRisque.has(id)
+        ? 'risque_n1'
+        : 'alimente';
+    return { id, alimente: alimentes.has(id), statut };
+  });
 }
 
 function serieFor(datetime: string): SourceSerie {

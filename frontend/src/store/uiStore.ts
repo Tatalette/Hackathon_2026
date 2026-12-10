@@ -59,13 +59,16 @@ interface UiState {
   /** Widgets de gauche (vue, fond, couches, légende, état des lignes) affichés sur la carte. */
   widgetsOpen: boolean;
   setWidgetsOpen: (open: boolean) => void;
+  /** Cycle jour / nuit : le fond de carte s'assombrit selon la hauteur du soleil. */
+  dayNight: boolean;
+  setDayNight: (on: boolean) => void;
   /** Interface masquée (œil de l'en-tête) : seule la timeline reste sur la carte. Non retenu. */
   interfaceMasquee: boolean;
   setInterfaceMasquee: (masquee: boolean) => void;
 }
 
 /** Réglages retenus d'une visite à l'autre (voir `partialize`). */
-type PersistedUi = Pick<UiState, 'courantOpen' | 'widgetsOpen'>;
+type PersistedUi = Pick<UiState, 'courantOpen' | 'widgetsOpen' | 'dayNight'>;
 
 export const useUiStore = create<UiState>()(
   persist(
@@ -102,25 +105,29 @@ export const useUiStore = create<UiState>()(
       setCourantOpen: (courantOpen) => set({ courantOpen }),
       widgetsOpen: true,
       setWidgetsOpen: (widgetsOpen) => set({ widgetsOpen }),
+      dayNight: true,
+      setDayNight: (dayNight) => set({ dayNight }),
       interfaceMasquee: false,
       setInterfaceMasquee: (interfaceMasquee) => set({ interfaceMasquee }),
     }),
     {
-      // Seule l'ouverture des panneaux est retenue d'une visite à l'autre.
+      // Seuls l'ouverture des panneaux et le cycle jour / nuit sont retenus.
       name: 'htb-corse-ui',
       // v2 : la timeline n'est plus une fenêtre ; on oublie sa disposition enregistrée
       // (position, réduction, onglet) et on ne garde que l'ouverture des panneaux.
       version: 2,
       migrate: (persisted) => {
-        const { courantOpen, widgetsOpen } = (persisted ?? {}) as Partial<PersistedUi>;
+        const { courantOpen, widgetsOpen, dayNight } = (persisted ?? {}) as Partial<PersistedUi>;
         return {
           ...(courantOpen === undefined ? {} : { courantOpen }),
           ...(widgetsOpen === undefined ? {} : { widgetsOpen }),
+          ...(dayNight === undefined ? {} : { dayNight }),
         };
       },
       partialize: (state) => ({
         courantOpen: state.courantOpen,
         widgetsOpen: state.widgetsOpen,
+        dayNight: state.dayNight,
       }),
     },
   ),
