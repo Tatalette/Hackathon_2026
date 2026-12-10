@@ -29,8 +29,6 @@ export function AppHeader({
 }: AppHeaderProps) {
   const courantOpen = useUiStore((s) => s.courantOpen);
   const setCourantOpen = useUiStore((s) => s.setCourantOpen);
-  const widgetsOpen = useUiStore((s) => s.widgetsOpen);
-  const setWidgetsOpen = useUiStore((s) => s.setWidgetsOpen);
   const masquee = useUiStore((s) => s.interfaceMasquee);
   const setMasquee = useUiStore((s) => s.setInterfaceMasquee);
   return (
@@ -94,14 +92,6 @@ export function AppHeader({
               onClick={onSimulation}
             >
               Simulation
-            </button>
-            <button
-              type="button"
-              className="courant-ouvrir courant-ouvrir--neutre"
-              aria-pressed={widgetsOpen}
-              onClick={() => setWidgetsOpen(!widgetsOpen)}
-            >
-              Panneaux
             </button>
             <button
               type="button"

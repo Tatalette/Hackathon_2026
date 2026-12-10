@@ -138,6 +138,157 @@ body,
   box-shadow: var(--widget-shadow);
 }
 
+/* Widgets de gauche intégrés à la carte, comme la timeline : fond bleu nuit, textes clairs.
+   Les couleurs des contenus suivent en redéfinissant les variables dans la colonne. */
+.sidebar {
+  --text: #fff;
+  --muted: rgb(255 255 255 / 72%);
+  --panel: rgb(255 255 255 / 8%);
+  --border: rgb(255 255 255 / 22%);
+  --bg: rgb(255 255 255 / 8%);
+  --edf-bleu: #fff;
+  --edf-bleu-clair: #8fb6ff;
+  --accent: #8fb6ff;
+  --widget-bg: rgb(6 14 40 / 88%);
+  --widget-border: rgb(255 255 255 / 30%);
+  --widget-shadow: 0 6px 18px rgb(0 0 0 / 30%);
+
+  color: var(--text);
+}
+
+.sidebar .panel__title {
+  color: #fff;
+}
+
+.sidebar .lignes-panel__empty--ok {
+  color: #7ee2a8;
+}
+
+/* Bouton « ? » : légende et raccourcis, sous les boutons + / − / boussole en haut à droite. */
+.aide-carte {
+  position: absolute;
+  top: 112px;
+  right: var(--droite);
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.map-area[data-masquee] .aide-carte {
+  display: none;
+}
+
+/* Même allure que les boutons de navigation de MapLibre juste au-dessus. */
+.aide-carte__bouton {
+  width: 29px;
+  height: 29px;
+  border: 0;
+  border-radius: 4px;
+  background: #fff;
+  color: #333;
+  font-family: inherit;
+  padding: 0;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 0 0 2px rgb(0 0 0 / 10%);
+}
+
+.aide-carte__bouton:hover {
+  background: #f2f2f2;
+}
+
+.aide-carte__bouton[aria-expanded='true'] {
+  background: var(--edf-bleu-clair);
+  color: #fff;
+}
+
+.aide-carte__bouton:focus-visible {
+  outline: 2px solid var(--edf-bleu-clair);
+  outline-offset: 2px;
+}
+
+.aide-carte__panneau {
+  --text: #fff;
+  --muted: rgb(255 255 255 / 72%);
+
+  width: 340px;
+  max-height: min(70vh, 560px);
+  overflow-y: auto;
+  padding: 12px 14px;
+  border: 1px solid rgb(255 255 255 / 30%);
+  border-radius: 12px;
+  background: rgb(6 14 40 / 94%);
+  backdrop-filter: blur(10px);
+  color: #fff;
+  font-size: 13px;
+  box-shadow: 0 10px 30px rgb(0 0 0 / 35%);
+}
+
+.aide-carte__section + .aide-carte__section {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgb(255 255 255 / 16%);
+}
+
+.aide-carte__section h2 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.aide-carte__section h2::before {
+  content: '';
+  width: 3px;
+  height: 12px;
+  border-radius: 2px;
+  background: var(--edf-orange);
+}
+
+.aide-carte__liste {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+
+.aide-carte__liste > div {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  gap: 10px;
+  align-items: baseline;
+}
+
+.aide-carte__liste dt {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.aide-carte__liste dd {
+  margin: 0;
+  color: rgb(255 255 255 / 82%);
+}
+
+.aide-carte__liste kbd {
+  display: inline-block;
+  min-width: 20px;
+  margin: 0 2px;
+  padding: 1px 5px;
+  border: 1px solid rgb(255 255 255 / 40%);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  font: inherit;
+  font-size: 11px;
+  text-align: center;
+}
+
 .panel {
   margin: 0;
   padding: 10px 12px;
@@ -357,15 +508,24 @@ fieldset.panel > legend.panel__title ~ * {
 /* Timeline : barre posée sur le bas de la carte                       */
 /* ------------------------------------------------------------------ */
 
-/* Les contrôles MapLibre du bas (échelle, attribution) remontent au-dessus de la timeline. */
+/* Attribution des fonds (« i ») : tout en bas, dans la colonne laissée à droite de la timeline. */
 .map-area .maplibregl-ctrl-bottom-right,
 .map-area .maplibregl-ctrl-bottom-left {
-  bottom: calc(var(--timeline-h, 0px) + 16px);
-  transition: bottom 0.2s ease;
+  bottom: 8px;
 }
 
 .map-area .maplibregl-ctrl-bottom-right {
-  right: calc(var(--droite) - 10px);
+  right: -2px;
+}
+
+/* Chat ouvert : la bulle « i » se loge entre la timeline et le chat. */
+.map-area[data-courant] .maplibregl-ctrl-bottom-right {
+  right: calc(var(--droite) - 37px);
+}
+
+/* Chat fermé : la timeline laisse une colonne à droite pour la bulle « i ». */
+.map-area:not([data-courant]) .timeline {
+  padding-right: 44px;
 }
 
 .map-area .maplibregl-ctrl-bottom-left {
@@ -1595,10 +1755,9 @@ fieldset.panel > legend.panel__title ~ * {
   cursor: not-allowed;
 }
 
-/* Interface masquée (œil) : contrôles de navigation et d'échelle retirés ; l'attribution
-   des fonds de carte reste, elle est obligatoire. */
-.map-area[data-masquee] .maplibregl-ctrl-top-right,
-.map-area[data-masquee] .maplibregl-ctrl-scale {
+/* Interface masquée (œil) : contrôles de navigation retirés ; l'attribution des fonds de
+   carte reste, elle est obligatoire. */
+.map-area[data-masquee] .maplibregl-ctrl-top-right {
   display: none;
 }
 

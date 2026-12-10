@@ -19,9 +19,18 @@ const LIGNES_TITRES: Record<ColorMode, string> = {
  * l'assistant Courant colore les lignes par tension ou par vent, la légende des lignes suit.
  */
 export function Legend({ config }: LegendProps) {
-  const colorMode = useUiStore((s) => s.colorMode);
   return (
     <Repliable id="legende" titre="Légende">
+      <LegendContenu config={config} />
+    </Repliable>
+  );
+}
+
+/** Groupes de la légende, sans cadre (repris dans la bulle d'aide « ? » de la carte). */
+export function LegendContenu({ config }: LegendProps) {
+  const colorMode = useUiStore((s) => s.colorMode);
+  return (
+    <>
       <div className="legend__group">
         <h3>{LIGNES_TITRES[colorMode]}</h3>
         <LegendList entries={classesLignes(colorMode, config)} shape="line" />
@@ -30,7 +39,7 @@ export function Legend({ config }: LegendProps) {
         <h3>Postes</h3>
         <LegendList entries={Object.values(config.poste_status)} shape="dot" />
       </div>
-    </Repliable>
+    </>
   );
 }
 

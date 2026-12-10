@@ -8,7 +8,7 @@
  *  - le cadrage demandé par l'interface (clic sur une ligne de la liste).
  */
 import { useEffect, useRef, useState } from 'react';
-import { Map as MapLibreMap, NavigationControl, ScaleControl } from 'maplibre-gl';
+import { Map as MapLibreMap, NavigationControl } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { MapboxOverlay, type MapboxOverlayProps } from '@deck.gl/mapbox';
 import { Layer, type LayersList, type PickingInfo } from '@deck.gl/core';
@@ -166,7 +166,6 @@ export function MapView({
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const overlayRef = useRef<MapboxOverlay | null>(null);
-  const echelleRef = useRef<ScaleControl | null>(null);
   const sortieSurvolRef = useRef<number | null>(null);
   const focusRequest = useUiStore((s) => s.focusRequest);
   // Heure de l'apparition en toile (ms) ; `null` : réseau complet. Lue à chaque image, hors React.
@@ -278,10 +277,7 @@ export function MapView({
     });
     // La boussole remet le nord en haut (et la carte à plat) d'un clic.
     map.addControl(new NavigationControl({ visualizePitch: true }), 'top-right');
-    const echelle = new ScaleControl({ unit: 'metric' });
-    map.addControl(echelle, 'bottom-right');
-    echelleRef.current = echelle;
-    setEchelleActive(map, echelle, terrainRef.current.viewMode !== '3d');
+    garderAttributionRepliee(map);
 
     // Un changement de style efface le terrain : on le réapplique une fois le style chargé.
     map.on('style.load', () => applyTerrain(map, terrainRef.current));
@@ -454,7 +450,6 @@ export function MapView({
     const is3d = viewMode === '3d';
     applyTerrain(map, terrainRef.current);
     setRotationEnabled(map, is3d);
-    setEchelleActive(map, echelleRef.current, !is3d);
     // En vue inclinée, la limite de navigation inclut l'horizon et forcerait un dézoom : on la
     // lève en 3D et on la rétablit en 2D.
     map.setMaxBounds(is3d ? null : CORSE_MAX_BOUNDS);
@@ -683,20 +678,6 @@ function applyTerrain(
   map.setTerrain(wanted ? { source: TERRAIN_SOURCE_ID, exaggeration } : null);
 }
 
-/**
- * Échelle seulement en 2D. Vue inclinée, elle ne veut rien dire (la distance par pixel varie
- * du premier plan à l'horizon), et avec le relief chaque calcul relit l'altitude sur le GPU
- * (readPixels), à chaque image du mouvement : la bascule 2D / 3D saccadait.
- */
-function setEchelleActive(map: MapLibreMap, echelle: ScaleControl | null, active: boolean) {
-  const interne = echelle as unknown as { _onMove?: () => void; _container?: HTMLElement } | null;
-  const maj = interne?._onMove;
-  if (!maj) return;
-  map.off('move', maj);
-  if (active) map.on('move', maj);
-  if (interne._container) interne._container.style.display = active ? '' : 'none';
-}
-
 /** En 2D la carte reste orientée au nord et à plat ; en 3D clic droit + glisser fait pivoter. */
 function setRotationEnabled(map: MapLibreMap, enabled: boolean) {
   if (enabled) {
@@ -708,4 +689,29 @@ function setRotationEnabled(map: MapLibreMap, enabled: boolean) {
     map.touchZoomRotate.disableRotation();
     map.touchPitch.disable();
   }
+}
+
+/**
+ * Attribution des fonds réduite au bouton « i ». MapLibre la déplie au départ et à chaque
+ * nouvelle source (le relief arrive après le fond) : on la replie, sauf si l'utilisateur l'a
+ * ouverte lui-même d'un clic sur « i ».
+ */
+function garderAttributionRepliee(map: MapLibreMap) {
+  const conteneur = map.getContainer();
+  let ouverteParClic = false;
+  conteneur.addEventListener('click', (e) => {
+    if (!(e.target instanceof Element) || !e.target.closest('.maplibregl-ctrl-attrib-button'))
+      return;
+    // Le clic bascule l'état : on retient celui qu'il donne.
+    const attrib = conteneur.querySelector('.maplibregl-ctrl-attrib');
+    ouverteParClic = attrib?.classList.contains('maplibregl-compact-show') ?? false;
+  });
+  const attrib = conteneur.querySelector('.maplibregl-ctrl-attrib');
+  if (!attrib) return;
+  const replier = () => {
+    if (!ouverteParClic && attrib.classList.contains('maplibregl-compact-show'))
+      attrib.classList.remove('maplibregl-compact-show');
+  };
+  new MutationObserver(replier).observe(attrib, { attributes: true, attributeFilter: ['class'] });
+  replier();
 }

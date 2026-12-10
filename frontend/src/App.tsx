@@ -13,7 +13,7 @@ import {
 } from './api/queries';
 import { AppHeader } from './components/AppHeader';
 import { LayerToggles } from './components/LayerToggles';
-import { Legend } from './components/Legend';
+import { AideCarte } from './components/AideCarte';
 import { LignesPanel } from './components/LignesPanel';
 import { ReglagesCarte } from './components/ReglagesCarte';
 import { StatusOverlay } from './components/StatusOverlay';
@@ -147,7 +147,8 @@ export function App() {
   // L'œil de l'en-tête masque widgets, chat et contrôles de carte ; la timeline reste.
   const masquee = useUiStore((s) => s.interfaceMasquee);
   const courantOpen = useUiStore((s) => s.courantOpen) && !masquee;
-  const widgetsOpen = useUiStore((s) => s.widgetsOpen) && !masquee;
+  // Les widgets de gauche sont toujours là, sauf interface masquée (œil).
+  const widgetsOpen = !masquee;
   const contexte = useMemo<ContexteCarte | null>(
     () =>
       config.data && split
@@ -588,7 +589,6 @@ export function App() {
           <aside className="sidebar" aria-label="Réglages et état du réseau">
             {config.data && <MeteoPanel config={config.data.meteo} vue3d={viewMode === '3d'} />}
             <LayerToggles />
-            {config.data && <Legend config={config.data} />}
             {config.data && (
               <LignesPanel config={config.data} lignes={lignes} names={names} state={stateData} />
             )}
@@ -605,6 +605,7 @@ export function App() {
           <SimulationMenu key={JSON.stringify(menu)} menu={menu} names={names} state={stateData} />
         )}
         {!masquee && <FiltreChat />}
+        {!masquee && <AideCarte config={config.data} />}
         {courantOpen && <PanneauCourant contexte={contexte} />}
       </main>
     </div>
