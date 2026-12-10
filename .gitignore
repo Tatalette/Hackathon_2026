@@ -25,3 +25,12 @@ output/
 
 # Configuration locale : corrections de données confidentielles (voir config/config.local.example.yaml)
 config/config.local.yaml
+
+# Frontend (Node / Vite)
+node_modules
+dist
+*.local
+.env
+.env.*
+!.env.example
+*.tsbuildinfo
