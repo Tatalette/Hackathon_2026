@@ -1,0 +1,12 @@
+# Configuration versionnée du backend HTB Corse.
+# Les valeurs propres à une machine ou confidentielles vont dans config/config.local.yaml
+# (non versionné), qui est fusionné par-dessus ce fichier.
+
+paths:
+  source_xlsx: data/raw/reseau_et_contraintes_reference.xlsx
+  database: data/htb.db
+
+data_corrections:
+  # Renommage d'extrémités de lignes appliqué à la lecture de l'Excel : {nom_dans_le_fichier: PosteXX}.
+  # Laisser vide ici : une correction révèle un nom réel, elle se déclare dans config.local.yaml.
+  station_aliases: {}

@@ -1,0 +1,16 @@
+[project]
+name = "htb-corse-backend"
+version = "0.1.0"
+description = "Backend de visualisation et d'analyse N-1 du réseau HTB corse (hackathon EDF 2026, prototype pédagogique)"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "pandas>=2.2",
+    "openpyxl>=3.1",
+    "networkx>=3.3",
+    "pyyaml>=6.0",
+    "tabulate>=0.9",
+]
+
+[dependency-groups]
+dev = ["pytest>=8"]

@@ -1,0 +1,6 @@
+# Copier ce fichier en config/config.local.yaml (non versionné) et le compléter
+# avec les corrections communiquées par les coachs EDF.
+
+data_corrections:
+  station_aliases:
+    NOM_REEL_DANS_LE_FICHIER: PosteXX

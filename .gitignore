@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+*.egg-info/
+
+# Données : le fichier source n'est pas versionné par défaut (voir README)
+data/raw/*
+!data/raw/.gitkeep
+data/*.db
+data/*.sqlite
+
+# Sorties générées
+output/
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+
+# Fichiers Excel source (contiennent des données non anonymisées) — jamais versionnés
+*.xlsx
+*.xls
+
+# Configuration locale : corrections de données confidentielles (voir config/config.local.example.yaml)
+config/config.local.yaml
