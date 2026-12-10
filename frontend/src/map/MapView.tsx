@@ -6,7 +6,6 @@
  *  - la vue 2D / 3D (terrain en relief, inclinaison, rotation) et l'exagération du relief ;
  *  - les couches deck.gl, l'infobulle et le clic ;
  *  - le cadrage demandé par l'interface (clic sur une ligne de la liste).
- * `preserveDrawingBuffer` est activé pour l'export PNG (fond + couches dans le même canvas).
  */
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { Map as MapLibreMap, NavigationControl, ScaleControl } from 'maplibre-gl';
@@ -363,7 +362,7 @@ export function MapView({
 
   // Couches, infobulle et clic, à chaque changement de données, de visibilité ou de relief.
   useEffect(() => {
-    const allLayers: LayersList = [...(layers as unknown[])];
+    const allLayers: LayersList = [...layers];
     if (previewPath) {
       allLayers.push(
         new PathLayer({

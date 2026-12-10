@@ -140,7 +140,7 @@ interface LigneFormProps {
   onDone: () => void;
 }
 
-function LigneHtbForm({ lat, lon, fromLat, fromLon, fromId, onDone }: LigneFormProps) {
+function LigneHtbForm({ lat, lon, fromId, onDone }: LigneFormProps) {
   const queryClient = useQueryClient();
   const mut = useMutation({
     mutationFn: (body: Parameters<typeof api.creerLigneHta>[0]) =>
@@ -214,7 +214,7 @@ function LigneHtbForm({ lat, lon, fromLat, fromLon, fromId, onDone }: LigneFormP
   );
 }
 
-function LigneForm({ lat, lon, fromLat, fromLon, fromId, onDone }: LigneFormProps) {
+function LigneForm({ lat, lon, fromId, onDone }: LigneFormProps) {
   const queryClient = useQueryClient();
   const mut = useMutation({
     mutationFn: (body: Parameters<typeof api.creerLigneHta>[0]) => api.creerLigneHta(body),
