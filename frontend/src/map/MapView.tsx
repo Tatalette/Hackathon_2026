@@ -24,6 +24,8 @@ import {
   filtrerEtiquettes,
 } from './desencombrer';
 import { ID_LIGNES, ID_LIGNES_HALO } from './layers/lignesLayer';
+import { ID_PICTOS } from './layers/pictosLayer';
+import type { LigneFeature } from '../types/api';
 import { CAMERA_3D, MAX_PITCH } from './terrain/terrain3d';
 import { eviterEnvoisDemInutiles } from './basemaps/demUploads';
 import { type DayNight, FULL_DAY, applyDayNight } from './dayNight';
@@ -105,8 +107,16 @@ function corsePadding(insets: Insets) {
 const FOCUS_PADDING_PX = 80;
 const FOCUS_MAX_ZOOM = 10.5;
 const FOCUS_DURATION_MS = 700;
-/** Distance (px) à laquelle une ligne ou un poste réagit au survol et au clic. */
-const PICKING_RADIUS_PX = 8;
+/**
+ * Tolérance (px) du survol et du clic : la souris doit être sur l'élément lui-même, pas
+ * dans une zone élargie autour.
+ */
+const PICKING_RADIUS_PX = 2;
+/**
+ * Sortie d'une liaison : la surbrillance s'éteint après ce délai (ms). Un léger écart en
+ * suivant un trait de 3 px ne la fait pas clignoter, sans élargir la zone qui la déclenche.
+ */
+const SORTIE_SURVOL_MS = 150;
 /** Au-delà de ce déplacement (px), un clic droit est un glisser (rotation 3D), pas un menu. */
 const CONTEXT_DRAG_TOLERANCE_PX = 4;
 
@@ -129,6 +139,7 @@ export function MapView({
   const mapRef = useRef<MapLibreMap | null>(null);
   const overlayRef = useRef<MapboxOverlay | null>(null);
   const echelleRef = useRef<ScaleControl | null>(null);
+  const sortieSurvolRef = useRef<number | null>(null);
   const focusRequest = useUiStore((s) => s.focusRequest);
   // Heure de l'apparition en toile (ms) ; `null` : réseau complet. Lue à chaque image, hors React.
   const heureRef = useRef<number | null>(null);
@@ -399,9 +410,27 @@ export function MapView({
       },
       onHover: (info) => {
         hoveredRef.current = info.object ? info : null;
-        const canvas = mapRef.current?.getCanvas();
-        if (canvas && !lineDrawing) canvas.style.cursor = info.object ? 'pointer' : '';
+        // Survol d'une liaison (tracé ou pictogramme) : surbrillance, postes et nom affichés.
+        const surLigne = info.layer?.id === ID_LIGNES || info.layer?.id === ID_PICTOS;
+        const ligne = surLigne && info.object ? (info.object as LigneFeature).properties.id : null;
+        const ui = useUiStore.getState();
+        if (sortieSurvolRef.current !== null) {
+          clearTimeout(sortieSurvolRef.current);
+          sortieSurvolRef.current = null;
+        }
+        if (ligne === null && ui.hoveredLigne !== null) {
+          sortieSurvolRef.current = window.setTimeout(() => {
+            sortieSurvolRef.current = null;
+            useUiStore.getState().hoverLigne(null);
+          }, SORTIE_SURVOL_MS);
+        } else if (ui.hoveredLigne !== ligne) {
+          ui.hoverLigne(ligne);
+        }
       },
+      // Curseur posé par deck.gl à chaque image : main seulement sur un élément (ligne, poste…),
+      // « attraper » ailleurs, croix pendant le tracé d'une ligne.
+      getCursor: ({ isDragging, isHovering }) =>
+        lineDrawing ? 'crosshair' : isDragging ? 'grabbing' : isHovering ? 'pointer' : 'grab',
     });
   }, [layers, getTooltip, onPick, previewPath, lineDrawing]);
 
@@ -483,9 +512,10 @@ export function MapView({
       const hovered = hoveredRef.current;
       if (hovered?.object && hovered.layer) {
         const obj = hovered.object as Record<string, unknown>;
-        const id = (obj.properties as Record<string, unknown>)?.id as string
-          ?? (obj as Record<string, unknown>).id as string
-          ?? '';
+        const id =
+          ((obj.properties as Record<string, unknown>)?.id as string) ??
+          ((obj as Record<string, unknown>).id as string) ??
+          '';
         target = { layerId: hovered.layer.id, id, data: obj };
       }
       openContextMenu({

@@ -138,11 +138,19 @@ export interface LignesHaloOptions {
   getColor: (ligne: LigneFeature) => Rgba;
   visible: boolean;
   terrain: Terrain3D | null;
+  /** Identifiant de la couche (un second halo sert à la surbrillance du survol). */
+  id?: string;
 }
 
-export function createLignesHaloLayer({ lignes, getColor, visible, terrain }: LignesHaloOptions) {
+export function createLignesHaloLayer({
+  lignes,
+  getColor,
+  visible,
+  terrain,
+  id = ID_LIGNES_HALO,
+}: LignesHaloOptions) {
   return new PathLayer<LigneFeature, PathStyleExtensionProps<LigneFeature>>({
-    id: ID_LIGNES_HALO,
+    id,
     data: lignes,
     visible,
     parameters: terrain ? ALWAYS_ON_TOP : {},
