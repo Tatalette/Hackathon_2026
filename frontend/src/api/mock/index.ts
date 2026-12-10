@@ -7,7 +7,7 @@ import { ApiError } from '../errors';
 import { coutLignesMock } from './data/cout';
 import { buildMockMeteoGrille } from './data/meteo';
 import { buildMockNetwork } from './data/network';
-import { buildMockState, mockTimelineRange } from './data/state';
+import { buildMockState, mockJoursConsignes, mockTimelineRange } from './data/state';
 import { MOCK_UI_CONFIG } from './data/uiConfig';
 
 type Handler = (body: unknown, query: URLSearchParams) => unknown;
@@ -25,6 +25,7 @@ const routes: Record<string, Handler> = {
   'GET /network': () => buildMockNetwork(),
   'GET /network/state': (_body, query) => buildMockState(query.get('datetime')),
   'GET /timeline/range': () => mockTimelineRange(),
+  'GET /timeline/consignations': () => mockJoursConsignes(),
   'GET /meteo/grille': () => buildMockMeteoGrille(),
   'GET /meteo/plage': () => {
     const { instants, modele } = buildMockMeteoGrille();

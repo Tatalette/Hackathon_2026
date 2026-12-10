@@ -1201,6 +1201,17 @@ fieldset.panel > legend.panel__title ~ * {
   background: #e8ecf1;
 }
 
+/* Jour avec au moins une consignation (travaux planifiés ou saisis). */
+.chip--consigne {
+  background: #fde4e1;
+  color: #c62828;
+  font-weight: 600;
+}
+
+.chip--consigne .chip__hint {
+  color: #c62828;
+}
+
 .chip:hover:not(:disabled) {
   background: var(--tl-accent-soft);
   color: var(--tl-accent);

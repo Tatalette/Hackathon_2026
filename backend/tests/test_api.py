@@ -81,3 +81,9 @@ def test_cout_lignes(client):
     invalide = client.post("/simulation/cout-lignes", json={"lignes": [
         {"id": "<x>", "poste_a": {"lat": 42, "lon": 9}, "poste_b": {"lat": 99, "lon": 9}}]})
     assert invalide.status_code == 422
+
+
+def test_jours_consignes(client):
+    jours = client.get("/timeline/consignations").json()["jours"]
+    assert "2027-01-06" in jours  # chantier S-C de la base jouet
+    assert jours == sorted(set(jours))
