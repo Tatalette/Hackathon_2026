@@ -1,17 +1,21 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import type { PickingInfo } from '@deck.gl/core';
 import { errorMessage } from './api/errors';
 import { useNetwork, useNetworkState, useTimelineRange, useUiConfig } from './api/queries';
 import { AppHeader } from './components/AppHeader';
+import { BaseMapSwitcher } from './components/BaseMapSwitcher';
 import { Disclaimer } from './components/Disclaimer';
 import { LayerToggles } from './components/LayerToggles';
-import { LignesPanel } from './components/LignesPanel';
 import { Legend } from './components/Legend';
+import { LignesPanel } from './components/LignesPanel';
 import { StatusOverlay } from './components/StatusOverlay';
 import { Timeline } from './components/timeline/Timeline';
+import { ViewControls } from './components/ViewControls';
 import { useThrottledValue } from './hooks/useThrottledValue';
 import { MapView } from './map/MapView';
+import { useTerrain3D } from './map/terrain/useTerrain3D';
 import { createTooltip } from './map/tooltip';
+import { useDemAvailability } from './map/useDemAvailability';
 import { useNetworkLayers } from './map/useNetworkLayers';
 import { useUiStore } from './store/uiStore';
 import type { LigneFeature } from './types/api';
@@ -21,12 +25,23 @@ import { nameStationFeatures } from './utils/placeNames';
 /** Pendant un glisser sur la timeline, au plus une requête d'état réseau toutes les 80 ms. */
 const STATE_THROTTLE_MS = 80;
 
-/** Mise en page : en-tête, barre latérale (couches, légende), carte + timeline, avertissement. */
+/**
+ * Mise en page : en-tête, barre latérale (vue, fond, couches, légende, état des lignes),
+ * carte + timeline, avertissement.
+ */
 export function App() {
   const config = useUiConfig();
   const network = useNetwork();
   const range = useTimelineRange();
 
+  // Fond de carte et vue 2D / 3D.
+  const { offline } = useDemAvailability();
+  const baseMap = useUiStore((s) => s.baseMap);
+  const viewMode = useUiStore((s) => s.viewMode);
+  const exaggeration = useUiStore((s) => s.exaggeration);
+  const terrain = useTerrain3D(network.data, offline ?? false);
+
+  // Date de la timeline et état du réseau à cette date.
   const datetime = useUiStore((s) => s.datetime);
   const setDatetime = useUiStore((s) => s.setDatetime);
   const queriedDatetime = useThrottledValue(datetime, STATE_THROTTLE_MS);
@@ -41,7 +56,14 @@ export function App() {
   const lignes = useMemo(() => split?.lignes ?? [], [split]);
   // Noms lisibles des postes (commune la plus proche), les identifiants étant anonymisés.
   const names = useMemo(() => nameStationFeatures(split?.postes ?? []), [split]);
-  const layers = useNetworkLayers(network.data, config.data, networkState.data, names);
+  const layers = useNetworkLayers(
+    network.data,
+    config.data,
+    networkState.data,
+    names,
+    offline ?? false,
+    terrain.value,
+  );
   const getTooltip = useMemo(
     () => createTooltip(config.data, networkState.data, names),
     [config.data, networkState.data, names],
@@ -55,15 +77,16 @@ export function App() {
     },
     [selectLigne],
   );
-  const [offlineMap, setOfflineMap] = useState(false);
 
   const failed = config.error ?? network.error;
   const loading = config.isPending || network.isPending;
 
   return (
     <div className="app">
-      <AppHeader offlineMap={offlineMap} />
+      <AppHeader offlineMap={offline ?? false} />
       <aside className="sidebar">
+        <ViewControls offline={offline ?? false} terrainLoading={terrain.loading} />
+        <BaseMapSwitcher offline={offline ?? false} />
         <LayerToggles />
         {config.data && <Legend config={config.data} />}
         {config.data && (
@@ -76,12 +99,18 @@ export function App() {
         )}
       </aside>
       <main className="map-area">
-        <MapView
-          layers={layers}
-          onOfflineChange={setOfflineMap}
-          getTooltip={getTooltip}
-          onPick={onPick}
-        />
+        {/* La carte attend le test du relief pour démarrer directement sur le bon fond. */}
+        {offline !== undefined && (
+          <MapView
+            layers={layers}
+            baseMap={baseMap}
+            offline={offline}
+            viewMode={viewMode}
+            exaggeration={exaggeration}
+            getTooltip={getTooltip}
+            onPick={onPick}
+          />
+        )}
         {failed ? (
           <StatusOverlay
             kind="error"

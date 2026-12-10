@@ -2,6 +2,8 @@ import { PathLayer } from '@deck.gl/layers';
 import { PathStyleExtension, type PathStyleExtensionProps } from '@deck.gl/extensions';
 import type { LigneFeature } from '../../types/api';
 import type { Rgba } from '../../utils/color';
+import { displayAltitude, type LonLat, type LonLatAlt } from '../../utils/terrain';
+import { ALWAYS_ON_TOP, NETWORK_CLEARANCE_M, type Terrain3D } from '../terrain/terrain3d';
 
 export interface LignesLayerOptions {
   lignes: LigneFeature[];
@@ -11,6 +13,8 @@ export interface LignesLayerOptions {
   visible: boolean;
   /** Change dès que les états changent, pour que deck.gl recalcule couleurs et pointillés. */
   stateKey: unknown;
+  /** Relief en 3D ; `null` en 2D. */
+  terrain: Terrain3D | null;
 }
 
 /** Largeur du trait en pixels ; le décalage des circuits _A/_B s'exprime en multiples de celle-ci. */
@@ -24,9 +28,22 @@ const DASH_NONE: [number, number] = [0, 0];
 /** Fondu de couleur quand on change de date sur la timeline. */
 const COLOR_TRANSITION_MS = 250;
 
+/** Tracé d'une ligne : à plat en 2D, posé sur le profil du relief en 3D. */
+function pathFor(terrain: Terrain3D | null) {
+  return (d: LigneFeature): LonLat[] | LonLatAlt[] => {
+    const profile = terrain?.profile.lignes.get(d.properties.id);
+    if (!terrain || !profile) return d.geometry.coordinates as LonLat[];
+    return profile.map(([lon, lat, alt]): LonLatAlt => [
+      lon,
+      lat,
+      displayAltitude(alt, terrain.exaggeration, NETWORK_CLEARANCE_M),
+    ]);
+  };
+}
+
 /**
  * Lignes HTB. Les circuits parallèles (`_A` / `_B`) sont écartés à l'écran grâce à
- * `offset_index`, fourni par le backend.
+ * `offset_index`, fourni par le backend. En 3D, chaque ligne suit le profil du relief.
  */
 export function createLignesLayer({
   lignes,
@@ -34,23 +51,31 @@ export function createLignesLayer({
   isOff,
   visible,
   stateKey,
+  terrain,
 }: LignesLayerOptions) {
   return new PathLayer<LigneFeature, PathStyleExtensionProps<LigneFeature>>({
     id: 'lignes',
     data: lignes,
     visible,
     pickable: true,
-    getPath: (d) => d.geometry.coordinates as [number, number][],
+    parameters: terrain ? ALWAYS_ON_TOP : {},
+    getPath: pathFor(terrain),
     getColor,
     getWidth: (d) => (isOff(d) ? LINE_WIDTH_OFF_PX : LINE_WIDTH_PX),
     widthUnits: 'pixels',
     capRounded: true,
+    jointRounded: true,
     extensions: [new PathStyleExtension({ offset: true, dash: true })],
     getOffset: (d) => d.properties.offset_index * CIRCUIT_SPACING,
     getDashArray: (d) => (isOff(d) ? DASH_OFF : DASH_NONE),
     dashJustified: true,
     transitions: { getColor: COLOR_TRANSITION_MS },
-    updateTriggers: { getColor: stateKey, getWidth: stateKey, getDashArray: stateKey },
+    updateTriggers: {
+      getColor: stateKey,
+      getWidth: stateKey,
+      getDashArray: stateKey,
+      getPath: terrain,
+    },
   });
 }
 
@@ -61,21 +86,24 @@ export interface LignesHaloOptions {
   lignes: LigneFeature[];
   getColor: (ligne: LigneFeature) => Rgba;
   visible: boolean;
+  terrain: Terrain3D | null;
 }
 
-export function createLignesHaloLayer({ lignes, getColor, visible }: LignesHaloOptions) {
+export function createLignesHaloLayer({ lignes, getColor, visible, terrain }: LignesHaloOptions) {
   return new PathLayer<LigneFeature, PathStyleExtensionProps<LigneFeature>>({
     id: 'lignes-halo',
     data: lignes,
     visible,
-    getPath: (d) => d.geometry.coordinates as [number, number][],
+    parameters: terrain ? ALWAYS_ON_TOP : {},
+    getPath: pathFor(terrain),
     getColor,
     getWidth: HALO_WIDTH_PX,
     widthUnits: 'pixels',
     capRounded: true,
+    jointRounded: true,
     extensions: [new PathStyleExtension({ offset: true })],
     // Le décalage s'exprime en largeurs de trait : on le ramène à celle des lignes.
     getOffset: (d) => (d.properties.offset_index * CIRCUIT_SPACING * LINE_WIDTH_PX) / HALO_WIDTH_PX,
-    updateTriggers: { getColor },
+    updateTriggers: { getColor, getPath: terrain },
   });
 }
