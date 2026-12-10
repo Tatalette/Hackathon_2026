@@ -1591,6 +1591,32 @@ fieldset.panel > legend.panel__title ~ * {
   border-color: var(--accent);
 }
 
+.oeil:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.oeil:disabled:hover {
+  border-color: var(--border);
+}
+
+/* Annuler / Rétablir (simulation) : boutons accolés, séparés du reste. */
+.historique {
+  display: inline-flex;
+  gap: 4px;
+  margin-right: 6px;
+}
+
+/* Variante avec libellé (export CSV de la simulation). */
+.oeil--texte {
+  gap: 5px;
+  width: auto;
+  padding: 0 11px 0 9px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+}
+
 .oeil[aria-pressed='true'] {
   border-color: var(--accent);
   color: var(--accent);
@@ -1762,10 +1788,10 @@ input[type='checkbox'] {
   z-index: 6;
   display: flex;
   align-items: center;
-  gap: 12px;
   max-width: calc(100% - var(--gauche) - var(--droite) - 60px);
   padding: 6px 6px 6px 14px;
   transform: translateX(-50%);
+  transition: padding 0.3s ease;
   background: rgb(20 26 36 / 88%);
   border: 1px solid rgb(255 179 0 / 55%);
   border-radius: 999px;
@@ -1790,6 +1816,63 @@ input[type='checkbox'] {
   border-radius: 50%;
   background: #ffb300;
   box-shadow: 0 0 0 3px rgb(255 179 0 / 25%);
+}
+
+/* Bandeau replié : une simple ligne jaune lumineuse ; il se déplie au survol (la zone
+   sensible garde quelques pixels de hauteur autour de la ligne). */
+.sim-bar[data-replie] {
+  padding: 8px 0;
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  cursor: default;
+}
+
+.sim-bar__ligne {
+  display: none;
+}
+
+.sim-bar[data-replie] .sim-bar__ligne {
+  display: block;
+  width: 180px;
+  height: 4px;
+  border-radius: 2px;
+  background: #ffb300;
+  box-shadow: 0 0 10px rgb(255 179 0 / 70%);
+}
+
+.sim-bar[data-replie] .sim-bar__titre {
+  display: none;
+}
+
+.sim-bar__repliable {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  max-width: 900px;
+  margin-left: 12px;
+  overflow: hidden;
+  opacity: 1;
+  transition:
+    max-width 0.35s ease,
+    margin-left 0.35s ease,
+    opacity 0.25s ease;
+}
+
+.sim-bar[data-replie] .sim-bar__repliable {
+  max-width: 0;
+  margin-left: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sim-bar,
+  .sim-bar__repliable {
+    transition: none;
+  }
 }
 
 .sim-bar__consigne {
@@ -1827,6 +1910,18 @@ input[type='checkbox'] {
   background: #ffc433;
 }
 
+/* Cadre bleu « blueprint » autour de la carte (le quadrillage est dessiné par deck.gl). */
+.map-area[data-simulation]::after {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  box-shadow:
+    inset 0 0 0 2px rgb(70 160 255 / 55%),
+    inset 0 0 60px rgb(40 120 255 / 28%);
+  content: '';
+  pointer-events: none;
+}
+
 /* Outil en cours : viseur sur la carte. */
 .map-area[data-outil] .maplibregl-canvas {
   cursor: crosshair !important;
@@ -1839,7 +1934,7 @@ input[type='checkbox'] {
   display: flex;
   flex-direction: column;
   min-width: 210px;
-  max-width: 280px;
+  max-width: 300px;
   padding: 6px;
   background: var(--widget-bg);
   border: 1px solid var(--widget-border);
@@ -1903,11 +1998,64 @@ input[type='checkbox'] {
   border-top: 1px solid var(--border);
 }
 
-.sim-menu__renommer {
+.sim-form {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
+  width: 260px;
   padding: 2px;
+}
+
+.sim-form__ligne {
+  display: flex;
+  gap: 6px;
+}
+
+.sim-form__champ {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.sim-form__champ .sim-menu__champ {
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+
+.sim-menu__champ[aria-invalid='true'] {
+  border-color: #b3261e;
+  outline-color: rgb(179 38 30 / 25%);
+}
+
+.sim-menu__choix {
+  margin-bottom: 8px;
+}
+
+.sim-form select.sim-menu__champ {
+  background: #fff;
+}
+
+.sim-form__case {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.sim-menu__coords {
+  margin: -4px 8px 6px;
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.sim-menu__bouton:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .sim-menu__champ {

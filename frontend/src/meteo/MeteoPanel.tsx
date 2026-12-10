@@ -6,7 +6,8 @@
 import { useEffect, useMemo } from 'react';
 import { errorMessage } from '../api/errors';
 import type { MeteoUiConfig, SourceMeteo } from '../types/api';
-import { cellulesInterpolees, legendeRafales, valeur } from './grille';
+import { SEUIL_ORANGE_KMH, SEUIL_ROUGE_KMH } from './danger';
+import { cellulesInterpolees, valeur } from './grille';
 import { LIBELLES_ICONES, URL_DANGER, URL_ICONES } from './icones';
 import { useMeteoStore } from './store';
 import { Repliable } from '../components/Repliable';
@@ -192,21 +193,13 @@ export function MeteoPanel({ config, vue3d }: MeteoPanelProps) {
 
               {vue3d ? (
                 <p className="panel__hint">
-                  Nuages d'orage animés (pluie fine, éclairs). Le vent est dessiné par de fines
-                  lignes grises animées là où il souffle ; au-delà de {vigilance} km/h, la rafale
-                  flotte en blanc au-dessus du sol. Un panneau danger flottant pointe les lignes et
-                  postes HTB exposés.
+                  Nuages d'orage animés, avec éclairs. Le vent est dessiné par de fines lignes
+                  grises animées là où il souffle ; au-delà de {vigilance} km/h, la rafale flotte en
+                  blanc au-dessus du sol. Un panneau danger flottant pointe les lignes et postes HTB
+                  exposés.
                 </p>
               ) : (
                 <>
-                  <div className="meteo__degrade" aria-label="Échelle des rafales">
-                    {legendeRafales(config.seuils).map(({ kmh, css }) => (
-                      <span key={kmh} style={{ background: css }}>
-                        {kmh}
-                      </span>
-                    ))}
-                  </div>
-                  <p className="panel__hint">Rafales en km/h</p>
                   <ul className="meteo__icones">
                     {(['orage', 'vent'] as const).map((ic) => (
                       <li key={ic}>
@@ -214,13 +207,23 @@ export function MeteoPanel({ config, vue3d }: MeteoPanelProps) {
                         {LIBELLES_ICONES[ic]}
                       </li>
                     ))}
-                    <li className="meteo__icones-large">
-                      <img src={URL_DANGER} alt="" width={20} height={18} />
-                      Ligne ou poste HTB exposé (rafales ≥ {vigilance} km/h)
-                    </li>
                   </ul>
                 </>
               )}
+              <ul className="meteo__icones" aria-label="Panneaux danger">
+                {(
+                  [
+                    ['jaune', `de ${vigilance} à ${SEUIL_ORANGE_KMH} km/h`],
+                    ['orange', `de ${SEUIL_ORANGE_KMH} à ${SEUIL_ROUGE_KMH} km/h`],
+                    ['rouge', `au-delà de ${SEUIL_ROUGE_KMH} km/h`],
+                  ] as const
+                ).map(([niveau, plage]) => (
+                  <li key={niveau} className="meteo__icones-large">
+                    <img src={URL_DANGER[niveau]} alt="" width={20} height={18} />
+                    Ligne ou poste HTB exposé, rafales {plage}
+                  </li>
+                ))}
+              </ul>
             </>
           )}
         </>

@@ -4,6 +4,7 @@ import { LineLayer } from '@deck.gl/layers';
 import { errorMessage } from './api/errors';
 import {
   VARIABLE_RAFALES,
+  useGroupesElectrogenes,
   useNetwork,
   useNetworkState,
   useRafalesGrille,
@@ -37,10 +38,18 @@ import { useMeteo } from './meteo/useMeteo';
 import { useMeteoLayers } from './meteo/useMeteoLayers';
 import { useNetworkLayers } from './map/useNetworkLayers';
 import { useUiStore } from './store/uiStore';
-import { fromNetwork, namesOf, simulatedState, toNetwork } from './simulation/model';
+import {
+  fromNetwork,
+  groupesAGenerer,
+  namesOf,
+  simulatedState,
+  toNetwork,
+} from './simulation/model';
 import { SimulationBar } from './simulation/SimulationBar';
+import { simulationCsv } from './simulation/exportCsv';
+import { horodatage, telecharger } from './utils/telecharger';
 import { SimulationMenu } from './simulation/SimulationMenu';
-import { useSimulationStore } from './simulation/store';
+import { type SimCible, useSimulationStore } from './simulation/store';
 import type { LigneFeature } from './types/api';
 import { splitNetwork } from './utils/network';
 import { nameStationFeatures } from './utils/placeNames';
@@ -48,6 +57,8 @@ import { rafalesDemain } from './utils/rafales';
 
 /** Pendant un glisser sur la timeline, au plus une requête d'état réseau toutes les 80 ms. */
 const STATE_THROTTLE_MS = 80;
+/** En simulation 3D, recalcul des altitudes du réseau modifié au plus toutes les 400 ms. */
+const TERRAIN_THROTTLE_MS = 400;
 /** Place occupée par les widgets de gauche et par le panneau Courant (largeur + marges, px),
  *  pour que la carte cadre l'île dans l'espace resté libre. Voir --widgets-largeur et
  *  --courant-largeur dans styles/app.css. */
@@ -69,7 +80,6 @@ export function App() {
   const baseMap = useUiStore((s) => s.baseMap);
   const viewMode = useUiStore((s) => s.viewMode);
   const exaggeration = useUiStore((s) => s.exaggeration);
-  const terrain = useTerrain3D(network.data, offline ?? false);
 
   // Date de la timeline et état du réseau à cette date.
   const datetime = useUiStore((s) => s.datetime);
@@ -104,6 +114,10 @@ export function App() {
     () => (simulation ? toNetwork(simulation) : network.data),
     [simulation, network.data],
   );
+  // Altitudes en 3D, recalculées sur le réseau affiché (simulé compris) au plus toutes les
+  // TERRAIN_THROTTLE_MS pendant un glisser.
+  const terrainNetwork = useThrottledValue(networkData, TERRAIN_THROTTLE_MS);
+  const terrain = useTerrain3D(terrainNetwork, offline ?? false);
   const names = useMemo(
     () => (simulation ? namesOf(simulation, realNames) : realNames),
     [simulation, realNames],
@@ -147,6 +161,7 @@ export function App() {
     offline ?? false,
     terrain.value,
     rafalesAffichees,
+    simulation ? simulation.groupes : null,
   );
   // Météo à l'heure du panneau Météo : fond et icônes en 2D, orages et vent animés en 3D,
   // panneaux danger près des lignes et postes HTB exposés au vent violent.
@@ -194,7 +209,8 @@ export function App() {
 
   // Entrée en simulation : plan technique (le satellite reste au choix) et vue à plat.
   const setBaseMap = useUiStore((s) => s.setBaseMap);
-  const setViewMode = useUiStore((s) => s.setViewMode);
+  // Groupes électrogènes réels, copiés dans la simulation à côté des groupes fictifs.
+  const groupesReels = useGroupesElectrogenes().data;
   const basculerSimulation = useMemo(() => {
     if (!network.data) return undefined;
     const reel = network.data;
@@ -205,35 +221,56 @@ export function App() {
         return;
       }
       setBaseMap('technique');
-      setViewMode('2d');
       selectLigne(null);
-      sim.entrer(() => fromNetwork(reel, realNames));
+      sim.entrer(() => fromNetwork(reel, realNames, groupesReels));
     };
-  }, [network.data, realNames, setBaseMap, setViewMode, selectLigne]);
+  }, [network.data, realNames, groupesReels, setBaseMap, selectLigne]);
   const reinitialiser = useCallback(() => {
     if (network.data)
-      useSimulationStore.getState().reinitialiser(fromNetwork(network.data, realNames));
-  }, [network.data, realNames]);
+      useSimulationStore
+        .getState()
+        .reinitialiser(fromNetwork(network.data, realNames, groupesReels));
+  }, [network.data, realNames, groupesReels]);
+
+  // Export CSV du réseau simulé (postes, lignes, alimentation recalculée).
+  const exporterSimulation = useCallback(() => {
+    const reseau = useSimulationStore.getState().reseau;
+    if (!reseau) return;
+    // BOM : Excel lit alors correctement les accents.
+    const csv = new Blob(['\uFEFF', simulationCsv(reseau, stateData)], {
+      type: 'text/csv;charset=utf-8',
+    });
+    telecharger(csv, `simulation-reseau_${horodatage(stateData?.datetime)}.csv`);
+  }, [stateData]);
+
+  // Groupes électrogènes fictifs près des postes non alimentés ou à risque N-1.
+  const genererGroupes = useCallback(() => {
+    const sim = useSimulationStore.getState();
+    if (!sim.reseau || !stateData) return;
+    const n = sim.ajouterGroupes(groupesAGenerer(sim.reseau, stateData));
+    const s = n > 1 ? 's' : '';
+    sim.notifier(n === 0 ? 'Aucun poste à secourir' : `${n} groupe${s} fictif${s} ajouté${s}`);
+  }, [stateData]);
 
   // Clic droit (simulation seulement ; en mode normal la carte n'est pas modifiable).
-  const onContextMenu = useCallback(({ x, y, lngLat, poste, ligne }: MapContextMenu) => {
+  const onContextMenu = useCallback(({ x, y, lngLat, poste, ligne, groupe }: MapContextMenu) => {
     const sim = useSimulationStore.getState();
     if (sim.outil.kind !== 'aucun') return;
-    sim.ouvrirMenu({
-      x,
-      y,
-      cible: poste
+    const cible: SimCible = groupe
+      ? { kind: 'groupe', id: groupe }
+      : poste
         ? { kind: 'poste', id: poste }
         : ligne
           ? { kind: 'ligne', id: ligne }
-          : { kind: 'carte', lngLat },
-    });
+          : { kind: 'carte', lngLat };
+    sim.ouvrirMenu({ x, y, cible });
   }, []);
   // Clic pendant un outil : on pose le poste déplacé, ou on relie au poste cliqué.
   const onMapClick = useCallback(
     ({ lngLat, poste }: { lngLat: [number, number]; poste: string | null }) => {
       const sim = useSimulationStore.getState();
-      if (sim.outil.kind === 'deplacer') sim.deplacerPoste(sim.outil.id, lngLat);
+      // L'état d'avant le déplacement a été mémorisé au choix de l'outil.
+      if (sim.outil.kind === 'deplacer') sim.deplacerPoste(sim.outil.id, lngLat, false);
       else if (sim.outil.kind === 'relier' && poste) sim.ajouterLigne(sim.outil.depuis, poste);
       else return;
       sim.setOutil({ kind: 'aucun' });
@@ -241,22 +278,38 @@ export function App() {
     },
     [],
   );
+  // Glisser-déposer d'un poste au clic gauche maintenu : une seule étape d'historique.
+  const onPosteDrag = useCallback((id: string, lngLat: [number, number], debut: boolean) => {
+    const sim = useSimulationStore.getState();
+    if (debut) sim.memoriser();
+    sim.deplacerPoste(id, lngLat, false);
+  }, []);
   // Souris : le poste déplacé la suit, la ligne en cours de tracé aussi.
   const outil = useSimulationStore((s) => s.outil);
   const onPointerMove = useCallback((lngLat: [number, number] | null) => {
     const sim = useSimulationStore.getState();
-    if (sim.outil.kind === 'deplacer' && lngLat) sim.deplacerPoste(sim.outil.id, lngLat);
+    if (sim.outil.kind === 'deplacer' && lngLat) sim.deplacerPoste(sim.outil.id, lngLat, false);
     else if (sim.outil.kind === 'relier') sim.setCurseur(lngLat);
   }, []);
-  // Échap : ferme le menu, ou annule le déplacement (le poste revient) ou le tracé.
+  // Clavier en simulation. Échap : ferme le menu, ou abandonne le déplacement (le poste revient)
+  // ou le tracé. Ctrl+Z : annuler ; Ctrl+Y ou Ctrl+Maj+Z : rétablir (hors champs de saisie).
   useEffect(() => {
     if (!simActive) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
       const sim = useSimulationStore.getState();
-      if (sim.menu) sim.fermerMenu();
-      else if (sim.outil.kind === 'deplacer') sim.deplacerPoste(sim.outil.id, sim.outil.depuis);
-      if (sim.outil.kind !== 'aucun') sim.setOutil({ kind: 'aucun' });
+      if (e.key === 'Escape') {
+        if (sim.menu) sim.fermerMenu();
+        else if (sim.outil.kind === 'deplacer') sim.abandonnerGeste();
+        if (sim.outil.kind !== 'aucun') sim.setOutil({ kind: 'aucun' });
+        return;
+      }
+      if (!(e.ctrlKey || e.metaKey) || sim.menu) return;
+      if (e.target instanceof HTMLElement && e.target.closest('input, select, textarea')) return;
+      const touche = e.key.toLowerCase();
+      if (touche === 'z' && !e.shiftKey) sim.annuler();
+      else if (touche === 'y' || (touche === 'z' && e.shiftKey)) sim.retablir();
+      else return;
+      e.preventDefault();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -291,6 +344,8 @@ export function App() {
         offlineMap={offline ?? false}
         simulation={simActive}
         onSimulation={basculerSimulation}
+        onExporter={simActive ? exporterSimulation : undefined}
+        onGenererGroupes={simActive ? genererGroupes : undefined}
       />
       <main
         className="map-area"
@@ -320,6 +375,9 @@ export function App() {
             onContextMenu={simActive ? onContextMenu : undefined}
             onMapClick={simActive ? onMapClick : undefined}
             onPointerMove={simActive ? onPointerMove : undefined}
+            editable={simActive}
+            grille={simActive}
+            onPosteDrag={simActive && outil.kind === 'aucun' ? onPosteDrag : undefined}
           />
         )}
         {failed ? (
@@ -354,13 +412,7 @@ export function App() {
             )}
           </aside>
         )}
-        {!masquee && (
-          <ReglagesCarte
-            offline={offline ?? false}
-            terrainLoading={terrain.loading}
-            simulation={simActive}
-          />
-        )}
+        {!masquee && <ReglagesCarte offline={offline ?? false} terrainLoading={terrain.loading} />}
         {simActive && (
           <SimulationBar
             onReinitialiser={reinitialiser}

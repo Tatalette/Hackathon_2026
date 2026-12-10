@@ -1,11 +1,13 @@
 /**
- * Menu contextuel du mode simulation (clic droit) : ajouter un poste sur la carte ; renommer,
- * déplacer, relier, faire source ou supprimer un poste ; mettre hors service ou supprimer une
- * ligne. Se ferme par Échap, un clic ailleurs ou une fois l'action choisie.
+ * Menu contextuel du mode simulation (clic droit) : ajouter un poste ou un groupe électrogène
+ * fictif (nom, coordonnées…) ; modifier, déplacer, relier, faire source ou supprimer un poste ;
+ * mettre hors service ou supprimer une ligne ; modifier ou supprimer un groupe électrogène.
+ * Se ferme par Échap, un clic ailleurs ou une fois l'action choisie.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { NetworkState } from '../types/api';
+import type { GroupeElectrogene, NetworkState } from '../types/api';
 import { ligneLabel, type StationNames, stationLabel } from '../utils/placeNames';
+import { DECALAGE_GROUPE } from './model';
 import { type SimMenu, useSimulationStore } from './store';
 
 interface SimulationMenuProps {
@@ -22,15 +24,21 @@ export function SimulationMenu({ menu, names, state }: SimulationMenuProps) {
   const fermer = useSimulationStore((s) => s.fermerMenu);
   const [pos, setPos] = useState({ left: menu.x, top: menu.y });
 
-  // Le menu s'ouvre sous la souris, mais reste dans la fenêtre.
+  // Le menu s'ouvre sous la souris, mais reste dans la fenêtre (y compris quand son contenu
+  // change de taille : passage au formulaire, choix poste / groupe).
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const { width, height } = el.getBoundingClientRect();
-    setPos({
-      left: Math.max(MARGE_PX, Math.min(menu.x, window.innerWidth - width - MARGE_PX)),
-      top: Math.max(MARGE_PX, Math.min(menu.y, window.innerHeight - height - MARGE_PX)),
-    });
+    const placer = () => {
+      const { width, height } = el.getBoundingClientRect();
+      const left = Math.max(MARGE_PX, Math.min(menu.x, window.innerWidth - width - MARGE_PX));
+      const top = Math.max(MARGE_PX, Math.min(menu.y, window.innerHeight - height - MARGE_PX));
+      setPos((p) => (p.left === left && p.top === top ? p : { left, top }));
+    };
+    placer();
+    const obs = new ResizeObserver(placer);
+    obs.observe(el);
+    return () => obs.disconnect();
   }, [menu]);
 
   // Clic ailleurs : fermeture (le clic droit sur la carte rouvre aussitôt un autre menu).
@@ -50,9 +58,24 @@ export function SimulationMenu({ menu, names, state }: SimulationMenuProps) {
       style={pos}
       onContextMenu={(e) => e.preventDefault()}
     >
-      {menu.cible.kind === 'carte' && <MenuCarte lngLat={menu.cible.lngLat} menu={menu} />}
+      {menu.cible.kind === 'carte' && (
+        <MenuCarte
+          lngLat={menu.cible.lngLat}
+          groupe={menu.cible.groupe ?? false}
+          poste={menu.cible.poste ?? null}
+        />
+      )}
+      {menu.cible.kind === 'groupe' && (
+        <MenuGroupe id={menu.cible.id} edition={menu.cible.edition ?? false} />
+      )}
       {menu.cible.kind === 'poste' && (
-        <MenuPoste id={menu.cible.id} renommer={menu.cible.renommer ?? false} names={names} />
+        <MenuPoste
+          id={menu.cible.id}
+          edition={menu.cible.edition ?? false}
+          names={names}
+          menuX={menu.x}
+          menuY={menu.y}
+        />
       )}
       {menu.cible.kind === 'ligne' && <MenuLigne id={menu.cible.id} names={names} state={state} />}
     </div>
@@ -80,19 +103,408 @@ function Item({
   );
 }
 
-function MenuCarte({ lngLat, menu }: { lngLat: [number, number]; menu: SimMenu }) {
+/** Coordonnée saisie en français ou non (« 42,15 » ou « 42.15 ») ; `null` si invalide. */
+function lireCoordonnee(texte: string, max: number): number | null {
+  const v = Number(texte.trim().replace(',', '.'));
+  return texte.trim() !== '' && Number.isFinite(v) && Math.abs(v) <= max ? v : null;
+}
+
+/** Affichage d'une coordonnée : 5 décimales (≈ 1 m), virgule décimale. */
+const formatCoord = (v: number) => v.toFixed(5).replace('.', ',');
+
+interface PosteFormValeurs {
+  name: string;
+  lon: number;
+  lat: number;
+  is_source: boolean;
+}
+
+/**
+ * Formulaire d'un poste : nom, latitude, longitude (pré-remplies, modifiables) et source.
+ * Sert à la création (clic droit sur la carte) et à la modification d'un poste.
+ */
+function PosteForm({
+  titre,
+  initial,
+  valider,
+  onValider,
+}: {
+  titre: string;
+  initial: PosteFormValeurs;
+  valider: string;
+  onValider: (v: PosteFormValeurs) => void;
+}) {
+  const fermer = useSimulationStore((s) => s.fermerMenu);
+  const [nom, setNom] = useState(initial.name);
+  const [lat, setLat] = useState(formatCoord(initial.lat));
+  const [lon, setLon] = useState(formatCoord(initial.lon));
+  const [source, setSource] = useState(initial.is_source);
+  const latV = lireCoordonnee(lat, 90);
+  const lonV = lireCoordonnee(lon, 180);
+  const valide = latV !== null && lonV !== null;
+  return (
+    <form
+      className="sim-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (latV === null || lonV === null) return;
+        onValider({ name: nom, lat: latV, lon: lonV, is_source: source });
+        fermer();
+      }}
+    >
+      <p className="sim-menu__titre">{titre}</p>
+      <label className="sim-form__champ">
+        <span>Nom</span>
+        <input
+          className="sim-menu__champ"
+          value={nom}
+          maxLength={40}
+          autoFocus
+          onFocus={(e) => e.currentTarget.select()}
+          onChange={(e) => setNom(e.target.value)}
+        />
+      </label>
+      <div className="sim-form__ligne">
+        <label className="sim-form__champ">
+          <span>Latitude (°N)</span>
+          <input
+            className="sim-menu__champ"
+            inputMode="decimal"
+            value={lat}
+            aria-invalid={latV === null}
+            onChange={(e) => setLat(e.target.value)}
+          />
+        </label>
+        <label className="sim-form__champ">
+          <span>Longitude (°E)</span>
+          <input
+            className="sim-menu__champ"
+            inputMode="decimal"
+            value={lon}
+            aria-invalid={lonV === null}
+            onChange={(e) => setLon(e.target.value)}
+          />
+        </label>
+      </div>
+      <label className="sim-form__case">
+        <input type="checkbox" checked={source} onChange={(e) => setSource(e.target.checked)} />
+        Poste source (alimente le réseau)
+      </label>
+      <div className="sim-menu__actions">
+        <button type="button" className="sim-menu__bouton" onClick={fermer}>
+          Annuler
+        </button>
+        <button type="submit" className="sim-menu__bouton sim-menu__bouton--ok" disabled={!valide}>
+          {valider}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/**
+ * Clic droit sur la carte : création d'un poste ou d'un groupe électrogène fictif, coordonnées
+ * du clic pré-remplies.
+ */
+function MenuCarte({
+  lngLat,
+  groupe,
+  poste,
+}: {
+  lngLat: [number, number];
+  groupe: boolean;
+  poste: string | null;
+}) {
   const ajouterPoste = useSimulationStore((s) => s.ajouterPoste);
-  const ouvrirMenu = useSimulationStore((s) => s.ouvrirMenu);
+  const ajouterGroupe = useSimulationStore((s) => s.ajouterGroupe);
+  const [quoi, setQuoi] = useState<'poste' | 'groupe'>(groupe ? 'groupe' : 'poste');
+  const [nom] = useState(() => useSimulationStore.getState().nomParDefaut());
+  const [nomGroupe] = useState(() => useSimulationStore.getState().nomGroupeParDefaut());
+  const [rattache] = useState(() => poste ?? posteLePlusProche(lngLat));
   return (
     <>
-      <p className="sim-menu__titre">Carte</p>
+      {/* Depuis un poste, on ajoute forcément un groupe : pas de choix. */}
+      {!poste && (
+        <div className="segmented sim-menu__choix" role="radiogroup" aria-label="Élément à ajouter">
+          {(['poste', 'groupe'] as const).map((k) => (
+            <button
+              key={k}
+              type="button"
+              role="radio"
+              aria-checked={quoi === k}
+              className={quoi === k ? 'segmented__item is-active' : 'segmented__item'}
+              onClick={() => setQuoi(k)}
+            >
+              {k === 'poste' ? 'Poste' : 'Groupe électrogène'}
+            </button>
+          ))}
+        </div>
+      )}
+      {quoi === 'poste' ? (
+        <PosteForm
+          titre="Nouveau poste"
+          initial={{ name: nom, lon: lngLat[0], lat: lngLat[1], is_source: false }}
+          valider="Ajouter"
+          onValider={(v) => ajouterPoste(v)}
+        />
+      ) : (
+        <GroupeForm
+          titre="Nouveau groupe électrogène fictif"
+          initial={{
+            nom: nomGroupe,
+            poste_htb_id: rattache,
+            puissance_kw: 1000,
+            type_carburant: 'diesel',
+            autonomie_h: 48,
+            mobile: 1,
+            etat: 'disponible',
+            lat: lngLat[1],
+            lon: lngLat[0],
+          }}
+          valider="Ajouter"
+          onValider={(v) => ajouterGroupe(v)}
+        />
+      )}
+    </>
+  );
+}
+
+/** Poste du réseau simulé le plus proche d'un point (rattachement proposé d'un groupe). */
+function posteLePlusProche([lon, lat]: [number, number]): string {
+  const postes = useSimulationStore.getState().reseau?.postes ?? [];
+  let meilleur = postes[0]?.id ?? '';
+  let dMin = Infinity;
+  for (const p of postes) {
+    const d = (p.lon - lon) ** 2 * 0.55 + (p.lat - lat) ** 2;
+    if (d < dMin) {
+      dMin = d;
+      meilleur = p.id;
+    }
+  }
+  return meilleur;
+}
+
+const CARBURANTS: Record<GroupeElectrogene['type_carburant'], string> = {
+  diesel: 'Diesel',
+  gaz: 'Gaz',
+  fioul: 'Fioul',
+};
+const ETATS_GROUPE: Record<GroupeElectrogene['etat'], string> = {
+  disponible: 'Disponible',
+  en_marche: 'En marche',
+  maintenance: 'Maintenance',
+  hors_service: 'Hors service',
+};
+
+type GroupeValeurs = Omit<GroupeElectrogene, 'id'>;
+
+/** Nombre entier positif saisi ; `null` si invalide. */
+function lireEntier(texte: string): number | null {
+  const v = Number(texte.trim().replace(',', '.'));
+  return texte.trim() !== '' && Number.isFinite(v) && v >= 0 ? Math.round(v) : null;
+}
+
+/** Formulaire d'un groupe électrogène : rattachement, puissance, carburant, autonomie, état… */
+function GroupeForm({
+  titre,
+  initial,
+  valider,
+  onValider,
+}: {
+  titre: string;
+  initial: GroupeValeurs;
+  valider: string;
+  onValider: (v: GroupeValeurs) => void;
+}) {
+  const fermer = useSimulationStore((s) => s.fermerMenu);
+  const postes = useSimulationStore((s) => s.reseau?.postes ?? []);
+  const [nom, setNom] = useState(initial.nom);
+  const [poste, setPoste] = useState(initial.poste_htb_id);
+  const [puissance, setPuissance] = useState(String(initial.puissance_kw));
+  const [carburant, setCarburant] = useState(initial.type_carburant);
+  const [autonomie, setAutonomie] = useState(String(initial.autonomie_h));
+  const [etat, setEtat] = useState(initial.etat);
+  const [mobile, setMobile] = useState(initial.mobile !== 0);
+  const [lat, setLat] = useState(initial.lat === null ? '' : formatCoord(initial.lat));
+  const [lon, setLon] = useState(initial.lon === null ? '' : formatCoord(initial.lon));
+  const puissanceV = lireEntier(puissance);
+  const autonomieV = lireEntier(autonomie);
+  const latV = lireCoordonnee(lat, 90);
+  const lonV = lireCoordonnee(lon, 180);
+  const valide =
+    puissanceV !== null && puissanceV > 0 && autonomieV !== null && latV !== null && lonV !== null;
+  const tries = [...postes].sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+  return (
+    <form
+      className="sim-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!valide) return;
+        onValider({
+          nom,
+          poste_htb_id: poste,
+          puissance_kw: puissanceV,
+          type_carburant: carburant,
+          autonomie_h: autonomieV,
+          mobile: mobile ? 1 : 0,
+          etat,
+          lat: latV,
+          lon: lonV,
+        });
+        fermer();
+      }}
+    >
+      <p className="sim-menu__titre">{titre}</p>
+      <label className="sim-form__champ">
+        <span>Nom</span>
+        <input
+          className="sim-menu__champ"
+          value={nom}
+          maxLength={50}
+          autoFocus
+          onFocus={(e) => e.currentTarget.select()}
+          onChange={(e) => setNom(e.target.value)}
+        />
+      </label>
+      <label className="sim-form__champ">
+        <span>Poste HTB rattaché</span>
+        <select
+          className="sim-menu__champ"
+          value={poste}
+          onChange={(e) => setPoste(e.target.value)}
+        >
+          {tries.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="sim-form__ligne">
+        <label className="sim-form__champ">
+          <span>Puissance (kW)</span>
+          <input
+            className="sim-menu__champ"
+            inputMode="numeric"
+            value={puissance}
+            aria-invalid={puissanceV === null || puissanceV <= 0}
+            onChange={(e) => setPuissance(e.target.value)}
+          />
+        </label>
+        <label className="sim-form__champ">
+          <span>Autonomie (h)</span>
+          <input
+            className="sim-menu__champ"
+            inputMode="numeric"
+            value={autonomie}
+            aria-invalid={autonomieV === null}
+            onChange={(e) => setAutonomie(e.target.value)}
+          />
+        </label>
+      </div>
+      <div className="sim-form__ligne">
+        <label className="sim-form__champ">
+          <span>Carburant</span>
+          <select
+            className="sim-menu__champ"
+            value={carburant}
+            onChange={(e) => setCarburant(e.target.value as GroupeValeurs['type_carburant'])}
+          >
+            {Object.entries(CARBURANTS).map(([k, label]) => (
+              <option key={k} value={k}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="sim-form__champ">
+          <span>État</span>
+          <select
+            className="sim-menu__champ"
+            value={etat}
+            onChange={(e) => setEtat(e.target.value as GroupeValeurs['etat'])}
+          >
+            {Object.entries(ETATS_GROUPE).map(([k, label]) => (
+              <option key={k} value={k}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <div className="sim-form__ligne">
+        <label className="sim-form__champ">
+          <span>Latitude (°N)</span>
+          <input
+            className="sim-menu__champ"
+            inputMode="decimal"
+            value={lat}
+            aria-invalid={latV === null}
+            onChange={(e) => setLat(e.target.value)}
+          />
+        </label>
+        <label className="sim-form__champ">
+          <span>Longitude (°E)</span>
+          <input
+            className="sim-menu__champ"
+            inputMode="decimal"
+            value={lon}
+            aria-invalid={lonV === null}
+            onChange={(e) => setLon(e.target.value)}
+          />
+        </label>
+      </div>
+      <label className="sim-form__case">
+        <input type="checkbox" checked={mobile} onChange={(e) => setMobile(e.target.checked)} />
+        Groupe mobile
+      </label>
+      <div className="sim-menu__actions">
+        <button type="button" className="sim-menu__bouton" onClick={fermer}>
+          Annuler
+        </button>
+        <button type="submit" className="sim-menu__bouton sim-menu__bouton--ok" disabled={!valide}>
+          {valider}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** Clic droit sur un groupe électrogène : modifier ou supprimer. */
+function MenuGroupe({ id, edition: editionInitiale }: { id: string; edition: boolean }) {
+  const groupe = useSimulationStore((s) => s.reseau?.groupes.find((g) => g.id === id));
+  const poste = useSimulationStore((s) =>
+    s.reseau?.postes.find((p) => p.id === groupe?.poste_htb_id),
+  );
+  const s = useSimulationStore.getState();
+  const [edition, setEdition] = useState(editionInitiale);
+  if (!groupe) return null;
+  if (edition) {
+    return (
+      <GroupeForm
+        titre={`Modifier ${groupe.nom}`}
+        initial={groupe}
+        valider="Enregistrer"
+        onValider={(v) => s.modifierGroupe(id, v)}
+      />
+    );
+  }
+  return (
+    <>
+      <p className="sim-menu__titre">{groupe.nom}</p>
+      <p className="sim-menu__coords">
+        {groupe.puissance_kw} kW · {CARBURANTS[groupe.type_carburant]} · {groupe.autonomie_h} h ·{' '}
+        {ETATS_GROUPE[groupe.etat]}
+        {poste ? ` · ${poste.name}` : ''}
+      </p>
+      <Item label="Modifier…" onClick={() => setEdition(true)} />
+      <hr className="sim-menu__separateur" />
       <Item
-        label="Ajouter un poste ici"
+        label="Supprimer le groupe"
+        danger
         onClick={() => {
-          const id = ajouterPoste(lngLat);
-          // On propose aussitôt de nommer le nouveau poste.
-          if (id)
-            ouvrirMenu({ x: menu.x, y: menu.y, cible: { kind: 'poste', id, renommer: true } });
+          s.supprimerGroupe(id);
+          s.fermerMenu();
         }}
       />
     </>
@@ -101,50 +513,31 @@ function MenuCarte({ lngLat, menu }: { lngLat: [number, number]; menu: SimMenu }
 
 function MenuPoste({
   id,
-  renommer,
+  edition: editionInitiale,
   names,
+  menuX,
+  menuY,
 }: {
   id: string;
-  renommer: boolean;
+  edition: boolean;
   names: StationNames;
+  /** Position du menu, reprise par le formulaire de groupe électrogène. */
+  menuX: number;
+  menuY: number;
 }) {
   const poste = useSimulationStore((s) => s.reseau?.postes.find((p) => p.id === id));
   const s = useSimulationStore.getState();
-  const [edition, setEdition] = useState(renommer);
-  const [nom, setNom] = useState(poste?.name ?? stationLabel(id, names));
+  const [edition, setEdition] = useState(editionInitiale);
   if (!poste) return null;
 
   if (edition) {
     return (
-      <form
-        className="sim-menu__renommer"
-        onSubmit={(e) => {
-          e.preventDefault();
-          s.renommerPoste(id, nom);
-          s.fermerMenu();
-        }}
-      >
-        <label className="sim-menu__titre" htmlFor="sim-nom">
-          Nom du poste
-        </label>
-        <input
-          id="sim-nom"
-          className="sim-menu__champ"
-          value={nom}
-          maxLength={40}
-          autoFocus
-          onFocus={(e) => e.currentTarget.select()}
-          onChange={(e) => setNom(e.target.value)}
-        />
-        <div className="sim-menu__actions">
-          <button type="button" className="sim-menu__bouton" onClick={() => s.fermerMenu()}>
-            Annuler
-          </button>
-          <button type="submit" className="sim-menu__bouton sim-menu__bouton--ok">
-            Renommer
-          </button>
-        </div>
-      </form>
+      <PosteForm
+        titre={`Modifier ${stationLabel(id, names)}`}
+        initial={poste}
+        valider="Enregistrer"
+        onValider={(v) => s.modifierPoste(id, v)}
+      />
     );
   }
 
@@ -154,14 +547,35 @@ function MenuPoste({
         {poste.name}
         {poste.is_source && <span className="sim-menu__badge">Source</span>}
       </p>
-      <Item label="Renommer…" onClick={() => setEdition(true)} />
+      <p className="sim-menu__coords">
+        {formatCoord(poste.lat)} °N · {formatCoord(poste.lon)} °E
+      </p>
+      <Item label="Modifier (nom, coordonnées)…" onClick={() => setEdition(true)} />
       <Item
         label="Déplacer"
-        onClick={() => s.setOutil({ kind: 'deplacer', id, depuis: [poste.lon, poste.lat] })}
+        onClick={() => {
+          s.memoriser(); // le déplacement entier compte pour une étape d'historique
+          s.setOutil({ kind: 'deplacer', id, depuis: [poste.lon, poste.lat] });
+        }}
       />
       <Item
         label="Relier à un autre poste"
         onClick={() => s.setOutil({ kind: 'relier', depuis: id })}
+      />
+      <Item
+        label="Ajouter un groupe électrogène"
+        onClick={() =>
+          s.ouvrirMenu({
+            x: menuX,
+            y: menuY,
+            cible: {
+              kind: 'carte',
+              groupe: true,
+              poste: id,
+              lngLat: [poste.lon + DECALAGE_GROUPE[0], poste.lat + DECALAGE_GROUPE[1]],
+            },
+          })
+        }
       />
       <Item
         label={poste.is_source ? 'Retirer comme source' : 'Définir comme source'}

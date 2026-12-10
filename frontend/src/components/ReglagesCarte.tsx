@@ -9,8 +9,6 @@ interface ReglagesCarteProps {
   offline: boolean;
   /** Vrai pendant le calcul des altitudes du réseau. */
   terrainLoading: boolean;
-  /** En mode simulation, la carte reste en 2D (édition à plat). */
-  simulation: boolean;
 }
 
 /**
@@ -18,7 +16,7 @@ interface ReglagesCarteProps {
  * un clic bascule de l'un à l'autre) et, à côté, l'interrupteur 2D / 3D avec l'exagération
  * du relief en 3D.
  */
-export function ReglagesCarte({ offline, terrainLoading, simulation }: ReglagesCarteProps) {
+export function ReglagesCarte({ offline, terrainLoading }: ReglagesCarteProps) {
   const baseMap = useUiStore((s) => s.baseMap);
   const setBaseMap = useUiStore((s) => s.setBaseMap);
   const viewMode = useUiStore((s) => s.viewMode);
@@ -60,23 +58,13 @@ export function ReglagesCarte({ offline, terrainLoading, simulation }: ReglagesC
         </span>
       </button>
 
-      <div
-        className="reglages-carte__vue"
-        title={
-          simulation
-            ? 'Vue 3D indisponible en mode simulation'
-            : viewMode === '3d'
-              ? aide3d
-              : undefined
-        }
-      >
+      <div className="reglages-carte__vue" title={viewMode === '3d' ? aide3d : undefined}>
         <Bascule
           label="Maquette 3D"
           gauche="2D"
           droite="3D"
           actif={viewMode === '3d'}
           onChange={(on) => setViewMode(on ? '3d' : '2d')}
-          disabled={simulation}
         />
         {viewMode === '3d' && !offline && (
           <label className="reglages-carte__relief">
