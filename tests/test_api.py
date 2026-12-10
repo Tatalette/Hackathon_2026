@@ -1,0 +1,70 @@
+"""Tests d'intégration de l'API sur la base jouet."""
+
+CHANTIER = "2027-01-06T12:00:00"
+
+
+def test_network_geojson(client):
+    g = client.get("/network").json()
+    assert g["type"] == "FeatureCollection" and len(g["features"]) == 5 + 6
+
+
+def test_state_avec_evenement(client):
+    s = client.get("/network/state", params={"datetime": CHANTIER}).json()
+    etats = {lg["id"]: (lg["etat"], lg["origine"]) for lg in s["lignes"]}
+    assert etats["S-C"] == ("consigne", "evenement")
+
+
+def test_simulation_alertes_creees_par_le_chantier(client):
+    r = client.post("/simulation", json={"datetime": CHANTIER}).json()
+    alerte = next(a for a in r["alertes"] if a["id"] == "N1-A-B")
+    assert alerte["niveau"] == "critique" and alerte["due_aux_consignations"]
+    assert alerte["contraintes"][0]["texte"] == "Contrainte fictive de test"
+
+
+def test_seconde_perte(client):
+    r = client.post("/simulation/second-loss", json={
+        "datetime": "2027-01-02T12:00:00", "consignations": [{"type": "ligne", "id": "S-C"}],
+        "perte": {"type": "ligne", "id": "A-B"}}).json()
+    assert r["n1"]["postes_non_alimentes"] == ["B", "C", "D"]
+
+
+def test_erreurs(client):
+    hors_plage = client.post("/simulation", json={"datetime": "2026-06-01T00:00:00"})
+    assert hors_plage.status_code == 422 and hors_plage.json()["error"]["code"] == "DATE_HORS_PLAGE"
+    inconnu = client.post("/simulation", json={"datetime": CHANTIER, "consignations": [{"type": "ligne", "id": "X-Y"}]})
+    assert inconnu.status_code == 404
+    injection = client.post("/simulation", json={"datetime": CHANTIER,
+                                                 "consignations": [{"type": "ligne", "id": "<script>"}]})
+    assert injection.status_code == 422
+
+
+def test_compare_et_events(client):
+    c = client.post("/compare", json={"a": {"datetime": "2027-01-02T12:00:00"}, "b": {"datetime": CHANTIER}}).json()
+    assert c["lignes_changees"] == [{"id": "S-C", "etat_a": "disponible", "etat_b": "consigne"}]
+    assert len(client.get("/events").json()["evenements"]) == 1
+
+
+def test_frise_des_risques(client):
+    frise = client.get("/timeline/risks", params={"source": "prev"}).json()
+    chantier = [s for s in frise if s["lignes_indisponibles"] == ["S-C"]]
+    assert chantier and chantier[0]["niveau_max"] == "critique"
+
+
+def test_rapport_docx_et_html(client):
+    r = client.post("/reports", json={"datetime": CHANTIER, "type": "futur", "formats": ["docx", "html"]}).json()
+    assert {f["format"] for f in r["fichiers"]} == {"docx", "html"}
+    assert client.get(r["fichiers"][0]["url"]).status_code == 200
+    assert client.get("/reports/..%2Fconfig.yaml").status_code in (400, 404)
+
+
+def test_contrat_front(client):
+    """Clés attendues par src/types/api.ts du frontend."""
+    ui = client.get("/config/ui").json()
+    assert {"states", "poste_status", "secours_status", "alert_levels", "thresholds"} <= ui.keys()
+    assert {"disponible", "consigne", "indisponible", "special"} <= ui["states"].keys()
+    assert set(ui["poste_status"]) == {"alimente", "risque_n1", "non_alimente"}
+    assert all(isinstance(v, (int, float)) for v in ui["thresholds"].values())
+    assert all(f["geometry"] is not None for f in client.get("/network").json()["features"])
+    etat = client.get("/network/state", params={"datetime": CHANTIER}).json()
+    postes = {p["id"]: p["statut"] for p in etat["postes"]}
+    assert postes["S"] == "alimente" and postes["D"] == "risque_n1"

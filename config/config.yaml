@@ -1,12 +1,107 @@
 # Configuration versionnée du backend HTB Corse.
 # Les valeurs propres à une machine ou confidentielles vont dans config/config.local.yaml
-# (non versionné), qui est fusionné par-dessus ce fichier.
+# (non versionné), qui est fusionné par-dessus ce fichier (fusion profonde).
+# Tout ce qui est ici se modifie SANS toucher au code.
 
 paths:
   source_xlsx: data/raw/reseau_et_contraintes_reference.xlsx
   database: data/htb.db
+  reports_dir: output/reports
 
 data_corrections:
   # Renommage d'extrémités de lignes appliqué à la lecture de l'Excel : {nom_dans_le_fichier: PosteXX}.
   # Laisser vide ici : une correction révèle un nom réel, elle se déclare dans config.local.yaml.
   station_aliases: {}
+
+# Structure du fichier Excel source (si EDF change le format, on modifie ici)
+excel:
+  sheets:
+    postes: postes
+    lignes: lignes
+    dispo_histo: lignes_dispo_histo
+    dispo_prev: lignes_dispo_prev
+    evenements: evenements_prev
+    transits: lignes_puissance_histo
+    contraintes: contraintes_texte
+    conso: contrainte_postes_antenne
+  columns:
+    poste_id: name
+    lat: Latitude
+    lon: Longitude
+    ligne_id: name
+    timestamp: timestamp
+    evenement_ligne: name
+    evenement_debut: outage_begin
+    evenement_fin: outage_end
+    evenement_duree: duration_h
+    contrainte_ligne: line
+    contrainte_numero: constraint number
+    contrainte_texte: texte
+  # Matrice contrainte_postes_antenne (indices de lignes, base 0)
+  conso_matrix:
+    row_limite_hiver: 1
+    row_limite_ete: 2
+    row_postes: 3
+    first_row_semaines: 4
+
+network:
+  tension_kv: 90
+  # H1 : postes d'injection (production, interconnexion). À REMPLACER par la liste des coachs.
+  source_stations: [Poste21, Poste27]
+  # Postes sans coordonnées dans le fichier : position de repli {PosteXX: [lat, lon]} (sinon NULL)
+  fallback_coordinates: {}
+
+# H4 : interprétation des valeurs de disponibilité et libellés/couleurs des états
+states:
+  mapping: {1: disponible, 0: indisponible}
+  ui:
+    disponible: {label: "En service", color: "#2e9e44"}
+    consigne: {label: "Consignée (travaux)", color: "#8a8a8a"}
+    indisponible: {label: "Indisponible (fortuit)", color: "#b5651d"}
+    special: {label: "État spécial (dégradé, annotation)", color: "#c9a227"}
+    fictif: {label: "Consignation simulée", color: "#6c3fc4"}
+
+# Statut d'alimentation des postes (légende du front)
+postes:
+  status_ui:
+    alimente: {label: "Alimenté", color: "#2e7d4f"}
+    risque_n1: {label: "Alimenté, coupé si une ligne de plus est perdue", color: "#e8661c"}
+    non_alimente: {label: "Non alimenté", color: "#d62828"}
+
+# H9 / H11 : saisons (semaines ISO) et statuts de secours
+secours:
+  seasons:
+    hiver: [[1, 13], [44, 53]]
+    ete: [[14, 43]]
+  status_ui:
+    total: {label: "Secours total", color: "#f0c419"}
+    partiel: {label: "Secours partiel", color: "#e8661c"}
+    nul: {label: "Aucun secours", color: "#d62828"}
+    inconnu: {label: "Reprise inconnue", color: "#4a7fb5"}
+
+# Niveaux d'alerte
+alerts:
+  ui:
+    critique: {label: "Critique", color: "#d62828"}
+    majeur: {label: "Majeur", color: "#e8661c"}
+    info: {label: "Information", color: "#4a7fb5"}
+  # Robustesse d'un poste selon le nombre de chemins disjoints vers les sources
+  chemins:
+    isole: 0
+    fragile: 1     # un seul chemin : poste en antenne
+
+# Seuils numériques transmis au front (GET /config/ui -> thresholds)
+thresholds:
+  transit_fort_mw: 30
+
+# Plages de données (H14) : une date hors de ces années est refusée (422)
+timeline:
+  sources: {histo: 2025, prev: 2027}
+
+api:
+  cors_origins: ["http://localhost:5173", "http://localhost:3000"]
+  # Si non vide, l'en-tête X-API-Key est exigé (préférer la variable d'environnement HTB_API_KEY)
+  api_key: ""
+
+reports:
+  formats_disponibles: [docx, html, pdf]

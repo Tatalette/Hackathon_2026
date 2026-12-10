@@ -10,7 +10,26 @@ dependencies = [
     "networkx>=3.3",
     "pyyaml>=6.0",
     "tabulate>=0.9",
+    "fastapi>=0.166.0",
+    "uvicorn>=0.56.0",
+    "python-docx>=1.2.0",
+    "matplotlib>=3.11.2",
 ]
 
 [dependency-groups]
-dev = ["pytest>=8"]
+dev = [
+    "httpx>=0.29.0",
+    "pytest>=8",
+    "ruff>=0.17.6",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 120
+extend-exclude = ["scripts/explore_data.py"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]

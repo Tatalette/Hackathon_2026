@@ -36,6 +36,52 @@ Le script produit [docs/exploration_donnees.md](docs/exploration_donnees.md) : s
 chaque feuille et liste des anomalies. Les points ouverts sont suivis dans
 [docs/hypotheses.md](docs/hypotheses.md).
 
+### Import des données et lancement de l'API (étape 2)
+
+```bash
+uv run python scripts/import_data.py                   # Excel -> data/htb.db (~10 s)
+uv run uvicorn backend.app.main:app --reload           # http://localhost:8000
+```
+
+- Documentation interactive de l'API (contrat avec le frontend) : http://localhost:8000/docs
+- Tests : `uv run pytest` (réseau jouet, aucun fichier Excel nécessaire)
+- Qualité : `uv run ruff check .`
+- Sécurité : définir `HTB_API_KEY` pour exiger l'en-tête `X-API-Key` ; origines CORS dans `config/config.yaml`.
+- Rapports PDF : nécessitent LibreOffice (`soffice`) ; sinon utiliser le format HTML imprimable.
+
+### Endpoints
+
+| Méthode | Route | Rôle |
+|---|---|---|
+| GET | `/config/ui` | Libellés et couleurs (états, secours, alertes) |
+| GET | `/network` | Postes et lignes en GeoJSON |
+| GET | `/network/state?datetime=` | État des lignes et des postes à une date-heure |
+| GET | `/timeline/range` | Périodes couvertes (historique 2025, prévision 2027) |
+| GET | `/timeline/risks?source=prev` | Frise : risques N-1 créés par les indisponibilités, par segment de temps |
+| GET | `/events?from=&to=` | Travaux prévus et chevauchements (avec `risque_n1`) |
+| POST | `/simulation` | État + analyse N-1 + secours + alertes, avec consignations fictives |
+| POST | `/simulation/second-loss` | Même analyse après une seconde perte |
+| POST | `/compare` | Différences entre deux situations |
+| POST | `/reports` puis GET `/reports/{nom}` | Rapport docx / html / pdf |
+
+### Organisation du code backend
+
+```
+backend/
+  config.py          chargement config.yaml + config.local.yaml
+  core/              logique métier pure (aucun import FastAPI ni SQL)
+    models.py        dataclasses : Element, Poste, Ligne, AnalyseN1, Alerte...
+    topology.py      noms de lignes, alias, MultiGraph, chemins disjoints (flot max)
+    state.py         état du réseau à une date (séries + événements + fictifs)
+    n1.py            postes non alimentés, pertes simulées, points uniques, chemins
+    secours.py       conso de la semaine vs reprise de la saison
+    alerts.py        alertes explicables (niveau, cause, postes, contraintes, message)
+    compare.py       différences entre deux situations
+  data/              db.py (schéma), importer.py (Excel -> SQLite), repository.py (requêtes)
+  app/               main.py, api/ (routes), services/ (orchestration), schemas.py, errors.py
+  reports/           map_render.py (carte matplotlib), builders/ (docx, html)
+```
+
 ## Organisation de l'équipe
 
 | Branche | Rôle |
@@ -56,3 +102,5 @@ Le `.gitignore` les exclut, mais attention à `git add -f`.
 - [docs/conception.md](docs/conception.md) : arborescence, schéma SQLite, contrat de l'API, points risqués
 - [docs/hypotheses.md](docs/hypotheses.md) : hypothèses et points à valider avec EDF
 - [docs/exploration_donnees.md](docs/exploration_donnees.md) : rapport généré par l'étape 1
+- [docs/architecture.md](docs/architecture.md) : schéma d'architecture et algorithme N-1
+- [docs/limites.md](docs/limites.md) : limites du prototype
