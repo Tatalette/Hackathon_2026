@@ -56,7 +56,7 @@ export function PanneauCourant({ contexte }: PanneauCourantProps) {
     <aside className="courant" aria-labelledby="courant-titre">
       <header className="courant__entete">
         <div>
-          <h2 id="courant-titre">Courant</h2>
+          <h2 id="courant-titre">Chat</h2>
           <p>Posez une question, la carte répond.</p>
         </div>
         <div className="courant__outils">
@@ -68,7 +68,7 @@ export function PanneauCourant({ contexte }: PanneauCourantProps) {
           <button
             type="button"
             className="courant-icone"
-            aria-label="Fermer le panneau Courant"
+            aria-label="Fermer le chat"
             onClick={() => setCourantOpen(false)}
           >
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
@@ -137,7 +137,7 @@ export function PanneauCourant({ contexte }: PanneauCourantProps) {
         {enCours ? (
           <div className="courant__attente">
             <span className="courant-pulsation" aria-hidden="true" />
-            <span>Courant met à jour la carte…</span>
+            <span>Mise à jour de la carte…</span>
             <button type="button" className="courant-bouton-texte" onClick={arreter}>
               Arrêter
             </button>
@@ -167,9 +167,7 @@ function EchangeVue({ echange, actif, lignesParId, onRelance, desactive }: Echan
   return (
     <div className="courant-echange">
       <p className="courant-bulle">{echange.question}</p>
-      {echange.statut === 'en-cours' && (
-        <p className="courant-note">Courant cherche dans les données…</p>
-      )}
+      {echange.statut === 'en-cours' && <p className="courant-note">Recherche dans les données…</p>}
       {echange.statut === 'arrete' && <p className="courant-note">Arrêté.</p>}
       {echange.statut === 'erreur' && (
         <p className="courant-note courant-note--erreur">

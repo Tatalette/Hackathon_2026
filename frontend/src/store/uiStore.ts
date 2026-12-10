@@ -73,7 +73,19 @@ interface UiState {
   /** Panneau de l'assistant Courant ouvert. */
   courantOpen: boolean;
   setCourantOpen: (open: boolean) => void;
+  /** Widgets de gauche (vue, fond, couches, légende, état des lignes) affichés sur la carte. */
+  widgetsOpen: boolean;
+  setWidgetsOpen: (open: boolean) => void;
+  /** Interface masquée (œil de l'en-tête) : seule la timeline reste sur la carte. Non retenu. */
+  interfaceMasquee: boolean;
+  setInterfaceMasquee: (masquee: boolean) => void;
 }
+
+/** Réglages retenus d'une visite à l'autre (voir `partialize`). */
+type PersistedUi = Pick<
+  UiState,
+  'timelineCollapsed' | 'timelineMode' | 'timelineGeometry' | 'courantOpen' | 'widgetsOpen'
+>;
 
 export const useUiStore = create<UiState>()(
   persist(
@@ -114,15 +126,27 @@ export const useUiStore = create<UiState>()(
       setHighlighted: (highlighted) => set({ highlighted }),
       courantOpen: true,
       setCourantOpen: (courantOpen) => set({ courantOpen }),
+      widgetsOpen: true,
+      setWidgetsOpen: (widgetsOpen) => set({ widgetsOpen }),
+      interfaceMasquee: false,
+      setInterfaceMasquee: (interfaceMasquee) => set({ interfaceMasquee }),
     }),
     {
-      // Seules la disposition de la timeline et l'ouverture du panneau Courant sont retenues.
+      // Seules la disposition de la timeline et l'ouverture des panneaux sont retenues.
       name: 'htb-corse-ui',
+      // v1 : mise en page plein écran ; une position de timeline enregistrée avant ne
+      // correspond plus (elle passerait sous les widgets), on la remet ancrée en bas.
+      version: 1,
+      migrate: (persisted) => ({
+        ...(persisted as PersistedUi),
+        timelineGeometry: null,
+      }),
       partialize: (state) => ({
         timelineCollapsed: state.timelineCollapsed,
         timelineMode: state.timelineMode,
         timelineGeometry: state.timelineGeometry,
         courantOpen: state.courantOpen,
+        widgetsOpen: state.widgetsOpen,
       }),
     },
   ),

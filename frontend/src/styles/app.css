@@ -29,17 +29,31 @@ body,
   margin: 0;
 }
 
-/* Mise en page : grille en-tête / barre latérale + carte / avertissement. */
+/* Mise en page immersive : l'en-tête, puis la carte en plein écran ; tout le reste (panneaux,
+   timeline, Courant) flotte au-dessus de la carte sous forme de widgets. */
 .app {
   display: grid;
-  grid-template-columns: 280px 1fr;
-  grid-template-rows: auto 1fr auto;
+  grid-template-columns: 1fr;
+  grid-template-rows: auto 1fr;
   grid-template-areas:
-    'header header'
-    'sidebar map'
-    'footer footer';
+    'header'
+    'map';
   height: 100%;
   min-width: 1024px;
+}
+
+/* Widgets : verre dépoli au-dessus de la carte. */
+:root {
+  --widget-bg: rgb(255 255 255 / 90%);
+  --widget-border: rgb(216 221 227 / 80%);
+  --widget-shadow: 0 10px 30px rgb(15 30 50 / 14%), 0 2px 6px rgb(15 30 50 / 8%);
+  --widget-radius: 14px;
+  --widget-marge: 16px;
+  --widgets-largeur: 280px;
+  --courant-largeur: 360px;
+  /* Écart entre la timeline et les colonnes de widgets. */
+  --widget-ecart: 28px;
+  --timeline-largeur-max: 960px;
 }
 
 .app-header {
@@ -47,18 +61,23 @@ body,
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 16px;
   padding: 10px 16px;
   background: var(--panel);
   border-bottom: 1px solid var(--border);
+  position: relative;
+  z-index: 5;
 }
 
 .app-header h1 {
   margin: 0;
   font-size: 18px;
+  white-space: nowrap;
 }
 
 .app-header__badges {
   display: flex;
+  flex-shrink: 0;
   gap: 8px;
 }
 
@@ -75,14 +94,39 @@ body,
   color: var(--warn-text);
 }
 
+/* Colonne de widgets à gauche (vue, fond, couches, légende, état des lignes). Le conteneur
+   laisse passer la souris : on peut déplacer la carte entre deux widgets. */
 .sidebar {
-  grid-area: sidebar;
+  position: absolute;
+  top: var(--widget-marge);
+  left: var(--widget-marge);
+  bottom: var(--widget-marge);
+  z-index: 3;
+  width: var(--widgets-largeur);
   overflow-y: auto;
-  padding: 12px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  border-right: 1px solid var(--border);
+  gap: 10px;
+  pointer-events: none;
+  /* Défilement à la molette, sans barre visible contre la carte. */
+  scrollbar-width: none;
+}
+
+.sidebar::-webkit-scrollbar {
+  display: none;
+}
+
+.sidebar > * {
+  flex-shrink: 0;
+  pointer-events: auto;
+}
+
+.sidebar .panel {
+  background: var(--widget-bg);
+  backdrop-filter: blur(10px) saturate(1.4);
+  border-color: var(--widget-border);
+  border-radius: 12px;
+  box-shadow: var(--widget-shadow);
 }
 
 .panel {
@@ -91,6 +135,17 @@ body,
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 6px;
+}
+
+/* Titre d'un fieldset : dans le cadre, comme les autres panneaux, et non à cheval sur la
+   bordure (rendu natif de <legend>). */
+fieldset.panel > legend.panel__title {
+  float: left;
+  width: 100%;
+}
+
+fieldset.panel > legend.panel__title ~ * {
+  clear: both;
 }
 
 .panel__title {
@@ -157,6 +212,25 @@ body,
 .map-area {
   grid-area: map;
   position: relative;
+  overflow: hidden;
+  /* Place libre à gauche et à droite, selon les widgets ouverts (lue par la timeline et
+     les contrôles MapLibre). */
+  --gauche: var(--widget-marge);
+  --droite: var(--widget-marge);
+}
+
+.map-area[data-widgets] {
+  --gauche: calc(var(--widgets-largeur) + var(--widget-marge) + var(--widget-ecart));
+}
+
+.map-area[data-courant] {
+  --droite: calc(var(--courant-largeur) + var(--widget-marge) + var(--widget-ecart));
+}
+
+/* Contrôles MapLibre (zoom, boussole, échelle, attribution) : à côté des widgets. */
+.map-area .maplibregl-ctrl-top-right {
+  right: calc(var(--droite) - 10px);
+  top: 6px;
 }
 
 .map-container {
@@ -188,14 +262,16 @@ body,
   color: #8e1b1b;
 }
 
+/* Avertissement, dans l'en-tête. */
 .disclaimer {
-  grid-area: footer;
-  padding: 4px 16px;
+  flex: 1;
+  min-width: 0;
   font-size: 12px;
   text-align: center;
   color: var(--warn-text);
-  background: var(--warn-bg);
-  border-top: 1px solid #f0d9b5;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* Boutons exclusifs (choix du fond de carte). */
@@ -286,16 +362,30 @@ body,
   transition: bottom 0.2s ease;
 }
 
+.map-area .maplibregl-ctrl-bottom-right {
+  right: calc(var(--droite) - 10px);
+}
+
+.map-area .maplibregl-ctrl-bottom-left {
+  left: calc(var(--gauche) - 10px);
+}
+
 .timeline {
   --tl-accent: var(--accent);
   --tl-accent-soft: rgb(21 101 192 / 14%);
   --tl-track: #e3e8ee;
 
   position: absolute;
-  left: 16px;
-  right: 16px;
-  bottom: 16px;
+  /* Ancrée en bas, centrée entre les widgets de gauche et le chat, largeur limitée. */
+  left: var(--gauche);
+  right: var(--droite);
+  max-width: var(--timeline-largeur-max);
+  margin-inline: auto;
+  bottom: var(--widget-marge);
   z-index: 2;
+  transition:
+    left 0.2s ease,
+    right 0.2s ease;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -776,10 +866,12 @@ body,
 /* ------------------------------------------------------------------ */
 
 .timeline--compact {
-  left: 50%;
+  /* Centrée dans l'espace libre entre les deux colonnes de widgets. */
+  left: calc((var(--gauche) + 100% - var(--droite)) / 2);
   right: auto;
+  margin-inline: 0;
   transform: translateX(-50%);
-  max-width: calc(100% - 32px);
+  max-width: calc(100% - var(--gauche) - var(--droite));
   gap: 0;
   padding: 8px 12px 10px;
 }
@@ -1870,4 +1962,34 @@ body,
 
 .month-slider--dragging .month-slider__track {
   cursor: grabbing;
+}
+
+/* Interface masquée (œil) : contrôles de navigation et d'échelle retirés ; l'attribution
+   des fonds de carte reste, elle est obligatoire. */
+.map-area[data-masquee] .maplibregl-ctrl-top-right,
+.map-area[data-masquee] .maplibregl-ctrl-scale {
+  display: none;
+}
+
+.oeil {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.oeil:hover {
+  border-color: var(--accent);
+}
+
+.oeil[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
 }

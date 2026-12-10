@@ -1,7 +1,11 @@
-/** Emprise de navigation autorisée, au format MapLibre [[ouest, sud], [est, nord]]. */
+/**
+ * Emprise de navigation autorisée, au format MapLibre [[ouest, sud], [est, nord]].
+ * Assez large pour que la carte plein écran (jusqu'à ~2000 px) puisse montrer l'île entière :
+ * MapLibre zoome sinon jusqu'à ce que la vue tienne dans cette emprise.
+ */
 export const CORSE_MAX_BOUNDS: [[number, number], [number, number]] = [
-  [7.2, 40.7],
-  [10.9, 43.6],
+  [5.4, 40.0],
+  [12.7, 44.3],
 ];
 
 /** Emprise de l'île, utilisée pour le cadrage initial. */
