@@ -3,13 +3,16 @@
  */
 import type {
   CoutLignesReponse,
+  FenetreMeteo,
   GroupeElectrogene,
   LigneCoutIn,
   HtaGeoJson,
   IsoDateTime,
   MeteoGrille,
+  MeteoPlage,
   NetworkGeoJson,
   NetworkState,
+  SimReseauApi,
   SourceMeteo,
   TimelineRange,
   UiConfig,
@@ -33,11 +36,24 @@ export const api = {
     apiRequest<TimelineRange>('/timeline/range', { signal }),
   getJoursConsignes: (signal?: AbortSignal) =>
     apiRequest<{ jours: string[] }>('/timeline/consignations', { signal }),
-  getMeteoGrille: (source: SourceMeteo, variables: string[], signal?: AbortSignal) =>
+  getMeteoGrille: (
+    source: SourceMeteo,
+    variables: string[],
+    signal?: AbortSignal,
+    fenetre?: FenetreMeteo | null,
+  ) =>
     apiRequest<MeteoGrille>(
-      `/meteo/grille?source=${source}&variables=${encodeURIComponent(variables.join(','))}`,
+      `/meteo/grille?source=${source}&variables=${encodeURIComponent(variables.join(','))}` +
+        (fenetre
+          ? `&debut=${encodeURIComponent(fenetre.debut)}&fin=${encodeURIComponent(fenetre.fin)}`
+          : ''),
       { signal },
     ),
+  getMeteoPlage: (signal?: AbortSignal) => apiRequest<MeteoPlage>('/meteo/plage', { signal }),
+  getSimulationReseau: (signal?: AbortSignal) =>
+    apiRequest<SimReseauApi | null>('/simulation/reseau', { signal }),
+  enregistrerSimulationReseau: (body: SimReseauApi) =>
+    apiRequest<{ enregistre_le: IsoDateTime }>('/simulation/reseau', { method: 'PUT', body }),
   getHtaGeometrie: (signal?: AbortSignal) =>
     apiRequest<HtaGeoJson>('/hta/geometrie', { signal }),
   getGroupesElectrogenes: (signal?: AbortSignal) =>

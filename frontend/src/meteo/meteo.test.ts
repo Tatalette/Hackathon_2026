@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LigneFeature, MeteoGrille, PosteFeature } from '../types/api';
+import { fenetreAutour, heureCourante, indiceDe, isoLocal } from './useMeteo';
 import {
   alertesVent,
   libelleAlerte,
@@ -13,7 +14,6 @@ import {
   cellulesOrage,
   iconeMaille,
   iconesZones,
-  indiceMaintenant,
   pistesOrage,
   type Seuils,
   valeur,
@@ -392,10 +392,21 @@ describe('scène 3D', () => {
   });
 });
 
-describe('heure par défaut', () => {
-  it('premier instant à venir, sinon le premier', () => {
-    const g = grille({});
-    expect(indiceMaintenant(g, new Date('2026-12-11T10:30:00'))).toBe(1);
-    expect(indiceMaintenant(g, new Date('2026-12-11T20:00:00'))).toBe(0);
+describe('heure consultée sur la période m-3 → j+5', () => {
+  it('position de l’heure dans la fenêtre chargée, bornée à ses instants', () => {
+    const g = grille({}); // instants : 11/12 3 h et 14 h
+    const ms = (iso: string) => new Date(iso).getTime();
+    expect(indiceDe(g, ms('2026-12-11T03:00:00'))).toBe(0);
+    expect(indiceDe(g, ms('2026-12-11T08:30:00'))).toBe(0.5);
+    expect(indiceDe(g, ms('2026-12-01T00:00:00'))).toBe(0);
+    expect(indiceDe(g, ms('2026-12-20T00:00:00'))).toBe(1);
+  });
+
+  it('fenêtre de la veille 0 h au lendemain 23 h, et heure ronde courante', () => {
+    expect(fenetreAutour(new Date('2026-12-10T14:25:00').getTime())).toEqual({
+      debut: '2026-12-09T00:00:00',
+      fin: '2026-12-11T23:00:00',
+    });
+    expect(isoLocal(heureCourante(new Date('2026-12-10T14:25:00')))).toBe('2026-12-10T14:00:00');
   });
 });

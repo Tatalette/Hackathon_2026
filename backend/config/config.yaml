@@ -6,9 +6,10 @@
 paths:
   source_xlsx: data/raw/reseau_et_contraintes_reference.xlsx
   database: data/htb.db                       # réseau + prévisionnel 2027 (lecture seule pour l'API)
-  database_historique: data/historique.db     # séries 2025 et transits (lecture seule pour l'API)
-  database_simulation: data/simulation.db     # scénarios de catastrophe, trajets (seule base écrite par l'API)
+  database_historique: data/historique.db     # séries 2025, 2026 (copie fictive) et transits (lecture seule pour l'API)
+  database_simulation: data/simulation.db     # scénarios de catastrophe, trajets, réseau du mode simulation
   database_bt: data/bt.db                    # réseau basse tension (données fictives générées)
+  database_meteo: data/meteo.db              # météo Open-Meteo de m-3 à j+5 (tenue à jour par l'API)
   reports_dir: output/reports
   csv_dir: data/csv                 # export / import CSV (non versionné : données réelles)
   demo_xlsx: data/demo/reseau_demo.xlsx  # jeu de démonstration anonymisé (versionné)
@@ -104,7 +105,10 @@ thresholds:
 
 # Plages de données (H14) : une date hors de ces années est refusée (422)
 timeline:
-  sources: {histo: 2025, prev: 2027}
+  # Années servies par chaque série. 2026 est une copie FICTIVE de 2025 (démonstration), générée
+  # dans data/historique.db à chaque import (ou par scripts/generer_annees_fictives.py).
+  sources: {histo: [2025, 2026], prev: 2027}
+  annees_fictives: {2026: 2025}   # année générée : année copiée
 
 api:
   cors_origins: ["http://localhost:5173", "http://localhost:5174", "http://localhost:3000", "http://127.0.0.1:5173", "http://127.0.0.1:5174"]
@@ -166,11 +170,16 @@ communes:
 meteo:
   api_url: https://api.open-meteo.com/v1/forecast
   models: best_match            # ex. meteofrance_seamless (AROME + ARPEGE)
-  forecast_days: 3
+  # Conservé dans paths.database_meteo : jours_passes jours d'historique (m-3) et forecast_days
+  # jours de prévision, aujourd'hui compris (6 : jusqu'à j+5).
+  jours_passes: 92              # maximum accepté par Open-Meteo
+  forecast_days: 6
+  horizon_analyse_jours: 3      # jours à venir analysés par les alertes et l'impact
   timezone: Europe/Paris
-  timeout_s: 20
-  cache_dir: data/meteo_cache   # réponses mises en cache (non versionné)
-  cache_ttl_min: 60
+  timeout_s: 60
+  rafraichissement_min: 60      # mise à jour d'hier à j+5 (tâche de fond de l'API)
+  maj_automatique: true         # false : mise à jour seulement à la demande (pas de tâche de fond)
+  appels_par_minute: 500        # Open-Meteo gratuit : 600 / min (1 appel = 1 point × 14 jours)
   # Grille régulière interrogée : seuls ces points génériques sont envoyés au service externe,
   # jamais les coordonnées des postes.
   grille:

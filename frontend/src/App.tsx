@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import type { PickingInfo } from '@deck.gl/core';
 import { LineLayer, ScatterplotLayer } from '@deck.gl/layers';
+import { api } from './api/endpoints';
 import { errorMessage } from './api/errors';
 import {
   VARIABLE_RAFALES,
+  queryKeys,
   useGroupesElectrogenes,
   useNetwork,
   useNetworkState,
@@ -11,6 +13,7 @@ import {
   useTimelineRange,
   useUiConfig,
 } from './api/queries';
+import { queryClient } from './api/queryClient';
 import { AppHeader } from './components/AppHeader';
 import { LayerToggles } from './components/LayerToggles';
 import { AideCarte } from './components/AideCarte';
@@ -30,7 +33,6 @@ import { useTerrain3D } from './map/terrain/useTerrain3D';
 import { ID_PICTOS } from './map/layers/pictosLayer';
 import { createTooltip } from './map/tooltip';
 import { useDemAvailability } from './map/useDemAvailability';
-import { MeteoPanel } from './meteo/MeteoPanel';
 import { useMeteo } from './meteo/useMeteo';
 import { useMeteoLayers } from './meteo/useMeteoLayers';
 import { useNetworkLayers } from './map/useNetworkLayers';
@@ -50,6 +52,11 @@ import { SimulationBar } from './simulation/SimulationBar';
 import { simulationCsv } from './simulation/exportCsv';
 import { horodatage, telecharger } from './utils/telecharger';
 import { SimulationMenu } from './simulation/SimulationMenu';
+import {
+  chargerReseauSimule,
+  reinitialiserSimulation,
+  useEnregistrementSimulation,
+} from './simulation/persistance';
 import { type SimCible, type SimSelection, useSimulationStore } from './simulation/store';
 import { ALWAYS_ON_TOP } from './map/terrain/terrain3d';
 import type { LigneFeature } from './types/api';
@@ -109,6 +116,7 @@ export function App() {
   const realNames = useMemo(() => nameStationFeatures(realSplit?.postes ?? []), [realSplit]);
 
   // Mode simulation : le réseau affiché est la copie modifiée localement, son état recalculé.
+  useEnregistrementSimulation();
   const simActive = useSimulationStore((s) => s.active);
   const simReseau = useSimulationStore((s) => s.reseau);
   const simulation = simActive && simReseau ? simReseau : null;
@@ -219,22 +227,41 @@ export function App() {
   const basculerSimulation = useMemo(() => {
     if (!network.data) return undefined;
     const reel = network.data;
-    return () => {
+    return async () => {
       const sim = useSimulationStore.getState();
       if (sim.active) {
         sim.quitter();
         return;
       }
+      // Première entrée depuis le chargement de la page : on reprend le réseau simulé enregistré.
+      const enregistre = sim.reseau ? null : await chargerReseauSimule();
       setBaseMap('technique');
       selectLigne(null);
-      sim.entrer(() => fromNetwork(reel, realNames, groupesReels));
-    };
-  }, [network.data, realNames, groupesReels, setBaseMap, selectLigne]);
-  const reinitialiser = useCallback(() => {
-    if (network.data)
       useSimulationStore
         .getState()
-        .reinitialiser(fromNetwork(network.data, realNames, groupesReels));
+        .entrer(() => enregistre ?? fromNetwork(reel, realNames, groupesReels));
+    };
+  }, [network.data, realNames, groupesReels, setBaseMap, selectLigne]);
+  // Réinitialiser : la base de simulation redevient une copie du réseau réel (réseau HTB et
+  // groupes électrogènes), relu au backend.
+  const reinitialiser = useCallback(async () => {
+    const [reel, groupes] = await Promise.all([
+      queryClient
+        .fetchQuery({
+          queryKey: queryKeys.network,
+          queryFn: ({ signal }) => api.getNetwork(signal),
+          staleTime: 0,
+        })
+        .catch(() => network.data),
+      queryClient
+        .fetchQuery({
+          queryKey: queryKeys.groupesElectrogenes,
+          queryFn: ({ signal }) => api.getGroupesElectrogenes(signal),
+          staleTime: 0,
+        })
+        .catch(() => groupesReels),
+    ]);
+    if (reel) await reinitialiserSimulation(fromNetwork(reel, realNames, groupes));
   }, [network.data, realNames, groupesReels]);
 
   // Export CSV du réseau simulé (postes, lignes, alimentation recalculée).
@@ -587,7 +614,6 @@ export function App() {
         )}
         {widgetsOpen && (
           <aside className="sidebar" aria-label="Réglages et état du réseau">
-            {config.data && <MeteoPanel config={config.data.meteo} vue3d={viewMode === '3d'} />}
             <LayerToggles />
             {config.data && (
               <LignesPanel config={config.data} lignes={lignes} names={names} state={stateData} />

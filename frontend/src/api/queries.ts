@@ -3,7 +3,7 @@
  * une session : elles sont mises en cache sans expiration.
  */
 import { keepPreviousData, queryOptions, useQuery } from '@tanstack/react-query';
-import type { IsoDateTime, SourceMeteo } from '../types/api';
+import type { FenetreMeteo, IsoDateTime, SourceMeteo } from '../types/api';
 import { VARIABLES_METEO } from '../meteo/grille';
 import { api } from './endpoints';
 
@@ -13,7 +13,9 @@ export const queryKeys = {
   timelineRange: ['timeline', 'range'] as const,
   networkState: (datetime: IsoDateTime | null) => ['network', 'state', datetime] as const,
   rafales: ['meteo', 'grille', 'prevision', 'wind_gusts_10m'] as const,
-  meteo: (source: SourceMeteo) => ['meteo', 'grille', source, 'toutes'] as const,
+  meteo: (source: SourceMeteo, fenetre: FenetreMeteo | null) =>
+    ['meteo', 'grille', source, 'toutes', fenetre?.debut ?? null] as const,
+  meteoPlage: ['meteo', 'plage'] as const,
   htaGeometrie: ['hta', 'geometrie'] as const,
   groupesElectrogenes: ['hta', 'groupes-electrogenes'] as const,
 };
@@ -85,12 +87,29 @@ export function useNetworkState(datetime: IsoDateTime | null) {
 
 /**
  * Grille météo complète (vent, rafales, direction, pluie, CAPE, code temps) pour l'affichage
- * météo de la carte. Le scénario est recalculé à partir de l'heure courante : même durée de cache.
+ * météo de la carte. Prévision : la fenêtre de quelques jours autour de l'heure consultée (la
+ * précédente reste affichée pendant le chargement de la suivante). Le scénario est recalculé à
+ * partir de l'heure courante : même durée de cache.
  */
-export function useMeteoGrille(source: SourceMeteo, enabled: boolean) {
+export function useMeteoGrille(
+  source: SourceMeteo,
+  enabled: boolean,
+  fenetre: FenetreMeteo | null = null,
+) {
   return useQuery({
-    queryKey: queryKeys.meteo(source),
-    queryFn: ({ signal }) => api.getMeteoGrille(source, [...VARIABLES_METEO], signal),
+    queryKey: queryKeys.meteo(source, fenetre),
+    queryFn: ({ signal }) => api.getMeteoGrille(source, [...VARIABLES_METEO], signal, fenetre),
+    enabled,
+    staleTime: PREVISION_STALE_MS,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Période couverte par la météo enregistrée côté serveur (m-3 → j+5). */
+export function useMeteoPlage(enabled: boolean) {
+  return useQuery({
+    queryKey: queryKeys.meteoPlage,
+    queryFn: ({ signal }) => api.getMeteoPlage(signal),
     enabled,
     staleTime: PREVISION_STALE_MS,
   });

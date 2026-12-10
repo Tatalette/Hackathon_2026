@@ -62,22 +62,13 @@ function svg(dessin: string): string {
     <g filter="url(#c)">${dessin}</g></svg>`;
 }
 
-/** URL `data:` de chaque icône, pour l'`IconLayer` de deck.gl et pour la légende. */
+/** URL `data:` de chaque icône, pour l'`IconLayer` de deck.gl. */
 export const URL_ICONES: Record<Icone, string> = Object.fromEntries(
   Object.entries(DESSINS).map(([nom, dessin]) => [
     nom,
     `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg(dessin))}`,
   ]),
 ) as Record<Icone, string>;
-
-export const LIBELLES_ICONES: Record<Icone, string> = {
-  orage: 'Orage',
-  vent: 'Vent violent',
-  pluie: 'Pluie',
-  nuage: 'Nuageux',
-  soleil: 'Dégagé',
-  lune: 'Dégagé (nuit)',
-};
 
 /**
  * Sprites « masques » (seule l'opacité compte, la couleur vient de la couche) :

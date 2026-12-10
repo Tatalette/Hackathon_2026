@@ -80,3 +80,36 @@ def test_anonymisation_demo():
     assert noms_non_anonymes(demo, cfg) == set()
     assert "NomReel" not in demo[f["dispo_prev"]].columns.str.cat()
     assert demo[f["postes"]][c["lat"]].iloc[0] != 42.0  # coordonnées décalées
+
+
+def test_annee_fictive_copie_de_l_historique(tmp_path):
+    from backend.data.annees_fictives import generer_annees_fictives
+    from backend.data.db import creer_schema
+
+    cx = sqlite3.connect(tmp_path / "historique.db")
+    creer_schema(cx, "historique")
+    cx.executemany("INSERT INTO dispo (ts, ligne_id, source, valeur) VALUES (?, ?, 'histo', ?)",
+                   [("2025-01-01T00:00:00", "A-B", 1), ("2025-06-15T13:00:00", "A-B", 0),
+                    ("2025-12-31T23:00:00", "S-C", 0)])
+    cx.executemany("INSERT INTO transit (ts, ligne_id, mw) VALUES (?, ?, ?)",
+                   [("2025-06-15T13:00:00", "A-B", 42.0)])
+    cx.commit()
+    for _ in range(2):  # idempotent : la seconde génération remplace la première
+        assert generer_annees_fictives(cx, {2026: 2025}) == {2026: {"dispo": 3, "transit": 1}}
+    assert cx.execute("SELECT ts, ligne_id, valeur FROM dispo WHERE ts >= '2026' ORDER BY ts").fetchall() == [
+        ("2026-01-01T00:00:00", "A-B", 1), ("2026-06-15T13:00:00", "A-B", 0), ("2026-12-31T23:00:00", "S-C", 0)]
+    assert cx.execute("SELECT ts, mw FROM transit WHERE ts >= '2026'").fetchall() == [("2026-06-15T13:00:00", 42.0)]
+    assert cx.execute("SELECT COUNT(*) FROM dispo WHERE ts < '2026'").fetchone()[0] == 3  # 2025 intacte
+
+
+def test_annee_fictive_servie_par_la_serie_historique():
+    from datetime import datetime
+
+    from backend.app.services.reseau import ServiceReseau
+
+    cfg = charger_config()
+    service = ServiceReseau.__new__(ServiceReseau)
+    service.cfg = cfg
+    assert service.source_pour(datetime(2026, 3, 14, 10)) == "histo"
+    assert service.source_pour(datetime(2025, 3, 14, 10)) == "histo"
+    assert service.source_pour(datetime(2027, 3, 14, 10)) == "prev"

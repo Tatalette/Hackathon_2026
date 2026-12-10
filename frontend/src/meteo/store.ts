@@ -1,7 +1,8 @@
 /**
- * État d'interface de la météo : affichage, source des données et heure consultée.
- * La météo a sa propre échelle de temps (les 72 h de prévision, ou le scénario d'orage),
- * indépendante de la timeline du réseau (historique 2025, prévision 2027).
+ * État d'interface de la météo : affichage (bouton Météo de la carte), source des données et heure
+ * consultée (par défaut l'heure courante).
+ * La météo a sa propre échelle de temps (de m-3 à j+5 pour Open-Meteo, ou les heures du scénario
+ * d'orage), indépendante de la timeline du réseau.
  */
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
@@ -14,31 +15,28 @@ interface MeteoState {
   /** Prévision Open-Meteo, ou scénario d'orage fictif (démonstration). */
   source: SourceMeteo;
   setSource: (source: SourceMeteo) => void;
-  /** Indice de l'heure dans la grille ; `null` : heure courante (posée au chargement). */
-  indice: number | null;
-  setIndice: (indice: number | null) => void;
-  /** Défilement automatique des heures. */
-  lecture: boolean;
-  setLecture: (lecture: boolean) => void;
+  /** Heure consultée (ms, éventuellement entre deux heures) ; `null` : heure courante. */
+  heure: number | null;
+  setHeure: (heure: number | null) => void;
 }
 
 export const useMeteoStore = create<MeteoState>()(
   persist(
     (set) => ({
       actif: false,
-      setActif: (actif) => set({ actif, lecture: false }),
+      setActif: (actif) => set({ actif }),
       source: 'prevision',
       // Autre source, autres heures : on repart de l'heure courante.
-      setSource: (source) => set({ source, indice: null, lecture: false }),
-      indice: null,
-      setIndice: (indice) => set({ indice }),
-      lecture: false,
-      setLecture: (lecture) => set({ lecture }),
+      setSource: (source) => set({ source, heure: null }),
+      heure: null,
+      setHeure: (heure) => set({ heure }),
     }),
     {
       name: 'htb-corse-meteo',
-      version: 1,
-      partialize: (s) => ({ actif: s.actif, source: s.source }),
+      // Seul l'affichage est conservé (bouton Météo) : la source repart sur la prévision.
+      version: 2,
+      partialize: (s) => ({ actif: s.actif }),
+      migrate: (ancien) => ({ actif: Boolean((ancien as { actif?: boolean } | null)?.actif) }),
     },
   ),
 );

@@ -5,6 +5,8 @@ Documentation interactive (contrat partagé avec le frontend) : http://localhost
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import Depends, FastAPI
@@ -31,7 +33,17 @@ from .services.surcharges import ServiceSurcharges
 
 def creer_app(cfg: dict[str, Any] | None = None) -> FastAPI:
     cfg = cfg or get_config()
+
+    @asynccontextmanager
+    async def cycle_de_vie(app: FastAPI) -> AsyncIterator[None]:
+        # Météo : mise à jour horaire d'hier à j+5 et complément de l'historique (m-3), en tâche de fond.
+        if cfg.get("meteo", {}).get("maj_automatique", True):
+            app.state.meteo.demarrer()
+        yield
+        app.state.meteo.arreter()
+
     app = FastAPI(
+        lifespan=cycle_de_vie,
         title="HTB Corse – API",
         version="0.2.0",
         description="Visualisation temporelle du réseau HTB corse et analyse N-1 (prototype pédagogique).",
@@ -49,6 +61,7 @@ def creer_app(cfg: dict[str, Any] | None = None) -> FastAPI:
     app.state.meteo = ServiceMeteo(app.state.surcharges, cfg)
     base_simulation = chemin(cfg["paths"]["database_simulation"])
     depot_simulation = SimulationRepository(lambda: connecter(base_simulation))  # seule base en écriture
+    app.state.depot_simulation = depot_simulation
     app.state.scenarios = ServiceScenarios(app.state.service, app.state.meteo, depot_simulation,
                                            ServiceCirculation(cfg["simulation"]["circulation"]), cfg)
 

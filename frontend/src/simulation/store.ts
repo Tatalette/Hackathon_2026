@@ -1,7 +1,7 @@
 /**
- * État du mode simulation : réseau modifié localement, historique (annuler / rétablir), outil
- * en cours (déplacer, relier) et menu contextuel ouvert. Rien n'est persistant ni envoyé au
- * backend.
+ * État du mode simulation : réseau modifié, historique (annuler / rétablir), outil en cours
+ * (déplacer, relier) et menu contextuel ouvert. Le réseau est enregistré dans la base de
+ * simulation (voir persistance.ts).
  */
 import { create } from 'zustand';
 import type { GroupeElectrogene } from '../types/api';
