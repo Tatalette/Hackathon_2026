@@ -1,0 +1,44 @@
+"""Dépendances partagées par les routes (services, sécurité)."""
+
+from __future__ import annotations
+
+import os
+
+from fastapi import Request, Security
+from fastapi.security import APIKeyHeader
+
+from .errors import ErreurApi
+from .services.meteo import ServiceMeteo
+from .services.rapports import ServiceRapports
+from .services.reseau import ServiceReseau
+from .services.scenarios import ServiceScenarios
+from .services.surcharges import ServiceSurcharges
+
+_entete_cle = APIKeyHeader(name="X-API-Key", auto_error=False)
+
+
+def service(request: Request) -> ServiceReseau:
+    return request.app.state.service
+
+
+def surcharges(request: Request) -> ServiceSurcharges:
+    return request.app.state.surcharges
+
+
+def meteo(request: Request) -> ServiceMeteo:
+    return request.app.state.meteo
+
+
+def scenarios(request: Request) -> ServiceScenarios:
+    return request.app.state.scenarios
+
+
+def rapports(request: Request) -> ServiceRapports:
+    return request.app.state.rapports
+
+
+def verifier_cle(request: Request, cle: str | None = Security(_entete_cle)) -> None:
+    """Si une clé est configurée (HTB_API_KEY ou api.api_key), l'en-tête X-API-Key est exigé."""
+    attendue = os.environ.get("HTB_API_KEY") or request.app.state.cfg["api"].get("api_key")
+    if attendue and cle != attendue:
+        raise ErreurApi("NON_AUTORISE", "Clé d'API absente ou invalide", 401)

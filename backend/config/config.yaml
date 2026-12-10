@@ -1,12 +1,232 @@
 # Configuration versionnée du backend HTB Corse.
 # Les valeurs propres à une machine ou confidentielles vont dans config/config.local.yaml
-# (non versionné), qui est fusionné par-dessus ce fichier.
+# (non versionné), qui est fusionné par-dessus ce fichier (fusion profonde).
+# Tout ce qui est ici se modifie SANS toucher au code.
 
 paths:
   source_xlsx: data/raw/reseau_et_contraintes_reference.xlsx
-  database: data/htb.db
+  database: data/htb.db                       # réseau + prévisionnel 2027 (lecture seule pour l'API)
+  database_historique: data/historique.db     # séries 2025 et transits (lecture seule pour l'API)
+  database_simulation: data/simulation.db     # scénarios de catastrophe, trajets (seule base écrite par l'API)
+  reports_dir: output/reports
+  csv_dir: data/csv                 # export / import CSV (non versionné : données réelles)
+  demo_xlsx: data/demo/reseau_demo.xlsx  # jeu de démonstration anonymisé (versionné)
+  # Paramètres électriques FICTIFS des lignes (réactance, capacité) : scripts/generate_line_params.py
+  line_params: config/lignes_parametres_fictifs.csv
+  alert_state: data/alertes_envoyees.json  # alertes déjà envoyées par mail (anti-doublon)
 
 data_corrections:
   # Renommage d'extrémités de lignes appliqué à la lecture de l'Excel : {nom_dans_le_fichier: PosteXX}.
   # Laisser vide ici : une correction révèle un nom réel, elle se déclare dans config.local.yaml.
   station_aliases: {}
+
+# Structure du fichier Excel source (si EDF change le format, on modifie ici)
+excel:
+  sheets:
+    postes: postes
+    lignes: lignes
+    dispo_histo: lignes_dispo_histo
+    dispo_prev: lignes_dispo_prev
+    evenements: evenements_prev
+    transits: lignes_puissance_histo
+    contraintes: contraintes_texte
+    conso: contrainte_postes_antenne
+  columns:
+    poste_id: name
+    lat: Latitude
+    lon: Longitude
+    ligne_id: name
+    timestamp: timestamp
+    evenement_ligne: name
+    evenement_debut: outage_begin
+    evenement_fin: outage_end
+    evenement_duree: duration_h
+    contrainte_ligne: line
+    contrainte_numero: constraint number
+    contrainte_texte: texte
+  # Matrice contrainte_postes_antenne (indices de lignes, base 0)
+  conso_matrix:
+    row_limite_hiver: 1
+    row_limite_ete: 2
+    row_postes: 3
+    first_row_semaines: 4
+
+network:
+  tension_kv: 90
+  # H1 : postes d'injection (production, interconnexion). À REMPLACER par la liste des coachs.
+  source_stations: [Poste21, Poste27]
+  # Postes sans coordonnées dans le fichier : position de repli {PosteXX: [lat, lon]} (sinon NULL)
+  fallback_coordinates: {}
+
+# H4 : interprétation des valeurs de disponibilité et libellés/couleurs des états
+states:
+  mapping: {1: disponible, 0: indisponible}
+  ui:
+    disponible: {label: "En service", color: "#2e9e44"}
+    consigne: {label: "Consignée (travaux)", color: "#8a8a8a"}
+    indisponible: {label: "Indisponible (fortuit)", color: "#b5651d"}
+    special: {label: "État spécial (dégradé, annotation)", color: "#c9a227"}
+    fictif: {label: "Consignation simulée", color: "#6c3fc4"}
+
+# Statut d'alimentation des postes (légende du front)
+postes:
+  status_ui:
+    alimente: {label: "Alimenté", color: "#2e7d4f"}
+    risque_n1: {label: "Alimenté, coupé si une ligne de plus est perdue", color: "#e8661c"}
+    non_alimente: {label: "Non alimenté", color: "#d62828"}
+
+# H9 / H11 : saisons (semaines ISO) et statuts de secours
+secours:
+  seasons:
+    hiver: [[1, 13], [44, 53]]
+    ete: [[14, 43]]
+  status_ui:
+    total: {label: "Secours total", color: "#f0c419"}
+    partiel: {label: "Secours partiel", color: "#e8661c"}
+    nul: {label: "Aucun secours", color: "#d62828"}
+    inconnu: {label: "Reprise inconnue", color: "#4a7fb5"}
+
+# Niveaux d'alerte
+alerts:
+  ui:
+    critique: {label: "Critique", color: "#d62828"}
+    majeur: {label: "Majeur", color: "#e8661c"}
+    info: {label: "Information", color: "#4a7fb5"}
+  # Robustesse d'un poste selon le nombre de chemins disjoints vers les sources
+  chemins:
+    isole: 0
+    fragile: 1     # un seul chemin : poste en antenne
+
+# Seuils numériques transmis au front (GET /config/ui -> thresholds)
+thresholds:
+  transit_fort_mw: 30
+
+# Plages de données (H14) : une date hors de ces années est refusée (422)
+timeline:
+  sources: {histo: 2025, prev: 2027}
+
+api:
+  cors_origins: ["http://localhost:5173", "http://localhost:3000"]
+  # Si non vide, l'en-tête X-API-Key est exigé (préférer la variable d'environnement HTB_API_KEY)
+  api_key: ""
+
+# Calcul des transits par flux DC (docs/alertes.md). Données FICTIVES, à remplacer si EDF les fournit.
+flux:
+  # Part de production de chaque poste source (défaut : parts égales entre network.source_stations)
+  source_shares: {}
+  # Profil horaire appliqué à la pointe hebdomadaire de consommation : facteur de 0 h à 23 h
+  hourly_profile: [0.62, 0.58, 0.55, 0.54, 0.55, 0.60, 0.70, 0.80, 0.86, 0.88, 0.88, 0.87,
+                   0.86, 0.85, 0.84, 0.84, 0.86, 0.92, 0.98, 1.00, 0.97, 0.90, 0.80, 0.70]
+
+# Alertes de surcharge (POST /alertes/run, scripts/run_alertes.py)
+surcharges:
+  thresholds:
+    vigilance: 0.90   # transit >= 90 % de la capacité
+    critique: 1.00    # transit >= 100 % : surcharge
+  check_n1: true      # simuler la perte de chaque ligne encore en service
+  # Ne remonter que les risques CRÉÉS par les indisponibilités (pas les fragilités permanentes,
+  # ex. poste en antenne, déjà présentes sur le réseau complet)
+  only_new_risks: true
+  default_horizon_h: 48
+  step_h: 1
+
+# Envoi des alertes par mail. Démo : Mailpit (docker compose up -d mailpit, http://localhost:8025).
+# Identifiants : variables d'environnement SMTP_USER / SMTP_PASSWORD (jamais dans ce fichier).
+mail:
+  enabled: true
+  smtp_host: localhost
+  smtp_port: 1025
+  use_starttls: false
+  sender: alertes-htb@exemple.local
+  recipients: [exploitation@exemple.local]
+  subject_prefix: "[HTB Corse - prototype]"
+  fallback_dir: output/mails   # mail écrit ici (.eml) si le serveur SMTP est injoignable
+
+# Météo : prévisions Open-Meteo (gratuit, sans clé) et exposition du réseau (docs/meteo.md)
+meteo:
+  api_url: https://api.open-meteo.com/v1/forecast
+  models: best_match            # ex. meteofrance_seamless (AROME + ARPEGE)
+  forecast_days: 3
+  timezone: Europe/Paris
+  timeout_s: 20
+  cache_dir: data/meteo_cache   # réponses mises en cache (non versionné)
+  cache_ttl_min: 60
+  # Grille régulière interrogée : seuls ces points génériques sont envoyés au service externe,
+  # jamais les coordonnées des postes.
+  grille:
+    lat_min: 41.30
+    lat_max: 43.10
+    lon_min: 8.40
+    lon_max: 9.70
+    pas_deg: 0.10               # environ 11 km
+  # Points d'échantillonnage le long d'une ligne pour calculer son exposition
+  pas_echantillonnage_ligne_km: 2.0
+  seuils:
+    rafales_kmh: {vigilance: 70, critique: 100}
+    codes_orage: [95, 96, 99]   # codes WMO « orage » (96, 99 : avec grêle)
+    codes_orage_critique: [96, 99]
+    cape_orage_jkg: 1000        # énergie orageuse au-delà de laquelle, avec pluie, on suppose un orage
+    pluie_orage_mm: 2.0
+  suivi_cellules:
+    distance_max_km: 80         # déplacement maximal d'une cellule d'une heure à l'autre
+  # Conséquences réseau calculées pour les expositions à partir de ce niveau
+  consequences_niveau_min: vigilance
+  ui:
+    vent_violent: {label: "Vent violent", color: "#5b8def"}
+    orage: {label: "Orage", color: "#8e44ad"}
+  # Scénario fictif pour la démo : une cellule orageuse traverse la Corse
+  scenario:
+    decalage_depart_h: 6        # départ = maintenant (arrondi à l'heure) + décalage
+    duree_h: 18
+    lat_depart: 41.55
+    lon_depart: 8.30
+    cap_deg: 40                 # direction vers laquelle la cellule se déplace (0 = nord, 90 = est)
+    vitesse_kmh: 25
+    rayon_km: 9
+    rafale_max_kmh: 120
+    cape_max_jkg: 2500
+    vent_fond_kmh: 25
+    direction_vent_fond_deg: 220
+
+# Scénarios de catastrophe naturelle (POST /scenarios) -> base data/simulation.db
+simulation:
+  # Date utilisée quand l'utilisateur n'en donne pas (vide = maintenant). En 2027 : avec les travaux prévus.
+  date_defaut: "2027-03-10T18:00"
+  # Une tempête fait tomber les ouvrages dont l'exposition atteint ce niveau (vigilance | critique)
+  niveau_perte_tempete: critique
+  defauts:
+    tempete: {rayon_km: 12, intensite: 130, cap_deg: 40, vitesse_kmh: 25, duree_h: 6}
+    incendie: {rayon_km: 6}
+    inondation: {rayon_km: 4}
+  # Lieux acceptés par POST /scenarios (coordonnées publiques des villes, sans lien avec les postes)
+  zones:
+    Bastia: [42.697, 9.450]
+    Ajaccio: [41.919, 8.738]
+    Corte: [42.306, 9.150]
+    Porto-Vecchio: [41.591, 9.279]
+    Calvi: [42.567, 8.757]
+    Bonifacio: [41.387, 9.159]
+    L'Île-Rousse: [42.635, 8.937]
+    Propriano: [41.676, 8.903]
+    Sartène: [41.621, 8.975]
+    Ghisonaccia: [42.016, 9.405]
+    Aléria: [42.105, 9.513]
+    Saint-Florent: [42.681, 9.303]
+    Cap Corse: [42.960, 9.420]
+  circulation:
+    mode: estimation              # estimation (hors ligne) | osrm (itinéraire routier réel)
+    osrm_url: https://router.project-osrm.org
+    timeout_s: 5
+    arrondi_deg: 0.05             # position du poste arrondie (~5 km) avant envoi à OSRM
+    vitesse_kmh: 50               # vitesse moyenne pour l'estimation
+    sinuosite: 1.4                # distance routière ≈ 1,4 × vol d'oiseau (routes de montagne)
+    penalite_zone: 1.5            # durée × 1,5 pour un poste dans la zone sinistrée
+    # Centres d'intervention (HYPOTHÈSE : à remplacer par les vraies bases des équipes)
+    centres_intervention:
+      Ajaccio: [41.919, 8.738]
+      Bastia: [42.697, 9.450]
+      Corte: [42.306, 9.150]
+      Porto-Vecchio: [41.591, 9.279]
+
+reports:
+  formats_disponibles: [docx, html, pdf]

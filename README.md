@@ -18,8 +18,12 @@ Le frontend consomme l'API du backend en HTTP. Le contrat d'API est décrit dans
 ## Démarrage rapide
 
 ```bash
-# Terminal 1 — backend (http://localhost:8000)
-cd backend && uv sync
+# Terminal 1 — backend (http://localhost:8000, documentation de l'API sur /docs)
+cd backend
+uv sync
+uv run python scripts/init_db.py
+uv run python scripts/import_data.py           # Excel des coachs dans data/raw/ (sinon : --demo)
+uv run uvicorn backend.app.main:app --reload --port 8000
 
 # Terminal 2 — frontend (http://localhost:5173)
 cd frontend && npm install && cp .env.example .env.local && npm run dev
@@ -28,6 +32,16 @@ cd frontend && npm install && cp .env.example .env.local && npm run dev
 Le frontend fonctionne sans backend grâce à son mock (`VITE_USE_MOCK=true`). Pour utiliser
 l'API réelle : `VITE_USE_MOCK=false` et `VITE_API_URL=http://localhost:8000` dans
 `frontend/.env.local`.
+
+## Fonctionnalités du backend
+
+- État du réseau à une date (historique 2025, prévision 2027), consignations simulées
+- Analyse N-1 topologique, secours, comparaison de situations, frise des risques, rapports
+- Alertes de surcharge par flux DC avec envoi par mail ([backend/docs/alertes.md](backend/docs/alertes.md))
+- Météo des 3 prochains jours, déplacement des orages, exposition du réseau
+  ([backend/docs/meteo.md](backend/docs/meteo.md))
+- Scénarios de catastrophe naturelle (tempête, incendie, inondation) et accès des équipes
+  ([backend/docs/simulation.md](backend/docs/simulation.md))
 
 ## Organisation de l'équipe
 

@@ -4,3 +4,8 @@
 data_corrections:
   station_aliases:
     NOM_REEL_DANS_LE_FICHIER: PosteXX
+
+# Cas de référence de la notice (H3) : identifiants anonymisés des postes cités
+reference_case:
+  consignation: PosteXX-PosteYY
+  seconde_perte: PosteXX-PosteZZ

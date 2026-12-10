@@ -1,0 +1,1 @@
+"""Envoi des notifications (mail)."""

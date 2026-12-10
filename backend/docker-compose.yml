@@ -1,0 +1,9 @@
+# Services d'appoint pour la démo.
+#   docker compose up -d mailpit   → SMTP sur localhost:1025, boîte de réception sur http://localhost:8025
+services:
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "1025:1025"   # SMTP (config/config.yaml : mail.smtp_port)
+      - "8025:8025"   # interface web
+    restart: unless-stopped
