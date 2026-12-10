@@ -17,6 +17,7 @@ import { LignesPanel } from './components/LignesPanel';
 import { StatusOverlay } from './components/StatusOverlay';
 import { Timeline } from './components/timeline/Timeline';
 import { ViewControls } from './components/ViewControls';
+import { FiltreChat } from './courant/FiltreChat';
 import { PanneauCourant } from './courant/PanneauCourant';
 import type { ContexteCarte } from './courant/moteur';
 import { useThrottledValue } from './hooks/useThrottledValue';
@@ -185,6 +186,7 @@ export function App() {
             )}
           </aside>
         )}
+        {!masquee && <FiltreChat />}
         {courantOpen && <PanneauCourant contexte={contexte} />}
       </main>
     </div>

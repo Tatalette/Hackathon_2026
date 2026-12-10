@@ -7,6 +7,7 @@ import { type BaseMapId, DEFAULT_BASEMAP } from '../map/basemaps';
 import type { ColorMode } from '../map/colorModes';
 import { EXAGGERATION } from '../map/terrain/terrain3d';
 import type { IsoDateTime } from '../types/api';
+import { CORSE_BOUNDS } from '../utils/geo';
 
 export type LayerKey = 'lignes' | 'postes' | 'noms' | 'villes' | 'sommets';
 
@@ -61,8 +62,15 @@ interface UiState {
   hoverLigne: (id: string | null) => void;
 
   /** Demande de cadrage de la carte ; `nonce` permet de recadrer deux fois sur la même emprise. */
-  focusRequest: { bounds: [[number, number], [number, number]]; nonce: number } | null;
+  focusRequest: {
+    bounds: [[number, number], [number, number]];
+    nonce: number;
+    /** Retour à la vue de départ (île entière, mêmes marges qu'à l'ouverture). */
+    initiale?: boolean;
+  } | null;
   focusOn: (bounds: [[number, number], [number, number]]) => void;
+  /** Recadre la carte comme à l'ouverture. */
+  revenirVueInitiale: () => void;
 
   /** Couleur des lignes : état (défaut), niveau de tension ou rafale prévue. */
   colorMode: ColorMode;
@@ -79,6 +87,9 @@ interface UiState {
   /** Interface masquée (œil de l'en-tête) : seule la timeline reste sur la carte. Non retenu. */
   interfaceMasquee: boolean;
   setInterfaceMasquee: (masquee: boolean) => void;
+  /** Filtre posé par le chat : seuls ces lignes et postes restent sur la carte. Non retenu. */
+  filtre: { lignes: string[]; postes: string[] } | null;
+  setFiltre: (filtre: { lignes: string[]; postes: string[] } | null) => void;
 }
 
 /** Réglages retenus d'une visite à l'autre (voir `partialize`). */
@@ -119,6 +130,14 @@ export const useUiStore = create<UiState>()(
       focusRequest: null,
       focusOn: (bounds) =>
         set((state) => ({ focusRequest: { bounds, nonce: (state.focusRequest?.nonce ?? 0) + 1 } })),
+      revenirVueInitiale: () =>
+        set((state) => ({
+          focusRequest: {
+            bounds: CORSE_BOUNDS,
+            nonce: (state.focusRequest?.nonce ?? 0) + 1,
+            initiale: true,
+          },
+        })),
 
       colorMode: 'etat',
       setColorMode: (colorMode) => set({ colorMode }),
@@ -130,6 +149,8 @@ export const useUiStore = create<UiState>()(
       setWidgetsOpen: (widgetsOpen) => set({ widgetsOpen }),
       interfaceMasquee: false,
       setInterfaceMasquee: (interfaceMasquee) => set({ interfaceMasquee }),
+      filtre: null,
+      setFiltre: (filtre) => set({ filtre }),
     }),
     {
       // Seules la disposition de la timeline et l'ouverture des panneaux sont retenues.

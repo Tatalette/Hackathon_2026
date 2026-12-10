@@ -10,6 +10,7 @@ import type {
   LigneFeature,
   NetworkGeoJson,
   NetworkState,
+  PosteFeature,
   StatutPoste,
   UiConfig,
 } from '../types/api';
@@ -18,6 +19,7 @@ import { splitNetwork } from '../utils/network';
 import type { StationNames } from '../utils/placeNames';
 import { useUiStore } from '../store/uiStore';
 import { BASEMAPS } from './basemaps';
+import { calendrierApparition } from './apparition';
 import { couleurTension, couleurVent } from './colorModes';
 import { LABEL_THEMES } from './labelTheme';
 import { createInterconnexionsLayer } from './layers/interconnexionsLayer';
@@ -27,12 +29,21 @@ import { createPlacesLayers } from './layers/placesLayers';
 import { createPostesLayer } from './layers/postesLayer';
 import { SOMMETS, VILLES } from './places';
 import type { Terrain3D } from './terrain/terrain3d';
+import { useApparition } from './useApparition';
 
 /** Halo bleu (couleur d'accent) : plus marqué pour la sélection que pour le survol. */
 const HALO_SELECTED: Rgba = [21, 101, 192, 110];
 const HALO_HOVERED: Rgba = [21, 101, 192, 60];
 /** Halo ambre : lignes mises en avant par l'assistant Courant. */
 const HALO_COURANT: Rgba = [255, 179, 0, 120];
+/** Un poste qui apparaît grossit en ce temps, avec un léger rebond (ms). */
+const POP_POSTE_MS = 280;
+
+/** 0 → 1 avec un dépassement d'environ 10 % avant de se poser. */
+function rebond(x: number): number {
+  const c = 1.70158;
+  return 1 + (c + 1) * (x - 1) ** 3 + c * (x - 1) ** 2;
+}
 
 export function useNetworkLayers(
   network: NetworkGeoJson | undefined,
@@ -52,7 +63,20 @@ export function useNetworkLayers(
   const hovered = useUiStore((s) => s.hoveredLigne);
   const colorMode = useUiStore((s) => s.colorMode);
   const highlighted = useUiStore((s) => s.highlighted);
+  const filtre = useUiStore((s) => s.filtre);
+  const viewMode = useUiStore((s) => s.viewMode);
   const split = useMemo(() => (network ? splitNetwork(network) : null), [network]);
+
+  // Apparition en toile au premier affichage et à chaque bascule 2D ⇄ 3D (y compris quand le
+  // relief arrive et que les lignes passent du plat au profil du terrain).
+  const calendrier = useMemo(
+    () => (split ? calendrierApparition(split.lignes, split.postes) : null),
+    [split],
+  );
+  const t = useApparition(
+    calendrier ? `${viewMode}|${terrain ? 'relief' : 'plat'}` : null,
+    calendrier?.fin ?? 0,
+  );
 
   // Le fond hors ligne est clair : on garde alors le thème « light ».
   const theme = LABEL_THEMES[offline ? 'light' : BASEMAPS[baseMap].tone];
@@ -70,7 +94,8 @@ export function useNetworkLayers(
         id: 'sommets',
         places: SOMMETS,
         theme,
-        visible: visible.sommets,
+        // Un filtre du chat ne garde que l'utile : les villes restent comme repères.
+        visible: visible.sommets && !filtre,
         terrain,
       }),
     ];
@@ -98,8 +123,33 @@ export function useNetworkLayers(
       return ligneColors[etatOf(d.properties.id)];
     };
 
+    // Filtre du chat : seuls les lignes et postes de la réponse restent sur la carte.
+    const lignesFiltre = filtre ? new Set(filtre.lignes) : null;
+    const postesFiltre = filtre ? new Set(filtre.postes) : null;
+    const lignes = lignesFiltre
+      ? split.lignes.filter((l) => lignesFiltre.has(l.properties.id))
+      : split.lignes;
+    const postes = postesFiltre
+      ? split.postes.filter((p) => postesFiltre.has(p.properties.id))
+      : split.postes;
+
+    // Apparition en toile : seules les lignes commencées et les postes atteints sont dessinés.
+    const apparition = t !== null && calendrier ? { t, calendrier } : null;
+    const lignesVues = apparition
+      ? lignes.filter((l) => (calendrier?.lignes.get(l.properties.id)?.debut ?? 0) < (t ?? 0))
+      : lignes;
+    const postesVus = apparition
+      ? postes.filter((p) => (calendrier?.postes.get(p.properties.id) ?? 0) <= (t ?? 0))
+      : postes;
+    const echelle = apparition
+      ? (p: PosteFeature) =>
+          rebond(
+            Math.min(1, ((t ?? 0) - (calendrier?.postes.get(p.properties.id) ?? 0)) / POP_POSTE_MS),
+          )
+      : null;
+
     const misEnAvant = new Set(highlighted);
-    const halo = split.lignes.filter(
+    const halo = lignesVues.filter(
       (l) =>
         l.properties.id === selected ||
         l.properties.id === hovered ||
@@ -118,24 +168,31 @@ export function useNetworkLayers(
         getColor: haloColor,
         visible: visible.lignes,
         terrain,
+        apparition,
       }),
-      createInterconnexionsLayer({ visible: visible.lignes && colorMode === 'tension', terrain }),
+      createInterconnexionsLayer({
+        visible: visible.lignes && colorMode === 'tension' && !filtre,
+        terrain,
+      }),
       createLignesLayer({
-        lignes: split.lignes,
+        lignes: lignesVues,
         getColor: ligneColor,
         isOff: (d) => etatOf(d.properties.id) !== 'disponible',
         visible: visible.lignes,
         stateKey,
         terrain,
+        apparition,
       }),
       createPostesLayer({
-        postes: split.postes,
+        postes: postesVus,
         getColor: (d) => posteColors[statuts.get(d.properties.id) ?? 'alimente'],
         visible: visible.postes,
         stateKey,
         terrain,
+        echelle,
+        echelleKey: t,
       }),
-      createNomsLayer({ postes: split.postes, names, theme, visible: visible.noms, terrain }),
+      createNomsLayer({ postes: postesVus, names, theme, visible: visible.noms, terrain }),
     ];
   }, [
     split,
@@ -149,6 +206,9 @@ export function useNetworkLayers(
     hovered,
     colorMode,
     highlighted,
+    filtre,
     rafales,
+    calendrier,
+    t,
   ]);
 }

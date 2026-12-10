@@ -12,6 +12,10 @@ export interface PostesLayerOptions {
   stateKey: unknown;
   /** Relief en 3D ; `null` en 2D. */
   terrain: Terrain3D | null;
+  /** Pendant l'apparition en toile : taille de chaque poste (0 à 1, un peu plus en rebond). */
+  echelle?: ((poste: PosteFeature) => number) | null;
+  /** Change à chaque image de l'apparition. */
+  echelleKey?: unknown;
 }
 
 const RADIUS_PX = 6;
@@ -27,6 +31,8 @@ export function createPostesLayer({
   visible,
   stateKey,
   terrain,
+  echelle = null,
+  echelleKey = null,
 }: PostesLayerOptions) {
   return new ScatterplotLayer<PosteFeature>({
     id: 'postes',
@@ -39,7 +45,8 @@ export function createPostesLayer({
       const [lon, lat] = d.geometry.coordinates as LonLat;
       return terrain ? [lon, lat, posteAltitude(terrain, d.properties.id)] : [lon, lat];
     },
-    getRadius: (d) => (d.properties.is_source ? SOURCE_RADIUS_PX : RADIUS_PX),
+    getRadius: (d) =>
+      (d.properties.is_source ? SOURCE_RADIUS_PX : RADIUS_PX) * (echelle ? echelle(d) : 1),
     radiusUnits: 'pixels',
     getFillColor: getColor,
     stroked: true,
@@ -47,6 +54,10 @@ export function createPostesLayer({
     lineWidthUnits: 'pixels',
     getLineWidth: 1.5,
     transitions: { getFillColor: 250 },
-    updateTriggers: { getFillColor: stateKey, getPosition: terrain },
+    updateTriggers: {
+      getFillColor: stateKey,
+      getPosition: terrain,
+      getRadius: echelleKey,
+    },
   });
 }

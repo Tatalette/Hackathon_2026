@@ -12,7 +12,7 @@ import type {
 import { CORSE_BOUNDS, boundsOf } from '../../utils/geo';
 import { type Commune, type StationNames, distanceKm, ligneLabel } from '../../utils/placeNames';
 import { formatHour, formatShortDate, parseIso } from '../../utils/time';
-import type { ElementListe, Emprise, Intention, ReponseCourant } from './spec';
+import type { ElementListe, Emprise, FiltreCarte, Intention, ReponseCourant } from './spec';
 
 /** Espace insécable : avant « ? : ; » et entre un nombre et son unité. */
 const NB = ' ';
@@ -76,6 +76,16 @@ function emprise(lignes: LigneFeature[], postes: PosteFeature[] = []): Emprise |
     [w - MARGE_DEG, s - MARGE_DEG],
     [e + MARGE_DEG, n + MARGE_DEG],
   ];
+}
+
+/** Garde ces lignes, leurs postes d'extrémité et les postes donnés ; le reste quitte la carte. */
+function filtreDe(lignes: LigneFeature[], postes: PosteFeature[] = []): FiltreCarte {
+  const ids = new Set(postes.map((p) => p.properties.id));
+  for (const l of lignes) {
+    ids.add(l.properties.poste_a);
+    ids.add(l.properties.poste_b);
+  }
+  return { lignes: lignes.map((l) => l.properties.id), postes: [...ids] };
 }
 
 const libelleLigne = (l: LigneFeature, names: StationNames) =>
@@ -151,7 +161,7 @@ export function reponseReseau(ctx: ContexteCarte): ReponseCourant {
     source:
       'Réseau : données EDF anonymisées, postes nommés d’après la commune la plus proche. ' +
       'SACOI et SARCO : tracés indicatifs.',
-    carte: { couleurs: 'tension', surbrillance: [], cadrage: CORSE_BOUNDS },
+    carte: { couleurs: 'tension', surbrillance: [], cadrage: CORSE_BOUNDS, filtre: null },
   };
 }
 
@@ -190,6 +200,7 @@ export function reponseEtat(ctx: ContexteCarte, commune: Commune | null): Repons
         couleurs: 'etat',
         surbrillance: [],
         cadrage: zone ? emprise(zone.lignes, zone.postes) : null,
+        filtre: zone ? filtreDe(zone.lignes, zone.postes) : null,
       },
     };
   }
@@ -215,6 +226,9 @@ export function reponseEtat(ctx: ContexteCarte, commune: Commune | null): Repons
       couleurs: 'etat',
       surbrillance: horsService.map((l) => l.properties.id),
       cadrage: emprise(horsService),
+      // Autour d'une commune, toute la zone reste (les couleurs montrent l'état) ; sinon,
+      // seules les lignes hors service.
+      filtre: zone ? filtreDe(zone.lignes, zone.postes) : filtreDe(horsService),
     },
   };
 }
@@ -291,6 +305,12 @@ export function reponseVent(
       couleurs: 'vent',
       surbrillance: misesEnAvant.map((l) => l.properties.id),
       cadrage: emprise(misesEnAvant) ?? (zone ? emprise(zone.lignes, zone.postes) : CORSE_BOUNDS),
+      // Autour d'une commune, toute la zone ; sinon, les lignes exposées s'il y en a.
+      filtre: zone
+        ? filtreDe(zone.lignes, zone.postes)
+        : misesEnAvant.length
+          ? filtreDe(misesEnAvant)
+          : null,
     },
   };
 }
@@ -326,8 +346,10 @@ export function reponseLieu(ctx: ContexteCarte, commune: Commune): ReponseCouran
     source: `Postes à moins de ${RAYON_ZONE_KM}${NB}km ${de(commune.name)} (position approximative).`,
     carte: {
       couleurs: 'etat',
-      surbrillance: zone.lignes.map((l) => l.properties.id),
+      // Le filtre isole déjà la zone : pas de halo en plus.
+      surbrillance: [],
       cadrage: emprise(zone.lignes, zone.postes),
+      filtre: filtreDe(zone.lignes, zone.postes),
     },
   };
 }
