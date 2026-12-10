@@ -70,7 +70,12 @@ describe('détection', () => {
 describe('réponses', () => {
   it('réseau : couleurs par tension, toute la Corse, chiffres du réseau', () => {
     const r = reponseReseau(contexte());
-    expect(r.carte).toEqual({ couleurs: 'tension', surbrillance: [], cadrage: CORSE_BOUNDS });
+    expect(r.carte).toEqual({
+      couleurs: 'tension',
+      surbrillance: [],
+      cadrage: CORSE_BOUNDS,
+      filtre: null,
+    });
     expect(r.reponse).toContain(`${postes.length} postes`);
     expect(r.reponse).toContain('SACOI');
   });
@@ -120,7 +125,15 @@ describe('réponses', () => {
     const zone = zoneAutour(corte, contexte());
     expect(zone.postes.length).toBeGreaterThan(0);
     const r = reponseLieu(contexte(), corte);
-    expect(r.carte?.surbrillance).toEqual(zone.lignes.map((l) => l.properties.id));
+    // Seules la zone et les extrémités de ses lignes restent sur la carte.
+    const filtre = defini(r.carte?.filtre ?? undefined);
+    expect(filtre.lignes).toEqual(zone.lignes.map((l) => l.properties.id));
+    for (const p of zone.postes) expect(filtre.postes).toContain(p.properties.id);
+    for (const l of zone.lignes) {
+      expect(filtre.postes).toContain(l.properties.poste_a);
+      expect(filtre.postes).toContain(l.properties.poste_b);
+    }
+    expect(filtre.lignes.length).toBeLessThan(contexte().lignes.length);
     expect(r.reponse).toContain('Autour de Corte');
     const ajaccio = reponseLieu(contexte(), defini(trouverCommune('Ajaccio')));
     expect(ajaccio.titre).toBe('Le réseau autour d’Ajaccio');

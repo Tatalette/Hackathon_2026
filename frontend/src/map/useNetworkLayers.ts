@@ -8,23 +8,33 @@ import { useMemo } from 'react';
 import type {
   EtatLigne,
   LigneFeature,
+  LigneHtaFeature,
   NetworkGeoJson,
   NetworkState,
   StatutPoste,
   UiConfig,
 } from '../types/api';
+import { useGroupesElectrogenes, useHtaGeometrie } from '../api/queries';
 import { hexToRgba, type Rgba } from '../utils/color';
-import { splitNetwork } from '../utils/network';
+import { parseLigneId, splitNetwork } from '../utils/network';
 import type { StationNames } from '../utils/placeNames';
 import { useUiStore } from '../store/uiStore';
 import { BASEMAPS } from './basemaps';
+import { calendrierApparition } from './apparition';
+import { prioritesPostes } from './etiquettes';
 import { couleurTension, couleurVent } from './colorModes';
 import { LABEL_THEMES } from './labelTheme';
+import { createGroupesElecLayer } from './layers/groupesElecLayer';
 import { createInterconnexionsLayer } from './layers/interconnexionsLayer';
-import { createLignesHaloLayer, createLignesLayer } from './layers/lignesLayer';
+import {
+  createLignesHaloLayer,
+  createLignesLayer,
+  createLignesTisseesLayer,
+} from './layers/lignesLayer';
+import { createLignesHtaLayer } from './layers/lignesHtaLayer';
 import { createNomsLayer } from './layers/nomsLayer';
 import { createPlacesLayers } from './layers/placesLayers';
-import { createPostesLayer } from './layers/postesLayer';
+import { createPostesGlowLayer, createPostesLayer } from './layers/postesLayer';
 import { SOMMETS, VILLES } from './places';
 import type { Terrain3D } from './terrain/terrain3d';
 
@@ -52,12 +62,37 @@ export function useNetworkLayers(
   const hovered = useUiStore((s) => s.hoveredLigne);
   const colorMode = useUiStore((s) => s.colorMode);
   const highlighted = useUiStore((s) => s.highlighted);
+  const filtre = useUiStore((s) => s.filtre);
+  const viewMode = useUiStore((s) => s.viewMode);
   const split = useMemo(() => (network ? splitNetwork(network) : null), [network]);
+  const htaGeo = useHtaGeometrie();
+  const groupesElec = useGroupesElectrogenes();
+  const htaLignes = useMemo(
+    () => (htaGeo.data?.features ?? []) as LigneHtaFeature[],
+    [htaGeo.data],
+  );
+
+  // Apparition en toile au premier affichage et à chaque bascule 2D ⇄ 3D (y compris quand le
+  // relief arrive et que les lignes passent du plat au profil du terrain).
+  const calendrier = useMemo(
+    () => (split ? calendrierApparition(split.lignes, split.postes) : null),
+    [split],
+  );
+  const priorites = useMemo(
+    () => (split ? prioritesPostes(split.postes, split.lignes) : new Map<string, number>()),
+    [split],
+  );
+  // Clé de l'animation : change à chaque bascule 2D ⇄ 3D et quand le relief arrive.
+  const cle = calendrier ? `${viewMode}|${terrain ? 'relief' : 'plat'}` : null;
+  const apparition = useMemo(
+    () => (cle && calendrier ? { cle, fin: calendrier.fin } : null),
+    [cle, calendrier],
+  );
 
   // Le fond hors ligne est clair : on garde alors le thème « light ».
   const theme = LABEL_THEMES[offline ? 'light' : BASEMAPS[baseMap].tone];
 
-  return useMemo(() => {
+  const layers = useMemo(() => {
     const places = [
       ...createPlacesLayers({
         id: 'villes',
@@ -70,7 +105,8 @@ export function useNetworkLayers(
         id: 'sommets',
         places: SOMMETS,
         theme,
-        visible: visible.sommets,
+        // Un filtre du chat ne garde que l'utile : les villes restent comme repères.
+        visible: visible.sommets && !filtre,
         terrain,
       }),
     ];
@@ -89,6 +125,14 @@ export function useNetworkLayers(
       ]),
     ) as Record<StatutPoste, Rgba>;
     const etatOf = (id: string): EtatLigne => etats.get(id) ?? 'disponible';
+    // Postes touchés par au moins une ligne disponible (aura verte ; rouge sinon).
+    const connectes = new Set<string>();
+    for (const l of split.lignes) {
+      if (etatOf(l.properties.id) !== 'disponible') continue;
+      const { posteA, posteB } = parseLigneId(l.properties.id);
+      connectes.add(posteA);
+      connectes.add(posteB);
+    }
     // deck.gl compare les déclencheurs élément par élément : nouvelle date, mode ou prévision.
     const stateKey = [state?.datetime ?? null, colorMode, rafales];
     const ligneColor = (d: LigneFeature): Rgba => {
@@ -98,8 +142,18 @@ export function useNetworkLayers(
       return ligneColors[etatOf(d.properties.id)];
     };
 
+    // Filtre du chat : seuls les lignes et postes de la réponse restent sur la carte.
+    const lignesFiltre = filtre ? new Set(filtre.lignes) : null;
+    const postesFiltre = filtre ? new Set(filtre.postes) : null;
+    const lignes = lignesFiltre
+      ? split.lignes.filter((l) => lignesFiltre.has(l.properties.id))
+      : split.lignes;
+    const postes = postesFiltre
+      ? split.postes.filter((p) => postesFiltre.has(p.properties.id))
+      : split.postes;
+
     const misEnAvant = new Set(highlighted);
-    const halo = split.lignes.filter(
+    const halo = lignes.filter(
       (l) =>
         l.properties.id === selected ||
         l.properties.id === hovered ||
@@ -119,23 +173,48 @@ export function useNetworkLayers(
         visible: visible.lignes,
         terrain,
       }),
-      createInterconnexionsLayer({ visible: visible.lignes && colorMode === 'tension', terrain }),
+      createInterconnexionsLayer({
+        visible: visible.lignes && colorMode === 'tension' && !filtre,
+        terrain,
+      }),
       createLignesLayer({
-        lignes: split.lignes,
+        lignes,
         getColor: ligneColor,
         isOff: (d) => etatOf(d.properties.id) !== 'disponible',
         visible: visible.lignes,
         stateKey,
         terrain,
       }),
+      createLignesTisseesLayer({
+        lignes,
+        getColor: ligneColor,
+        isOff: (d) => etatOf(d.properties.id) !== 'disponible',
+        stateKey,
+        terrain,
+        calendrier,
+      }),
+      createPostesGlowLayer({
+        // Avec un filtre du chat, seulement autour des postes affichés.
+        postes,
+        isConnected: (d) => connectes.has(d.properties.id),
+        visible: visible.postes,
+        stateKey,
+        terrain,
+      }),
       createPostesLayer({
-        postes: split.postes,
+        postes,
         getColor: (d) => posteColors[statuts.get(d.properties.id) ?? 'alimente'],
         visible: visible.postes,
         stateKey,
         terrain,
       }),
-      createNomsLayer({ postes: split.postes, names, theme, visible: visible.noms, terrain }),
+      createNomsLayer({ postes, names, theme, visible: visible.noms, terrain, priorites }),
+      createLignesHtaLayer({ lignes: htaLignes, visible: visible.lignesHta, terrain }),
+      createGroupesElecLayer({
+        groupes: groupesElec.data ?? [],
+        visible: visible.groupesElec,
+        terrain,
+      }),
     ];
   }, [
     split,
@@ -149,6 +228,13 @@ export function useNetworkLayers(
     hovered,
     colorMode,
     highlighted,
+    filtre,
     rafales,
+    calendrier,
+    priorites,
+    htaLignes,
+    groupesElec.data,
   ]);
+
+  return { layers, apparition };
 }

@@ -50,3 +50,68 @@ export function createPostesLayer({
     updateTriggers: { getFillColor: stateKey, getPosition: terrain },
   });
 }
+
+export interface PostesGlowOptions {
+  postes: PosteFeature[];
+  /** Vrai si au moins une ligne du poste est disponible (aura verte), faux sinon (rouge). */
+  isConnected: (poste: PosteFeature) => boolean;
+  visible: boolean;
+  stateKey: unknown;
+  terrain: Terrain3D | null;
+}
+
+const GLOW_CONNECTED: [number, number, number] = [46, 230, 110];
+const GLOW_ISOLATED: [number, number, number] = [255, 45, 45];
+/** Portée de l'aura au-delà du rayon du point (px) et nombre d'anneaux du fondu. */
+const GLOW_REACH_PX = 13;
+const GLOW_STEPS = 7;
+/**
+ * Anneaux superposés, du plus petit au plus large : chacun ajoute un peu d'opacité, si bien
+ * que l'aura est dense contre le point et s'éteint doucement vers l'extérieur.
+ */
+const GLOW_RINGS = Array.from({ length: GLOW_STEPS }, (_, i) => {
+  const t = (i + 1) / GLOW_STEPS;
+  return { extra: GLOW_REACH_PX * t, alpha: Math.round(46 * (1 - t) + 10) };
+});
+
+interface GlowRing {
+  poste: PosteFeature;
+  extra: number;
+  alpha: number;
+}
+
+/**
+ * Aura lumineuse sous chaque poste, qui s'estompe vers l'extérieur : verte si au moins une de
+ * ses lignes est disponible, rouge si toutes sont hors service. (La couleur du point, elle,
+ * reste le statut d'alimentation calculé par le backend.) Des anneaux translucides superposés donnent un fondu doux sans flou coûteux.
+ */
+export function createPostesGlowLayer({
+  postes,
+  isConnected,
+  visible,
+  stateKey,
+  terrain,
+}: PostesGlowOptions) {
+  const rings: GlowRing[] = GLOW_RINGS.flatMap((r) => postes.map((poste) => ({ poste, ...r })));
+  return new ScatterplotLayer<GlowRing>({
+    id: 'postes-aura',
+    data: rings,
+    visible,
+    pickable: false,
+    parameters: terrain ? ALWAYS_ON_TOP : {},
+    billboard: terrain !== null,
+    getPosition: ({ poste }) => {
+      const [lon, lat] = poste.geometry.coordinates as LonLat;
+      return terrain ? [lon, lat, posteAltitude(terrain, poste.properties.id)] : [lon, lat];
+    },
+    getRadius: ({ poste, extra }) =>
+      (poste.properties.is_source ? SOURCE_RADIUS_PX : RADIUS_PX) + extra,
+    radiusUnits: 'pixels',
+    getFillColor: ({ poste, alpha }) => [
+      ...(isConnected(poste) ? GLOW_CONNECTED : GLOW_ISOLATED),
+      alpha,
+    ],
+    transitions: { getFillColor: 250 },
+    updateTriggers: { getFillColor: stateKey, getPosition: terrain },
+  });
+}

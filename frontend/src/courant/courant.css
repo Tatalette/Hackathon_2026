@@ -16,7 +16,7 @@
   border: 1px solid var(--widget-border);
   border-radius: var(--widget-radius);
   box-shadow: var(--widget-shadow);
-  --courant-accent: #e8590c;
+  --courant-accent: var(--edf-orange);
   --courant-doux: #eef3f9;
 }
 
@@ -44,18 +44,6 @@
   display: flex;
   align-items: center;
   gap: 4px;
-}
-
-.courant__bandeau {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px 8px;
-  padding: 8px 16px;
-  background: #fff8e1;
-  border-bottom: 1px solid #f3dfa2;
-  font-size: 13px;
 }
 
 .courant__fil {
@@ -212,7 +200,7 @@
 
 .courant-reponse__statut {
   margin: 0;
-  color: var(--courant-accent);
+  color: var(--edf-orange-texte);
   font-size: 12px;
   font-weight: 600;
 }
@@ -372,15 +360,15 @@
 }
 
 .courant-ouvrir[aria-pressed='true'] {
-  border-color: var(--courant-accent, #e8590c);
-  color: #b4400a;
+  border-color: var(--courant-accent);
+  color: var(--edf-orange-texte);
 }
 
 .courant-ouvrir__point {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #e8590c;
+  background: var(--edf-orange);
 }
 
 @keyframes courant-entree {
@@ -421,4 +409,95 @@
 .courant-ouvrir--neutre[aria-pressed='true'] {
   border-color: var(--accent);
   color: var(--accent);
+}
+
+/* Widget « Filtre du chat » : en haut de la carte, centré entre les colonnes. */
+.filtre-chat {
+  position: absolute;
+  top: var(--widget-marge);
+  left: calc((var(--gauche) + 100% - var(--droite)) / 2);
+  z-index: 3;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100% - var(--gauche) - var(--droite) - 80px);
+  padding: 6px 6px 6px 14px;
+  background: var(--widget-bg);
+  backdrop-filter: blur(10px) saturate(1.4);
+  border: 1px solid var(--widget-border);
+  border-radius: 999px;
+  box-shadow: var(--widget-shadow);
+  font-size: 13px;
+  animation: filtre-chat-entree 0.25s ease-out both;
+  transition: left 0.25s ease;
+}
+
+.filtre-chat__point {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--edf-orange);
+}
+
+.filtre-chat__texte {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.filtre-chat__texte strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.filtre-chat__etiquette,
+.filtre-chat__compte {
+  color: var(--muted);
+}
+
+.filtre-chat__etiquette {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.filtre-chat__effacer {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.filtre-chat__effacer:hover {
+  border-color: var(--edf-orange);
+  color: var(--edf-orange-texte);
+}
+
+@keyframes filtre-chat-entree {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .filtre-chat {
+    animation: none;
+    transition: none;
+  }
 }

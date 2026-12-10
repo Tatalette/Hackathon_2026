@@ -11,12 +11,17 @@ import {
 } from './api/queries';
 import { AppHeader } from './components/AppHeader';
 import { BaseMapSwitcher } from './components/BaseMapSwitcher';
+import { GestionPanel } from './components/GestionPanel';
 import { LayerToggles } from './components/LayerToggles';
 import { Legend } from './components/Legend';
 import { LignesPanel } from './components/LignesPanel';
 import { StatusOverlay } from './components/StatusOverlay';
 import { Timeline } from './components/timeline/Timeline';
+import { FULL_DAY } from './map/dayNight';
+import { corseNight } from './utils/sun';
+import { parseIso } from './utils/time';
 import { ViewControls } from './components/ViewControls';
+import { FiltreChat } from './courant/FiltreChat';
 import { PanneauCourant } from './courant/PanneauCourant';
 import type { ContexteCarte } from './courant/moteur';
 import { useThrottledValue } from './hooks/useThrottledValue';
@@ -63,6 +68,13 @@ export function App() {
   const datetime = useUiStore((s) => s.datetime);
   const setDatetime = useUiStore((s) => s.setDatetime);
   const queriedDatetime = useThrottledValue(datetime, STATE_THROTTLE_MS);
+
+  // Cycle jour / nuit : obscurité du fond de carte à la date affichée.
+  const dayNightOn = useUiStore((s) => s.dayNight);
+  const dayNightLevel = useMemo(
+    () => (dayNightOn && datetime ? corseNight(parseIso(datetime)) : FULL_DAY),
+    [dayNightOn, datetime],
+  );
   const networkState = useNetworkState(queriedDatetime);
 
   // Date initiale : début de l'historique, dès que la période est connue.
@@ -99,7 +111,7 @@ export function App() {
         : null,
     [config.data, split, lignes, names, networkState.data],
   );
-  const reseauLayers = useNetworkLayers(
+  const { layers: reseauLayers, apparition } = useNetworkLayers(
     network.data,
     config.data,
     networkState.data,
@@ -152,6 +164,7 @@ export function App() {
         {offline !== undefined && (
           <MapView
             layers={layers}
+            apparition={apparition}
             baseMap={baseMap}
             offline={offline}
             viewMode={viewMode}
@@ -162,6 +175,7 @@ export function App() {
               left: widgetsOpen ? WIDGETS_INSET_PX : 0,
               right: courantOpen ? COURANT_INSET_PX : 0,
             }}
+            dayNight={dayNightLevel}
           />
         )}
         {failed ? (
@@ -192,6 +206,7 @@ export function App() {
             {config.data && <MeteoPanel config={config.data.meteo} vue3d={viewMode === '3d'} />}
             <BaseMapSwitcher offline={offline ?? false} />
             <LayerToggles />
+            <GestionPanel />
             {config.data && <Legend config={config.data} />}
             {config.data && (
               <LignesPanel
@@ -203,6 +218,7 @@ export function App() {
             )}
           </aside>
         )}
+        {!masquee && <FiltreChat />}
         {courantOpen && <PanneauCourant contexte={contexte} />}
       </main>
     </div>

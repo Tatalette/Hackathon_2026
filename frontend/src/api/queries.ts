@@ -14,6 +14,8 @@ export const queryKeys = {
   networkState: (datetime: IsoDateTime | null) => ['network', 'state', datetime] as const,
   rafales: ['meteo', 'grille', 'prevision', 'wind_gusts_10m'] as const,
   meteo: (source: SourceMeteo) => ['meteo', 'grille', source, 'toutes'] as const,
+  htaGeometrie: ['hta', 'geometrie'] as const,
+  groupesElectrogenes: ['hta', 'groupes-electrogenes'] as const,
 };
 
 /** Rafales prévues (km/h) : utilisé par la carte et par l'assistant Courant. */
@@ -81,5 +83,21 @@ export function useMeteoGrille(source: SourceMeteo, enabled: boolean) {
     queryFn: ({ signal }) => api.getMeteoGrille(source, [...VARIABLES_METEO], signal),
     enabled,
     staleTime: PREVISION_STALE_MS,
+  });
+}
+
+export function useHtaGeometrie() {
+  return useQuery({
+    queryKey: queryKeys.htaGeometrie,
+    queryFn: ({ signal }) => api.getHtaGeometrie(signal),
+    staleTime: Infinity,
+  });
+}
+
+export function useGroupesElectrogenes() {
+  return useQuery({
+    queryKey: queryKeys.groupesElectrogenes,
+    queryFn: ({ signal }) => api.getGroupesElectrogenes(signal),
+    staleTime: 5 * 60 * 1000,
   });
 }

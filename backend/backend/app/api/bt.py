@@ -45,6 +45,11 @@ def stats(repo: Repo) -> dict[str, Any]:
     return repo.stats()
 
 
+@router.get("/geometrie", summary="GeoJSON des tronçons HTA (tracés sur la carte)")
+def geometrie_geojson(repo: Repo) -> dict[str, Any]:
+    return repo.geometrie_geojson()
+
+
 @router.get("/postes", summary="Postes sources HTA (transformateurs HTB/HTA)")
 def postes_hta(repo: Repo, poste_htb: str | None = None) -> list[dict[str, Any]]:
     return repo.postes_hta(poste_htb)
@@ -106,3 +111,117 @@ def contingence(service: Service, corps: ContingenceIn) -> dict[str, Any]:
 def n1(service: Service, instant: Instant, depart_id: str | None = None,
        poste_hta_id: str | None = None) -> dict[str, Any]:
     return service.n1(instant, depart_id, poste_hta_id)
+
+
+# -- CRUD postes HTA -------------------------------------------------------
+
+class PosteHtaIn(BaseModel):
+    id: str = Field(description="Identifiant unique, ex. PHTA-Poste01-03")
+    poste_htb_id: str
+    tension_kv: float = 20
+    puissance_mva: float
+    lat: float | None = None
+    lon: float | None = None
+
+
+@router.post("/postes", summary="Ajouter un poste source HTA", status_code=201)
+def creer_poste_hta(repo: Repo, body: PosteHtaIn) -> dict[str, Any]:
+    return repo.creer_poste_hta(body.model_dump())
+
+
+@router.delete("/postes/{poste_id}", summary="Supprimer un poste source HTA")
+def supprimer_poste_hta(repo: Repo, poste_id: str) -> dict[str, str]:
+    if not repo.supprimer_poste_hta(poste_id):
+        raise HTTPException(404, f"Poste HTA {poste_id} introuvable")
+    return {"status": "supprimé", "id": poste_id}
+
+
+# -- CRUD lignes HTA -------------------------------------------------------
+
+class LigneHtaIn(BaseModel):
+    id: str = Field(description="Identifiant unique, ex. LHTA-999001")
+    depart_id: str
+    origine: str
+    extremite: str
+    longueur_km: float
+    section_mm2: float
+    materiau: str = Field(pattern="^(cuivre|aluminium)$")
+    aerien: int = 1
+    tension_kv: float = 20
+    capacite_mva: float
+    extremite_lat: float | None = None
+    extremite_lon: float | None = None
+
+
+@router.post("/lignes", summary="Ajouter un tronçon HTA", status_code=201)
+def creer_ligne_hta(repo: Repo, body: LigneHtaIn) -> dict[str, Any]:
+    return repo.creer_ligne_hta(body.model_dump())
+
+
+@router.delete("/lignes/{ligne_id}", summary="Supprimer un tronçon HTA")
+def supprimer_ligne_hta(repo: Repo, ligne_id: str) -> dict[str, str]:
+    if not repo.supprimer_ligne_hta(ligne_id):
+        raise HTTPException(404, f"Ligne HTA {ligne_id} introuvable")
+    return {"status": "supprimé", "id": ligne_id}
+
+
+# -- Groupes électrogènes -------------------------------------------------
+
+class GroupeIn(BaseModel):
+    id: str = Field(description="Identifiant unique, ex. GE-0100")
+    poste_htb_id: str
+    nom: str
+    puissance_kw: float
+    type_carburant: str = Field(pattern="^(diesel|gaz|fioul)$")
+    autonomie_h: float
+    mobile: int = 0
+    etat: str = "disponible"
+    lat: float | None = None
+    lon: float | None = None
+
+
+class GroupeUpdate(BaseModel):
+    nom: str | None = None
+    puissance_kw: float | None = None
+    type_carburant: str | None = Field(default=None, pattern="^(diesel|gaz|fioul)$")
+    autonomie_h: float | None = None
+    mobile: int | None = None
+    etat: str | None = None
+    lat: float | None = None
+    lon: float | None = None
+
+
+@router.get("/groupes-electrogenes", summary="Groupes électrogènes de secours")
+def groupes_electrogenes(repo: Repo, poste_htb: str | None = None) -> list[dict[str, Any]]:
+    return repo.groupes_electrogenes(poste_htb)
+
+
+@router.get("/groupes-electrogenes/{ge_id}", summary="Détail d'un groupe électrogène")
+def groupe_electrogene(repo: Repo, ge_id: str) -> dict[str, Any]:
+    ge = repo.groupe_electrogene(ge_id)
+    if not ge:
+        raise HTTPException(404, f"Groupe électrogène {ge_id} introuvable")
+    return ge
+
+
+@router.post("/groupes-electrogenes", summary="Ajouter un groupe électrogène", status_code=201)
+def creer_groupe(repo: Repo, body: GroupeIn) -> dict[str, Any]:
+    return repo.creer_groupe_electrogene(body.model_dump())
+
+
+@router.put("/groupes-electrogenes/{ge_id}", summary="Modifier un groupe électrogène")
+def modifier_groupe(repo: Repo, ge_id: str, body: GroupeUpdate) -> dict[str, Any]:
+    data = {k: v for k, v in body.model_dump().items() if v is not None}
+    if not data:
+        raise HTTPException(400, "Aucun champ à modifier")
+    result = repo.modifier_groupe_electrogene(ge_id, data)
+    if not result:
+        raise HTTPException(404, f"Groupe électrogène {ge_id} introuvable")
+    return result
+
+
+@router.delete("/groupes-electrogenes/{ge_id}", summary="Supprimer un groupe électrogène")
+def supprimer_groupe(repo: Repo, ge_id: str) -> dict[str, str]:
+    if not repo.supprimer_groupe_electrogene(ge_id):
+        raise HTTPException(404, f"Groupe électrogène {ge_id} introuvable")
+    return {"status": "supprimé", "id": ge_id}

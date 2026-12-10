@@ -12,11 +12,20 @@ import { useEffect, useRef } from 'react';
 import { Map as MapLibreMap, NavigationControl, ScaleControl } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { MapboxOverlay, type MapboxOverlayProps } from '@deck.gl/mapbox';
-import type { LayersList, PickingInfo } from '@deck.gl/core';
+import { Layer, type LayersList, type PickingInfo } from '@deck.gl/core';
+import { TripsLayer } from '@deck.gl/geo-layers';
 import { useUiStore, type ViewMode } from '../store/uiStore';
 import { CORSE_BOUNDS, CORSE_FIT_PADDING, CORSE_MAX_BOUNDS } from '../utils/geo';
 import { type BaseMapId, styleFor, TERRAIN_SOURCE_ID } from './basemaps';
+import {
+  type EtiquettesVisibles,
+  empreinte,
+  etiquettesVisibles,
+  filtrerEtiquettes,
+} from './desencombrer';
+import { ID_LIGNES, ID_LIGNES_HALO } from './layers/lignesLayer';
 import { CAMERA_3D, MAX_PITCH } from './terrain/terrain3d';
+import { type DayNight, FULL_DAY, applyDayNight } from './dayNight';
 
 interface MapViewProps {
   layers: LayersList;
@@ -30,6 +39,31 @@ interface MapViewProps {
   onPick?: (info: PickingInfo) => void;
   /** Place occupée à gauche et à droite par les widgets flottants (px), exclue des cadrages. */
   insets?: Insets;
+  /** Apparition en toile : rejouée à chaque changement de `cle`, pendant `fin` ms. */
+  apparition?: { cle: string; fin: number } | null;
+  /** Obscurité du fond de carte (cycle jour / nuit) ; le réseau reste toujours lisible. */
+  dayNight?: DayNight;
+}
+
+const moinsDeMouvement = () =>
+  window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+
+/**
+ * Couches pendant l'apparition en toile, à l'heure `t` : la couche tissée remplace les lignes
+ * (et leur halo) et n'en montre que la part atteinte. Seuls `visible` et l'heure changent : ni
+ * tracé ni rendu React à recalculer, d'où une animation fluide. `t` nul : couches telles quelles.
+ */
+function aLHeure(layers: LayersList, t: number | null): LayersList {
+  if (t === null) return layers;
+  const lignes = layers.find((l) => l instanceof Layer && l.id === ID_LIGNES);
+  const lignesVisibles = lignes instanceof Layer ? lignes.props.visible : true;
+  return layers.map((l) => {
+    if (l instanceof TripsLayer) return l.clone({ currentTime: t, visible: lignesVisibles });
+    if (l instanceof Layer && (l.id === ID_LIGNES || l.id === ID_LIGNES_HALO)) {
+      return l.clone({ visible: false });
+    }
+    return l;
+  });
 }
 
 const CAMERA_TRANSITION_MS = 1200;
@@ -66,18 +100,46 @@ export function MapView({
   getTooltip,
   onPick,
   insets = NO_INSETS,
+  apparition = null,
+  dayNight = FULL_DAY,
 }: MapViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const overlayRef = useRef<MapboxOverlay | null>(null);
   const focusRequest = useUiStore((s) => s.focusRequest);
+  // Heure de l'apparition en toile (ms) ; `null` : réseau complet. Lue à chaque image, hors React.
+  const heureRef = useRef<number | null>(null);
+  const layersRef = useRef(layers);
+  // Étiquettes gardées pour la vue actuelle (les autres chevauchent une plus importante).
+  const etiquettesRef = useRef<{ visibles: EtiquettesVisibles; empreinte: string } | null>(null);
+
+  /** Couches à dessiner : heure de l'apparition en toile, puis tri des étiquettes. */
+  const composer = () =>
+    filtrerEtiquettes(
+      aLHeure(layersRef.current, heureRef.current),
+      etiquettesRef.current?.visibles ?? null,
+    );
+  /** Refait le tri des étiquettes ; vrai si la sélection a changé. */
+  const trierEtiquettes = (): boolean => {
+    const map = mapRef.current;
+    if (!map) return false;
+    const visibles = etiquettesVisibles(layersRef.current, map);
+    const e = empreinte(visibles);
+    if (e === etiquettesRef.current?.empreinte) return false;
+    etiquettesRef.current = { visibles, empreinte: e };
+    return true;
+  };
+  // Ces fonctions ne lisent que des refs : celles du premier rendu restent valables.
+  const trierRef = useRef({ trierEtiquettes, composer });
 
   // Dernières valeurs connues, lues par les gestionnaires d'événements MapLibre.
   const terrainRef = useRef({ viewMode, exaggeration, offline });
   const insetsRef = useRef(insets);
+  const dayNightRef = useRef(dayNight);
   useEffect(() => {
     terrainRef.current = { viewMode, exaggeration, offline };
     insetsRef.current = insets;
+    dayNightRef.current = dayNight;
   });
 
   // Création unique de la carte, avec le fond demandé au premier rendu.
@@ -100,6 +162,8 @@ export function MapView({
 
     // Un changement de style efface le terrain : on le réapplique une fois le style chargé.
     map.on('style.load', () => applyTerrain(map, terrainRef.current));
+    // Idem pour les voiles jour / nuit, et deck.gl peut ré-insérer ses couches par-dessus.
+    map.on('styledata', () => applyDayNight(map, dayNightRef.current));
 
     // Tolérance de survol : sans elle, l'infobulle clignote dans les trous des lignes en
     // pointillés et dès que la souris quitte d'un pixel un trait de 3 px.
@@ -113,7 +177,23 @@ export function MapView({
     overlayRef.current = overlay;
     setRotationEnabled(map, false);
 
+    // Tri des étiquettes pendant les déplacements, au plus une fois par image ; la carte n'est
+    // mise à jour que si la sélection change.
+    let image = 0;
+    const retrier = () => {
+      if (image) return;
+      image = requestAnimationFrame(() => {
+        image = 0;
+        const { trierEtiquettes, composer } = trierRef.current;
+        if (trierEtiquettes()) overlay.setProps({ layers: composer() });
+      });
+    };
+    map.on('move', retrier);
+    map.on('moveend', retrier);
+    map.on('resize', retrier);
+
     return () => {
+      cancelAnimationFrame(image);
       overlayRef.current = null;
       mapRef.current = null;
       map.remove();
@@ -160,10 +240,17 @@ export function MapView({
     if (mapRef.current) applyTerrain(mapRef.current, terrainRef.current);
   }, [exaggeration]);
 
+  // Cycle jour / nuit : obscurité du fond selon la hauteur du soleil à la date affichée.
+  useEffect(() => {
+    if (mapRef.current) applyDayNight(mapRef.current, dayNight);
+  }, [dayNight]);
+
   // Couches, infobulle et clic, à chaque changement de données, de visibilité ou de relief.
   useEffect(() => {
+    layersRef.current = layers;
+    trierEtiquettes();
     overlayRef.current?.setProps({
-      layers,
+      layers: composer(),
       getTooltip,
       onClick: (info) => onPick?.(info),
       // Curseur « main » au survol d'un élément cliquable.
@@ -174,10 +261,57 @@ export function MapView({
     });
   }, [layers, getTooltip, onPick]);
 
-  // Cadrage demandé depuis l'interface (clic sur une ligne de la liste).
+  // Apparition en toile : à chaque image, seule l'heure des couches tissées avance.
+  const cleApparition = apparition?.cle ?? null;
+  const finApparition = apparition?.fin ?? 0;
+  useEffect(() => {
+    const overlay = overlayRef.current;
+    if (!cleApparition || !overlay || moinsDeMouvement()) return;
+    let image = 0;
+    let depart: number | null = null;
+    const dessiner = (t: number | null) => {
+      heureRef.current = t;
+      overlay.setProps({ layers: trierRef.current.composer() });
+    };
+    // Rien de tracé avant la première image (pas d'éclair du réseau complet).
+    dessiner(0);
+    const avancer = (maintenant: number) => {
+      depart ??= maintenant;
+      const t = maintenant - depart;
+      if (t >= finApparition) {
+        dessiner(null);
+        return;
+      }
+      dessiner(t);
+      image = requestAnimationFrame(avancer);
+    };
+    image = requestAnimationFrame(avancer);
+    return () => {
+      cancelAnimationFrame(image);
+      heureRef.current = null;
+    };
+  }, [cleApparition, finApparition]);
+
+  // Cadrage demandé depuis l'interface (clic sur une ligne de la liste, réponse du chat), ou
+  // retour à la vue de départ (« Effacer le filtre »).
   useEffect(() => {
     if (!focusRequest) return;
-    mapRef.current?.fitBounds(focusRequest.bounds, {
+    const map = mapRef.current;
+    if (!map) return;
+    if (focusRequest.initiale) {
+      if (terrainRef.current.viewMode === '3d') {
+        map.easeTo({ ...CAMERA_3D, duration: CAMERA_TRANSITION_MS });
+      } else {
+        map.fitBounds(CORSE_BOUNDS, {
+          padding: corsePadding(insetsRef.current),
+          pitch: 0,
+          bearing: 0,
+          duration: CAMERA_TRANSITION_MS,
+        });
+      }
+      return;
+    }
+    map.fitBounds(focusRequest.bounds, {
       padding: {
         top: FOCUS_PADDING_PX,
         left: FOCUS_PADDING_PX + insetsRef.current.left,

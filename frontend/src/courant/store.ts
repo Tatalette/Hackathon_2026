@@ -29,7 +29,7 @@ interface CourantState {
   envoyer: (question: string, ctx: ContexteCarte) => void;
   arreter: () => void;
   afficher: (id: number) => void;
-  /** Remet la carte dans son état normal (couleur par état, sans mise en avant). */
+  /** Efface le filtre du chat : tout le réseau, couleur par état, vue de départ. */
   revenirEtat: () => void;
   effacer: () => void;
 }
@@ -42,6 +42,7 @@ function appliquer(reponse: ReponseCourant): boolean {
   const ui = useUiStore.getState();
   ui.setColorMode(reponse.carte.couleurs);
   ui.setHighlighted(reponse.carte.surbrillance);
+  ui.setFiltre(reponse.carte.filtre);
   ui.selectLigne(null);
   if (reponse.carte.cadrage) ui.focusOn(reponse.carte.cadrage);
   return true;
@@ -100,12 +101,15 @@ export const useCourant = create<CourantState>()((set, get) => ({
     const ui = useUiStore.getState();
     ui.setColorMode('etat');
     ui.setHighlighted([]);
+    ui.setFiltre(null);
+    ui.selectLigne(null);
+    ui.revenirVueInitiale();
     set({ actif: null });
   },
 
   effacer: () => {
     get().arreter();
-    get().revenirEtat();
+    if (get().actif !== null) get().revenirEtat();
     set({ echanges: [] });
   },
 }));

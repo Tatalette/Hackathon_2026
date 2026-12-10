@@ -20,7 +20,6 @@ import {
   weekdayInitial,
   clampToPeriods,
   yearsOf,
-  moveMark,
   presentIn,
 } from './time';
 
@@ -184,27 +183,6 @@ describe('sélecteur année / mois / jour', () => {
     expect(toIso(clampToPeriods(parseIso('2026-01-02T00:00:00'), periods))).toBe(
       '2025-12-31T23:00:00',
     );
-  });
-});
-
-describe('timelapse : entrée et sortie', () => {
-  const period = { start: parseIso('2025-01-01T00:00:00'), end: parseIso('2025-12-31T23:00:00') };
-  const marks = { start: parseIso('2025-03-01T00:00:00'), end: parseIso('2025-04-01T00:00:00') };
-
-  it("déplace l'entrée sans dépasser la sortie (un jour d'écart minimum)", () => {
-    expect(toIso(moveMark(marks, 'start', parseIso('2025-05-10T00:00:00'), period).start)).toBe(
-      '2025-03-31T00:00:00',
-    );
-    expect(moveMark(marks, 'start', parseIso('2024-06-01T00:00:00'), period).start).toBe(
-      period.start,
-    );
-  });
-
-  it("déplace la sortie sans passer avant l'entrée ni après la période", () => {
-    expect(toIso(moveMark(marks, 'end', parseIso('2025-01-15T00:00:00'), period).end)).toBe(
-      '2025-03-02T00:00:00',
-    );
-    expect(moveMark(marks, 'end', parseIso('2026-06-01T00:00:00'), period).end).toBe(period.end);
   });
 });
 

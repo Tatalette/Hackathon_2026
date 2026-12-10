@@ -38,7 +38,7 @@ def creer_app(cfg: dict[str, Any] | None = None) -> FastAPI:
         dependencies=[Depends(verifier_cle)],
     )
     app.add_middleware(CORSMiddleware, allow_origins=cfg["api"]["cors_origins"],
-                       allow_methods=["GET", "POST"], allow_headers=["Content-Type", "X-API-Key"])
+                       allow_methods=["GET", "POST", "PUT", "DELETE"], allow_headers=["Content-Type", "X-API-Key"])
     installer_gestionnaires(app)
 
     repo = Repository(lambda: ouvrir_lecture_config(cfg))  # principale + historique, lecture seule
@@ -56,7 +56,7 @@ def creer_app(cfg: dict[str, Any] | None = None) -> FastAPI:
     app.state.communes = CommunesRepository(lambda: connecter(base_principale, lecture_seule=True))
     base_bt = chemin(cfg["paths"].get("database_bt", "data/bt.db"))
     if base_bt.exists():
-        app.state.bt_repo = BTRepository(lambda: connecter(base_bt, lecture_seule=True))
+        app.state.bt_repo = BTRepository(lambda: connecter(base_bt, lecture_seule=False))
     else:
         app.state.bt_repo = None
     app.state.hta = ServiceHTA(app.state.bt_repo, cfg) if app.state.bt_repo else None

@@ -19,6 +19,14 @@ export interface ActionCarte {
   surbrillance: string[];
   /** Emprise à cadrer ; `null` : la vue ne bouge pas. */
   cadrage: Emprise | null;
+  /** Seuls ces éléments restent sur la carte ; `null` : tout le réseau est affiché. */
+  filtre: FiltreCarte | null;
+}
+
+/** Lignes et postes gardés sur la carte quand la réponse porte sur une partie du réseau. */
+export interface FiltreCarte {
+  lignes: string[];
+  postes: string[];
 }
 
 /** Ligne citée dans la réponse : un clic la sélectionne et la cadre sur la carte. */

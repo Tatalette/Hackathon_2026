@@ -84,6 +84,28 @@ class BTRepository:
         return {lg["id"]: {**lg, "a": position.get(lg["origine"]), "b": position.get(lg["extremite"])}
                 for lg in lignes}
 
+    def geometrie_geojson(self) -> dict:
+        """GeoJSON FeatureCollection des tronçons HTA avec coordonnées des extrémités."""
+        geo = self.geometrie()
+        features = []
+        for lid, lg in geo.items():
+            a = lg.get("a")
+            b = lg.get("b")
+            if not a or not b or None in a or None in b:
+                continue
+            features.append({
+                "type": "Feature",
+                "geometry": {"type": "LineString", "coordinates": [[a[1], a[0]], [b[1], b[0]]]},
+                "properties": {
+                    "id": lid,
+                    "depart_id": lg.get("depart_id"),
+                    "aerien": lg.get("aerien", 1),
+                    "longueur_km": lg.get("longueur_km"),
+                    "commune_nom": lg.get("commune_nom"),
+                },
+            })
+        return {"type": "FeatureCollection", "features": features}
+
     def clients_par_poste_htb(self) -> dict[str, int]:
         """Clients BT desservis sous chaque poste HTB (coupés si le poste HTB n'est plus alimenté)."""
         return {r["poste_htb_id"]: int(r["clients"] or 0) for r in self._rows(
@@ -113,12 +135,25 @@ class BTRepository:
             "postes_distribution": self.cx.execute("SELECT COUNT(*) FROM poste_distribution").fetchone()[0],
             "incidents": self.cx.execute("SELECT COUNT(*) FROM incident_hta").fetchone()[0],
             "bouclages": self.cx.execute("SELECT COUNT(*) FROM bouclage_hta").fetchone()[0],
+            "groupes_electrogenes": self.cx.execute("SELECT COUNT(*) FROM groupe_electrogene").fetchone()[0],
         }
 
     def postes_hta(self, poste_htb: str | None = None) -> list[dict[str, Any]]:
         if poste_htb:
             return self._rows("SELECT * FROM poste_hta WHERE poste_htb_id = ? ORDER BY id", (poste_htb,))
         return self._rows("SELECT * FROM poste_hta ORDER BY id")
+
+    def creer_poste_hta(self, data: dict[str, Any]) -> dict[str, Any]:
+        cols = list(data.keys())
+        self.cx.execute(
+            f"INSERT INTO poste_hta ({', '.join(cols)}) VALUES ({', '.join(':' + c for c in cols)})", data)
+        self.cx.commit()
+        return data
+
+    def supprimer_poste_hta(self, poste_id: str) -> bool:
+        cur = self.cx.execute("DELETE FROM poste_hta WHERE id = ?", (poste_id,))
+        self.cx.commit()
+        return cur.rowcount > 0
 
     def departs(self, poste_hta_id: str | None = None) -> list[dict[str, Any]]:
         if poste_hta_id:
@@ -132,6 +167,18 @@ class BTRepository:
         if depart_id:
             return self._rows("SELECT * FROM ligne_hta WHERE depart_id = ? ORDER BY ordre", (depart_id,))
         return self._rows("SELECT * FROM ligne_hta ORDER BY id")
+
+    def creer_ligne_hta(self, data: dict[str, Any]) -> dict[str, Any]:
+        cols = list(data.keys())
+        self.cx.execute(
+            f"INSERT INTO ligne_hta ({', '.join(cols)}) VALUES ({', '.join(':' + c for c in cols)})", data)
+        self.cx.commit()
+        return data
+
+    def supprimer_ligne_hta(self, ligne_id: str) -> bool:
+        cur = self.cx.execute("DELETE FROM ligne_hta WHERE id = ?", (ligne_id,))
+        self.cx.commit()
+        return cur.rowcount > 0
 
     def postes_distribution(self, ligne_id: str | None = None) -> list[dict[str, Any]]:
         if ligne_id:
@@ -156,6 +203,41 @@ class BTRepository:
             "ROUND(AVG(duree_min), 1) AS duree_moyenne_min "
             "FROM incident_hta GROUP BY cause ORDER BY nb DESC"
         )
+
+    # -- Groupes électrogènes ------------------------------------------------
+
+    def groupes_electrogenes(self, poste_htb: str | None = None) -> list[dict[str, Any]]:
+        if poste_htb:
+            return self._rows("SELECT * FROM groupe_electrogene WHERE poste_htb_id = ? ORDER BY id", (poste_htb,))
+        return self._rows("SELECT * FROM groupe_electrogene ORDER BY id")
+
+    def groupe_electrogene(self, ge_id: str) -> dict[str, Any] | None:
+        rows = self._rows("SELECT * FROM groupe_electrogene WHERE id = ?", (ge_id,))
+        return rows[0] if rows else None
+
+    def creer_groupe_electrogene(self, data: dict[str, Any]) -> dict[str, Any]:
+        cols = list(data.keys())
+        self.cx.execute(
+            f"INSERT INTO groupe_electrogene ({', '.join(cols)}) VALUES ({', '.join(':' + c for c in cols)})",
+            data)
+        self.cx.commit()
+        return data
+
+    def modifier_groupe_electrogene(self, ge_id: str, data: dict[str, Any]) -> dict[str, Any] | None:
+        existing = self.groupe_electrogene(ge_id)
+        if not existing:
+            return None
+        sets = ", ".join(f"{k} = :{k}" for k in data)
+        self.cx.execute(f"UPDATE groupe_electrogene SET {sets} WHERE id = :_id", {**data, "_id": ge_id})
+        self.cx.commit()
+        return {**existing, **data}
+
+    def supprimer_groupe_electrogene(self, ge_id: str) -> bool:
+        cur = self.cx.execute("DELETE FROM groupe_electrogene WHERE id = ?", (ge_id,))
+        self.cx.commit()
+        return cur.rowcount > 0
+
+    # -- Lignes critiques ----------------------------------------------------
 
     def lignes_critiques(self, seuil_charge_pct: float = 80) -> list[dict[str, Any]]:
         return self._rows(

@@ -331,17 +331,6 @@ export function yearSpan(year: number): Span {
   return { start: Date.UTC(year, 0, 1), end: Date.UTC(year + 1, 0, 1) };
 }
 
-/** Point d'entrée ou de sortie d'un timelapse. */
-export type Mark = 'start' | 'end';
-
-/** Place un point d'entrée ou de sortie dans la période, en gardant au moins un jour d'écart. */
-export function moveMark(marks: Span, which: Mark, ms: number, period: Span): Span {
-  if (which === 'start') {
-    return { ...marks, start: clamp(ms, period.start, Math.max(period.start, marks.end - DAY_MS)) };
-  }
-  return { ...marks, end: clamp(ms, Math.min(period.end, marks.start + DAY_MS), period.end) };
-}
-
 /**
  * « Aujourd'hui » dans les données : la date réelle (à l'heure près) si une période la couvre,
  * sinon le même jour à la même heure dans l'année couverte la plus proche — la première
