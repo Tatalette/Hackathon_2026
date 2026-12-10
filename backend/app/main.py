@@ -13,11 +13,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from ..config import chemin, get_config
 from ..data.db import connecter
 from ..data.repository import Repository
-from .api import network, reports, simulation, timeline
+from .api import alertes, network, reports, simulation, timeline
 from .deps import verifier_cle
 from .errors import installer_gestionnaires
 from .services.rapports import ServiceRapports
 from .services.reseau import ServiceReseau
+from .services.surcharges import ServiceSurcharges
 
 
 def creer_app(cfg: dict[str, Any] | None = None) -> FastAPI:
@@ -37,8 +38,9 @@ def creer_app(cfg: dict[str, Any] | None = None) -> FastAPI:
     app.state.cfg = cfg
     app.state.service = ServiceReseau(repo, cfg)
     app.state.rapports = ServiceRapports(app.state.service, chemin(cfg["paths"]["reports_dir"]))
+    app.state.surcharges = ServiceSurcharges(app.state.service, cfg)
 
-    for module in (network, timeline, simulation, reports):
+    for module in (network, timeline, simulation, reports, alertes):
         app.include_router(module.router)
 
     @app.get("/health", tags=["système"], summary="Vérification que l'API répond")

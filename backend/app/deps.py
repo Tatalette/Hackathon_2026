@@ -10,12 +10,17 @@ from fastapi.security import APIKeyHeader
 from .errors import ErreurApi
 from .services.rapports import ServiceRapports
 from .services.reseau import ServiceReseau
+from .services.surcharges import ServiceSurcharges
 
 _entete_cle = APIKeyHeader(name="X-API-Key", auto_error=False)
 
 
 def service(request: Request) -> ServiceReseau:
     return request.app.state.service
+
+
+def surcharges(request: Request) -> ServiceSurcharges:
+    return request.app.state.surcharges
 
 
 def rapports(request: Request) -> ServiceRapports:

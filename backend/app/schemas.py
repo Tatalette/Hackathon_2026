@@ -40,3 +40,12 @@ class ReportIn(SituationIn):
     formats: list[Literal["docx", "html", "pdf"]] = Field(default_factory=lambda: ["docx"], min_length=1)
     map_png_base64: str | None = Field(default=None, max_length=15_000_000,
                                        description="Capture PNG de la carte du front (facultatif)")
+
+
+class AlertesIn(SituationIn):
+    """Analyse de surcharge sur une période à partir de ``datetime``."""
+
+    horizon_h: int | None = Field(default=None, ge=0, le=24 * 31,
+                                  description="Durée analysée en heures (défaut : surcharges.default_horizon_h)")
+    envoyer_mail: bool = Field(default=False, description="Envoyer les nouvelles alertes par mail")
+    forcer: bool = Field(default=False, description="Renvoyer aussi les alertes déjà envoyées")

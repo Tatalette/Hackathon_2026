@@ -14,10 +14,12 @@ dependencies = [
     "uvicorn>=0.56.0",
     "python-docx>=1.2.0",
     "matplotlib>=3.11.2",
+    "numpy>=2.4.6",
 ]
 
 [dependency-groups]
 dev = [
+    "aiosmtpd>=1.4.6",
     "httpx>=0.29.0",
     "pytest>=8",
     "ruff>=0.17.6",

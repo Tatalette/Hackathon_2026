@@ -9,6 +9,9 @@ paths:
   reports_dir: output/reports
   csv_dir: data/csv                 # export / import CSV (non versionné : données réelles)
   demo_xlsx: data/demo/reseau_demo.xlsx  # jeu de démonstration anonymisé (versionné)
+  # Paramètres électriques FICTIFS des lignes (réactance, capacité) : scripts/generate_line_params.py
+  line_params: config/lignes_parametres_fictifs.csv
+  alert_state: data/alertes_envoyees.json  # alertes déjà envoyées par mail (anti-doublon)
 
 data_corrections:
   # Renommage d'extrémités de lignes appliqué à la lecture de l'Excel : {nom_dans_le_fichier: PosteXX}.
@@ -104,6 +107,38 @@ api:
   cors_origins: ["http://localhost:5173", "http://localhost:3000"]
   # Si non vide, l'en-tête X-API-Key est exigé (préférer la variable d'environnement HTB_API_KEY)
   api_key: ""
+
+# Calcul des transits par flux DC (docs/alertes.md). Données FICTIVES, à remplacer si EDF les fournit.
+flux:
+  # Part de production de chaque poste source (défaut : parts égales entre network.source_stations)
+  source_shares: {}
+  # Profil horaire appliqué à la pointe hebdomadaire de consommation : facteur de 0 h à 23 h
+  hourly_profile: [0.62, 0.58, 0.55, 0.54, 0.55, 0.60, 0.70, 0.80, 0.86, 0.88, 0.88, 0.87,
+                   0.86, 0.85, 0.84, 0.84, 0.86, 0.92, 0.98, 1.00, 0.97, 0.90, 0.80, 0.70]
+
+# Alertes de surcharge (POST /alertes/run, scripts/run_alertes.py)
+surcharges:
+  thresholds:
+    vigilance: 0.90   # transit >= 90 % de la capacité
+    critique: 1.00    # transit >= 100 % : surcharge
+  check_n1: true      # simuler la perte de chaque ligne encore en service
+  # Ne remonter que les risques CRÉÉS par les indisponibilités (pas les fragilités permanentes,
+  # ex. poste en antenne, déjà présentes sur le réseau complet)
+  only_new_risks: true
+  default_horizon_h: 48
+  step_h: 1
+
+# Envoi des alertes par mail. Démo : Mailpit (docker compose up -d mailpit, http://localhost:8025).
+# Identifiants : variables d'environnement SMTP_USER / SMTP_PASSWORD (jamais dans ce fichier).
+mail:
+  enabled: true
+  smtp_host: localhost
+  smtp_port: 1025
+  use_starttls: false
+  sender: alertes-htb@exemple.local
+  recipients: [exploitation@exemple.local]
+  subject_prefix: "[HTB Corse - prototype]"
+  fallback_dir: output/mails   # mail écrit ici (.eml) si le serveur SMTP est injoignable
 
 reports:
   formats_disponibles: [docx, html, pdf]

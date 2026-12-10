@@ -24,8 +24,11 @@ output/
 *.xls
 
 # Configuration locale : corrections de données confidentielles (voir config/config.local.example.yaml)
-config/config.local.yaml
+**/config.local.yaml
 data/csv/
+
+# État des alertes déjà envoyées par mail (anti-doublon), propre à chaque machine
+data/alertes_envoyees.json
 
 # Jeu de démonstration anonymisé : versionné (exception à la règle *.xlsx)
 !data/demo/

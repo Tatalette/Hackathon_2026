@@ -75,6 +75,19 @@ Détails dans [docs/base_de_donnees.md](docs/base_de_donnees.md).
 | POST | `/simulation/second-loss` | Même analyse après une seconde perte |
 | POST | `/compare` | Différences entre deux situations |
 | POST | `/reports` puis GET `/reports/{nom}` | Rapport docx / html / pdf |
+| POST | `/alertes/run` | Surcharges et coupures (flux DC, N-1) sur une période, envoi par mail |
+
+### Alertes de surcharge par mail
+
+Détails dans [docs/alertes.md](docs/alertes.md) (méthode, données fictives, limites).
+
+```bash
+uv run python scripts/generate_line_params.py       # réactances et capacités FICTIVES (déjà versionnées)
+docker compose up -d mailpit                         # faux serveur mail, boîte de réception : http://localhost:8025
+uv run python scripts/run_alertes.py --debut 2027-06-15T08:00 --horizon 24 --consigne ligne:Poste24-Poste34 --mail
+```
+
+Sans serveur SMTP joignable, le mail est écrit dans `output/mails/*.eml`.
 
 ### Organisation du code backend
 
@@ -89,7 +102,11 @@ backend/
     secours.py       conso de la semaine vs reprise de la saison
     alerts.py        alertes explicables (niveau, cause, postes, contraintes, message)
     compare.py       différences entre deux situations
-  data/              db.py (schéma), importer.py (Excel -> SQLite), repository.py (requêtes)
+    flux_dc.py       transits par flux DC (îlot par îlot)
+    surcharges.py    surcharges N et N-1, filtre des fragilités permanentes, agrégation
+  notifications/     mailer.py : mail texte + HTML, SMTP, repli en fichier .eml
+  data/              db.py (schéma), importer.py (Excel -> SQLite), repository.py (requêtes),
+                     parametres_lignes.py (réactances, capacités)
   app/               main.py, api/ (routes), services/ (orchestration), schemas.py, errors.py
   reports/           map_render.py (carte matplotlib), builders/ (docx, html)
 ```
@@ -117,3 +134,4 @@ Le `.gitignore` les exclut, mais attention à `git add -f`.
 - [docs/base_de_donnees.md](docs/base_de_donnees.md) : schéma, vues SQL, modification des données, jeu de démo
 - [docs/architecture.md](docs/architecture.md) : schéma d'architecture et algorithme N-1
 - [docs/limites.md](docs/limites.md) : limites du prototype
+- [docs/alertes.md](docs/alertes.md) : alertes de surcharge (flux DC, N-1, mail), données fictives

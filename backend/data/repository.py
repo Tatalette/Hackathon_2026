@@ -25,7 +25,9 @@ class Repository:
 
     @cached_property
     def cx(self) -> sqlite3.Connection:
-        return self._connexion() if callable(self._connexion) else self._connexion
+        if isinstance(self._connexion, sqlite3.Connection):  # une connexion est elle-même « callable »
+            return self._connexion
+        return self._connexion()
 
     def _lignes(self, sql: str, params: tuple = ()) -> list[dict[str, Any]]:
         return [dict(r) for r in self.cx.execute(sql, params)]
