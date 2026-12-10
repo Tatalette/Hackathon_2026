@@ -1,32 +1,29 @@
 import { type PointerEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { errorMessage } from '../../api/errors';
-import { useUiStore } from '../../store/uiStore';
+import { type TimelineMode, useUiStore } from '../../store/uiStore';
 import { parseLigneId } from '../../utils/network';
 import { type StationNames, ligneLabel } from '../../utils/placeNames';
 import type { NetworkState, SourceSerie, TimelineRange, UiConfig } from '../../types/api';
 import {
   DAY_MS,
   HOUR_MS,
-  PLAY_STEP_MS,
   type Span,
-  type TimelineZoom,
-  ZOOM_LABELS,
+  WEEK_MS,
   clamp,
   equivalentIn,
-  followWindow,
+  moveMark,
   formatHour,
   formatLongDate,
   formatShortDate,
-  fromInputValue,
   parseIso,
   serieOf,
-  toInputValue,
   toIso,
   toSpan,
-  windowAround,
 } from '../../utils/time';
+import { DatePicker } from './DatePicker';
 import { Icon } from './icons';
 import { Ruler } from './Ruler';
+import { useMenu } from './useMenu';
 import { useFloatingWindow } from './useFloatingWindow';
 
 interface TimelineProps {
@@ -40,31 +37,44 @@ interface TimelineProps {
 }
 
 const SERIE_LABELS: Record<SourceSerie, string> = { histo: 'Historique', prev: 'Prévision' };
+const MODE_LABELS: Record<TimelineMode, string> = { date: 'Date', timelapse: 'Timelapse' };
+const MODE_HINTS: Record<TimelineMode, string> = {
+  date: 'Choisir une date : année, mois, jour',
+  timelapse: 'Rejouer une période, du point d’entrée au point de sortie',
+};
 /** Cadence de la lecture automatique : un cran toutes les 350 ms. */
 const PLAY_INTERVAL_MS = 350;
 
 const yearOf = (ms: number) => new Date(ms).getUTCFullYear();
 
-/**
- * Marge (fraction de la largeur) que la date garde avec les bords de la règle zoomée : en pas
- * à pas, en lecture ou à la molette, la fenêtre glisse avant que la date n'atteigne le bord.
- * Nulle pendant un glisser, pour que la règle ne bouge pas sous le pointeur.
- */
-const FOLLOW_MARGIN = 0.15;
+/** Pas de la lecture automatique. */
+type PlayStep = 'heure' | 'jour' | 'semaine';
+const PLAY_STEPS: Record<PlayStep, { ms: number; label: string }> = {
+  heure: { ms: HOUR_MS, label: '1 h' },
+  jour: { ms: DAY_MS, label: '1 jour' },
+  semaine: { ms: WEEK_MS, label: '1 sem.' },
+};
 
 /**
- * Timeline flottante en bas de la carte : choix de la série (historique / prévision), règle
- * graduée à trois niveaux de zoom, saisie d'une date précise, pas à pas et lecture automatique.
+ * Timeline flottante en bas de la carte, en deux onglets :
+ *  - « Date » : année (flèches ou menu), slider des mois, menu des jours ;
+ *  - « Timelapse » : lecture automatique entre un point d'entrée et un point de sortie,
+ *    placés sur la règle (drapeaux E / S) ou choisis dans leur menu.
+ * Communs : série (historique / prévision), pas à pas.
  * La date choisie est stockée dans le store ; la carte se met à jour via `GET /network/state`.
  */
 export function Timeline({ range, config, state, fetching, error, names }: TimelineProps) {
   const datetime = useUiStore((s) => s.datetime);
   const setDatetime = useUiStore((s) => s.setDatetime);
-  const [zoom, setZoom] = useState<TimelineZoom>('annee');
   const [playing, setPlaying] = useState(false);
-  const [storedWin, setStoredWin] = useState<Span | null>(null);
-  const [dragging, setDragging] = useState(false);
-  const [draft, setDraft] = useState<string | null>(null);
+  const [playStep, setPlayStep] = useState<PlayStep>('jour');
+  /** Points d'entrée / sortie par série (`null` : toute la période). */
+  const [marksBySerie, setMarksBySerie] = useState<Record<SourceSerie, Span | null>>({
+    histo: null,
+    prev: null,
+  });
+  const mode = useUiStore((s) => s.timelineMode);
+  const setMode = useUiStore((s) => s.setTimelineMode);
   const collapsed = useUiStore((s) => s.timelineCollapsed);
   const setCollapsed = useUiStore((s) => s.setTimelineCollapsed);
   const rootRef = useRef<HTMLElement>(null);
@@ -74,16 +84,12 @@ export function Timeline({ range, config, state, fetching, error, names }: Timel
   const serie = serieOf(ms, range) ?? 'histo';
   const spans = useMemo(() => ({ histo: toSpan(range.histo), prev: toSpan(range.prev) }), [range]);
   const period = spans[serie];
+  const periods = useMemo(() => [spans.histo, spans.prev], [spans]);
 
-  // La fenêtre de la règle suit la date en glissant (pas de recentrage brutal). Elle est
-  // mémorisée d'un rendu à l'autre : mise à jour pendant le rendu, motif documenté par React.
-  const win = followWindow(storedWin, ms, zoom, period, dragging ? 0 : FOLLOW_MARGIN);
-  if (win !== storedWin) setStoredWin(win);
-  /** Repart d'une fenêtre centrée sur la prochaine date (saut lointain, changement de série). */
-  const recenter = () => setStoredWin(null);
+  const marks = marksBySerie[serie] ?? period;
+  const setMarks = (next: Span) => setMarksBySerie((m) => ({ ...m, [serie]: next }));
 
   const go = (next: number) => {
-    setDraft(null);
     setDatetime(toIso(clamp(next, period.start, period.end)));
   };
   const step = (delta: number) => {
@@ -91,73 +97,33 @@ export function Timeline({ range, config, state, fetching, error, names }: Timel
     go(ms + delta);
   };
 
-  // Lecture automatique, arrêtée en fin de période.
+  // Lecture automatique, de l'entrée à la sortie.
+  const stepMs = PLAY_STEPS[playStep].ms;
   useEffect(() => {
     if (!playing) return;
     const id = setInterval(() => {
       const current = useUiStore.getState().datetime;
       if (!current) return;
-      const next = parseIso(current) + PLAY_STEP_MS[zoom];
-      if (next > period.end) setPlaying(false);
-      else useUiStore.getState().setDatetime(toIso(next));
+      const next = parseIso(current) + stepMs;
+      if (next >= marks.end) {
+        useUiStore.getState().setDatetime(toIso(marks.end));
+        setPlaying(false);
+      } else {
+        useUiStore.getState().setDatetime(toIso(next));
+      }
     }, PLAY_INTERVAL_MS);
     return () => clearInterval(id);
-  }, [playing, zoom, period.end]);
+  }, [playing, stepMs, marks.end]);
 
   const togglePlay = () => {
-    if (!playing && ms >= period.end) go(period.start);
+    if (!playing && (ms < marks.start || ms >= marks.end)) go(marks.start);
     setPlaying((p) => !p);
   };
 
   const switchSerie = (target: SourceSerie) => {
     if (target === serie) return;
     setPlaying(false);
-    recenter();
-    setDraft(null);
     setDatetime(toIso(equivalentIn(ms, period, spans[target])));
-  };
-
-  /**
-   * Barre d'aperçu de la période (zooms Mois / Semaine) : on attrape la fenêtre et on la fait
-   * glisser comme une barre de défilement ; la date suit, à la même place dans la fenêtre.
-   * Un clic à côté de la fenêtre y saute, puis le glisser continue depuis là.
-   */
-  const onOverviewPointerDown = (e: PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return;
-    const target = e.currentTarget;
-    const rect = target.getBoundingClientRect();
-    if (rect.width === 0) return;
-    target.setPointerCapture(e.pointerId);
-    const len = period.end - period.start;
-    const at = period.start + clamp((e.clientX - rect.left) / rect.width, 0, 1) * len;
-    const grabbed = at >= win.start && at <= win.end;
-    const baseWin = grabbed ? win : windowAround(at, zoom, period);
-    const baseDate = grabbed ? ms : roundToHour(at);
-    setPlaying(false);
-    setDragging(true);
-    setStoredWin(baseWin);
-    go(baseDate);
-
-    const x0 = e.clientX;
-    const move = (ev: globalThis.PointerEvent) => {
-      const raw = ((ev.clientX - x0) / rect.width) * len;
-      const d = clamp(
-        Math.round(raw / HOUR_MS) * HOUR_MS,
-        period.start - baseWin.start,
-        period.end - baseWin.end,
-      );
-      setStoredWin({ start: baseWin.start + d, end: baseWin.end + d });
-      go(baseDate + d);
-    };
-    const up = () => {
-      target.removeEventListener('pointermove', move);
-      target.removeEventListener('pointerup', up);
-      target.removeEventListener('pointercancel', up);
-      setDragging(false);
-    };
-    target.addEventListener('pointermove', move);
-    target.addEventListener('pointerup', up);
-    target.addEventListener('pointercancel', up);
   };
 
   /** Barre de progression du mode réduit : clic ou glisser pour se déplacer dans la période. */
@@ -166,7 +132,6 @@ export function Timeline({ range, config, state, fetching, error, names }: Timel
     const target = e.currentTarget;
     target.setPointerCapture(e.pointerId);
     setPlaying(false);
-    recenter();
     const seek = (clientX: number) => {
       const rect = target.getBoundingClientRect();
       const ratio = clamp((clientX - rect.left) / rect.width, 0, 1);
@@ -182,25 +147,15 @@ export function Timeline({ range, config, state, fetching, error, names }: Timel
     target.addEventListener('pointerup', up);
   };
 
-  // Saisie précise : appliquée dès qu'elle est complète et dans une période couverte.
-  const draftMs = draft === null ? null : fromInputValue(draft);
-  const draftInvalid = draft !== null && (draftMs === null || serieOf(draftMs, range) === null);
-  const onInput = (value: string) => {
-    const t = fromInputValue(value);
-    if (t !== null && serieOf(t, range) !== null) {
-      setPlaying(false);
-      recenter();
-      setDraft(null);
-      setDatetime(toIso(t));
-    } else {
-      setDraft(value);
-    }
+  /** Saut vers une date choisie dans le sélecteur, éventuellement dans l'autre série. */
+  const jump = (t: number) => {
+    setPlaying(false);
+    setDatetime(toIso(t));
   };
 
   const horsService = state?.lignes.filter((l) => l.etat !== 'disponible') ?? [];
   const stale = fetching || (state !== undefined && state.datetime !== datetime);
   const periodPct = (t: number) => ((t - period.start) / (period.end - period.start)) * 100;
-  const overview = { left: periodPct(win.start), width: periodPct(win.end) - periodPct(win.start) };
 
   const playButton = (
     <button
@@ -312,6 +267,26 @@ export function Timeline({ range, config, state, fetching, error, names }: Timel
         aria-hidden="true"
       />
       <div className="timeline__top">
+        <div className="timeline__tabs" role="tablist" aria-label="Mode de la timeline">
+          {(['date', 'timelapse'] as const).map((m) => (
+            <button
+              key={m}
+              type="button"
+              role="tab"
+              aria-selected={mode === m}
+              className="timeline__tab"
+              title={MODE_HINTS[m]}
+              onClick={() => {
+                if (m === 'date') setPlaying(false);
+                setMode(m);
+              }}
+            >
+              <Icon name={m === 'date' ? 'calendar' : 'play'} />
+              {MODE_LABELS[m]}
+            </button>
+          ))}
+        </div>
+
         <div className="segmented" role="radiogroup" aria-label="Série de données">
           {(['histo', 'prev'] as const).map((s) => (
             <button
@@ -332,91 +307,87 @@ export function Timeline({ range, config, state, fetching, error, names }: Timel
         {statusChip}
 
         <div className="timeline__spacer" />
-
-        <label className={`timeline__field${draftInvalid ? ' timeline__field--invalid' : ''}`}>
-          <Icon name="calendar" />
-          <span className="sr-only">Aller à une date précise</span>
-          <input
-            type="datetime-local"
-            step={3600}
-            min={toInputValue(spans.histo.start)}
-            max={toInputValue(spans.prev.end)}
-            value={draft ?? toInputValue(ms)}
-            onChange={(e) => onInput(e.target.value)}
-            onBlur={() => setDraft(null)}
-            aria-invalid={draftInvalid}
-            aria-describedby={draftInvalid ? 'timeline-date-error' : undefined}
-          />
-        </label>
-
-        <div className="segmented segmented--small" role="radiogroup" aria-label="Zoom de la règle">
-          {(Object.keys(ZOOM_LABELS) as TimelineZoom[]).map((z) => (
-            <button
-              key={z}
-              type="button"
-              role="radio"
-              aria-checked={zoom === z}
-              className="segmented__item"
-              onClick={() => {
-                setZoom(z);
-                recenter();
-              }}
-            >
-              {ZOOM_LABELS[z]}
-            </button>
-          ))}
-        </div>
       </div>
 
-      <div className="timeline__bottom">
-        <div className="timeline__controls">
-          <IconButton icon="prevDay" label="Reculer d'un jour" onClick={() => step(-DAY_MS)} />
-          <IconButton icon="prev" label="Reculer d'une heure" onClick={() => step(-HOUR_MS)} />
-          {playButton}
-          <IconButton icon="next" label="Avancer d'une heure" onClick={() => step(HOUR_MS)} />
-          <IconButton icon="nextDay" label="Avancer d'un jour" onClick={() => step(DAY_MS)} />
+      {mode === 'date' ? (
+        <div className="timeline__bottom timeline__bottom--date">
+          <div className="timeline__controls timeline__controls--stack">
+            <div>
+              <IconButton icon="prevDay" label="Reculer d'un jour" onClick={() => step(-DAY_MS)} />
+              <IconButton icon="nextDay" label="Avancer d'un jour" onClick={() => step(DAY_MS)} />
+            </div>
+            <div>
+              <IconButton icon="prev" label="Reculer d'une heure" onClick={() => step(-HOUR_MS)} />
+              <IconButton icon="next" label="Avancer d'une heure" onClick={() => step(HOUR_MS)} />
+            </div>
+          </div>
+          <DatePicker value={ms} periods={periods} onChange={jump} />
         </div>
-
-        <div className="timeline__rulers">
-          <div className={`overview-row${zoom === 'annee' ? ' overview-row--hidden' : ''}`}>
-            <span className="overview-row__range">
-              {formatShortDate(win.start)} – {formatShortDate(win.end)}
+      ) : (
+        <div className="timeline__lapse">
+          <div className="timeline__lapse-bar">
+            {playButton}
+            <MarkField
+              label="Entrée"
+              value={marks.start}
+              period={period}
+              onChange={(t) => setMarks(moveMark(marks, 'start', t, period))}
+            />
+            <span className="timeline__lapse-arrow" aria-hidden="true">
+              →
             </span>
+            <MarkField
+              label="Sortie"
+              value={marks.end}
+              period={period}
+              onChange={(t) => setMarks(moveMark(marks, 'end', t, period))}
+            />
+            {marksBySerie[serie] !== null && (
+              <button
+                type="button"
+                className="timeline__link"
+                onClick={() => setMarksBySerie((m) => ({ ...m, [serie]: null }))}
+              >
+                Toute la période
+              </button>
+            )}
+            <div className="timeline__spacer" />
+            <span className="timeline__lapse-caption">Pas</span>
             <div
-              className={`overview${dragging ? ' overview--dragging' : ''}`}
-              onPointerDown={onOverviewPointerDown}
-              title="Glisser la fenêtre pour parcourir l'année · cliquer pour y sauter"
-              aria-hidden="true"
+              className="segmented segmented--small"
+              role="radiogroup"
+              aria-label="Pas de lecture"
             >
-              <div
-                className="overview__window"
-                style={{ left: `${overview.left}%`, width: `${overview.width}%` }}
-              />
-              <div className="overview__cursor" style={{ left: `${periodPct(ms)}%` }} />
+              {(Object.keys(PLAY_STEPS) as PlayStep[]).map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  role="radio"
+                  aria-checked={playStep === k}
+                  className="segmented__item"
+                  onClick={() => setPlayStep(k)}
+                >
+                  {PLAY_STEPS[k].label}
+                </button>
+              ))}
             </div>
           </div>
           <Ruler
-            win={win}
+            win={period}
             period={period}
-            zoom={zoom}
+            zoom="annee"
             value={ms}
             onChange={(t) => {
               setPlaying(false);
               go(t);
             }}
             onTogglePlay={togglePlay}
-            onDragChange={setDragging}
+            marks={marks}
+            onMarksChange={setMarks}
           />
         </div>
-      </div>
-
-      {draftInvalid && (
-        <p id="timeline-date-error" className="timeline__message timeline__message--warn">
-          Aucune donnée à cette date : historique du {formatLongDate(spans.histo.start)} au{' '}
-          {formatLongDate(spans.histo.end)}, prévision du {formatLongDate(spans.prev.start)} au{' '}
-          {formatLongDate(spans.prev.end)}.
-        </p>
       )}
+
       {error !== null && error !== undefined && (
         <p className="timeline__message timeline__message--error" role="alert">
           État du réseau indisponible : {errorMessage(error)}
@@ -474,4 +445,37 @@ function StatusChip({ count, ids, loading, hasState }: StatusChipProps) {
   );
 }
 
-const roundToHour = (t: number) => Math.round(t / HOUR_MS) * HOUR_MS;
+interface MarkFieldProps {
+  label: string;
+  value: number;
+  period: Span;
+  onChange: (ms: number) => void;
+}
+
+/** Point d'entrée ou de sortie : un bouton qui ouvre le sélecteur année / mois / jour. */
+function MarkField({ label, value, period, onChange }: MarkFieldProps) {
+  const { open, setOpen, ref } = useMenu();
+  return (
+    <div className="mark-field" ref={ref}>
+      <button
+        type="button"
+        className="mark-field__button"
+        aria-expanded={open}
+        aria-label={`${label} : ${formatShortDate(value)}, modifier`}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <span className="mark-field__caption">{label}</span>
+        <span className="mark-field__value">{formatShortDate(value)}</span>
+      </button>
+      {open && (
+        <div
+          className="mark-field__popover"
+          role="dialog"
+          aria-label={`Choisir la date d'${label.toLowerCase()}`}
+        >
+          <DatePicker value={value} periods={[period]} onChange={onChange} />
+        </div>
+      )}
+    </div>
+  );
+}

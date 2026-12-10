@@ -14,6 +14,13 @@ import {
   toIso,
   toSpan,
   windowAround,
+  withParts,
+  daysInMonth,
+  MONTH_LABELS,
+  weekdayInitial,
+  clampToPeriods,
+  yearsOf,
+  moveMark,
 } from './time';
 
 const RANGE: TimelineRange = {
@@ -132,5 +139,70 @@ describe('saisie datetime-local', () => {
     expect(fromInputValue('2025-03-14T10:45')).toBe(parseIso('2025-03-14T10:00:00'));
     expect(fromInputValue('')).toBeNull();
     expect(fromInputValue('2025-03-14')).toBeNull();
+  });
+});
+
+describe('sélecteur mois / jour / heure', () => {
+  it('change le mois en gardant jour et heure, ramené au dernier jour si besoin', () => {
+    const ms = parseIso('2025-01-31T14:00:00');
+    expect(toIso(withParts(ms, { month: 1 }))).toBe('2025-02-28T14:00:00');
+    expect(toIso(withParts(ms, { month: 2 }))).toBe('2025-03-31T14:00:00');
+  });
+
+  it("change le jour ou l'heure seuls", () => {
+    const ms = parseIso('2025-06-15T08:00:00');
+    expect(toIso(withParts(ms, { day: 3 }))).toBe('2025-06-03T08:00:00');
+    expect(toIso(withParts(ms, { hour: 23 }))).toBe('2025-06-15T23:00:00');
+  });
+
+  it('connaît la longueur des mois et les libellés', () => {
+    expect(daysInMonth(2025, 1)).toBe(28);
+    expect(daysInMonth(2028, 1)).toBe(29);
+    expect(MONTH_LABELS).toHaveLength(12);
+    expect(MONTH_LABELS[0]).toBe('janv');
+    expect(weekdayInitial(parseIso('2025-06-02T00:00:00'))).toBe('L');
+  });
+});
+
+describe('sélecteur année / mois / jour', () => {
+  const periods = [
+    { start: parseIso('2025-01-01T00:00:00'), end: parseIso('2025-12-31T23:00:00') },
+    { start: parseIso('2027-03-01T00:00:00'), end: parseIso('2028-02-29T23:00:00') },
+  ];
+
+  it('liste les années couvertes, sans les trous', () => {
+    expect(yearsOf(periods)).toEqual([2025, 2027, 2028]);
+  });
+
+  it('ramène une date hors période dans la période la plus proche', () => {
+    const inside = parseIso('2025-06-10T08:00:00');
+    expect(clampToPeriods(inside, periods)).toBe(inside);
+    expect(toIso(clampToPeriods(parseIso('2027-01-15T08:00:00'), periods))).toBe(
+      '2027-03-01T00:00:00',
+    );
+    expect(toIso(clampToPeriods(parseIso('2026-01-02T00:00:00'), periods))).toBe(
+      '2025-12-31T23:00:00',
+    );
+  });
+});
+
+describe('timelapse : entrée et sortie', () => {
+  const period = { start: parseIso('2025-01-01T00:00:00'), end: parseIso('2025-12-31T23:00:00') };
+  const marks = { start: parseIso('2025-03-01T00:00:00'), end: parseIso('2025-04-01T00:00:00') };
+
+  it("déplace l'entrée sans dépasser la sortie (un jour d'écart minimum)", () => {
+    expect(toIso(moveMark(marks, 'start', parseIso('2025-05-10T00:00:00'), period).start)).toBe(
+      '2025-03-31T00:00:00',
+    );
+    expect(moveMark(marks, 'start', parseIso('2024-06-01T00:00:00'), period).start).toBe(
+      period.start,
+    );
+  });
+
+  it("déplace la sortie sans passer avant l'entrée ni après la période", () => {
+    expect(toIso(moveMark(marks, 'end', parseIso('2025-01-15T00:00:00'), period).end)).toBe(
+      '2025-03-02T00:00:00',
+    );
+    expect(moveMark(marks, 'end', parseIso('2026-06-01T00:00:00'), period).end).toBe(period.end);
   });
 });

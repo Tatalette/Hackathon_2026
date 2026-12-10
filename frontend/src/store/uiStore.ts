@@ -19,6 +19,9 @@ export const LAYER_LABELS: Record<LayerKey, string> = {
 
 export type ViewMode = '2d' | '3d';
 
+/** Onglet de la timeline : choix d'une date précise, ou défilement continu (timelapse). */
+export type TimelineMode = 'date' | 'timelapse';
+
 /** Position libre de la timeline dans la zone carte (px) ; `width` nul : largeur automatique. */
 export interface WindowGeometry {
   left: number;
@@ -43,6 +46,8 @@ interface UiState {
   setDatetime: (datetime: IsoDateTime) => void;
   timelineCollapsed: boolean;
   setTimelineCollapsed: (collapsed: boolean) => void;
+  timelineMode: TimelineMode;
+  setTimelineMode: (mode: TimelineMode) => void;
   /** `null` : timeline ancrée en bas de la carte (position par défaut). */
   timelineGeometry: WindowGeometry | null;
   setTimelineGeometry: (geometry: WindowGeometry | null) => void;
@@ -78,6 +83,8 @@ export const useUiStore = create<UiState>()(
       setDatetime: (datetime) => set({ datetime }),
       timelineCollapsed: false,
       setTimelineCollapsed: (timelineCollapsed) => set({ timelineCollapsed }),
+      timelineMode: 'date',
+      setTimelineMode: (timelineMode) => set({ timelineMode }),
       timelineGeometry: null,
       setTimelineGeometry: (timelineGeometry) => set({ timelineGeometry }),
 
@@ -95,6 +102,7 @@ export const useUiStore = create<UiState>()(
       name: 'htb-corse-ui',
       partialize: (state) => ({
         timelineCollapsed: state.timelineCollapsed,
+        timelineMode: state.timelineMode,
         timelineGeometry: state.timelineGeometry,
       }),
     },
