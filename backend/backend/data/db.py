@@ -16,7 +16,7 @@ from datetime import datetime
 from pathlib import Path
 
 DOSSIER_MIGRATIONS = Path(__file__).with_name("migrations")
-BASES = ("principale", "historique", "simulation")
+BASES = ("principale", "historique", "simulation", "bt")
 
 #: Tables rechargées à chaque import de l'Excel (consignation_manuelle n'en fait PAS partie)
 TABLES_DONNEES = ("dispo", "transit", "evenement", "contrainte", "conso_semaine", "limite_reprise", "ligne", "poste")
