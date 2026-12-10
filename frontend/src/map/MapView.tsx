@@ -1,70 +1,149 @@
 /**
  * Carte MapLibre + deck.gl (via MapboxOverlay en mode entrelacé).
  *
- * La carte est créée une seule fois ; seules les couches deck.gl changent ensuite.
- * `preserveDrawingBuffer` est activé dès maintenant pour l'export PNG (fond + couches
- * dans le même canvas grâce au mode entrelacé).
+ * La carte est créée une seule fois ; ensuite on met à jour séparément :
+ *  - le style du fond (changement de fond) ;
+ *  - la vue 2D / 3D (terrain en relief, inclinaison, rotation) et l'exagération du relief ;
+ *  - les couches deck.gl.
+ * `preserveDrawingBuffer` est activé pour l'export PNG (fond + couches dans le même canvas).
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { Map as MapLibreMap, NavigationControl, ScaleControl } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { MapboxOverlay } from '@deck.gl/mapbox';
 import type { LayersList } from '@deck.gl/core';
+import type { ViewMode } from '../store/uiStore';
 import { CORSE_BOUNDS, CORSE_FIT_PADDING, CORSE_MAX_BOUNDS } from '../utils/geo';
-import { resolveBaseStyle } from './baseStyle';
+import { type BaseMapId, styleFor, TERRAIN_SOURCE_ID } from './basemaps';
+import { CAMERA_3D, MAX_PITCH } from './terrain/terrain3d';
 
 interface MapViewProps {
   layers: LayersList;
-  /** Prévient le parent si l'on a basculé sur le fond hors ligne. */
-  onOfflineChange?: (offline: boolean) => void;
+  baseMap: BaseMapId;
+  /** Vrai si les tuiles de relief sont injoignables : on affiche alors le fond hors ligne. */
+  offline: boolean;
+  viewMode: ViewMode;
+  exaggeration: number;
 }
 
-export function MapView({ layers, onOfflineChange }: MapViewProps) {
+const CAMERA_TRANSITION_MS = 1200;
+
+export function MapView({ layers, baseMap, offline, viewMode, exaggeration }: MapViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<MapLibreMap | null>(null);
   const overlayRef = useRef<MapboxOverlay | null>(null);
-  const [ready, setReady] = useState(false);
 
-  // Création unique de la carte.
+  // Dernières valeurs connues, lues par les gestionnaires d'événements MapLibre.
+  const terrainRef = useRef({ viewMode, exaggeration, offline });
   useEffect(() => {
-    let map: MapLibreMap | null = null;
-    let cancelled = false;
+    terrainRef.current = { viewMode, exaggeration, offline };
+  });
 
-    void resolveBaseStyle().then(({ style, offline }) => {
-      if (cancelled || !containerRef.current) return;
-      onOfflineChange?.(offline);
-
-      map = new MapLibreMap({
-        container: containerRef.current,
-        style,
-        bounds: CORSE_BOUNDS,
-        fitBoundsOptions: { padding: CORSE_FIT_PADDING },
-        maxBounds: CORSE_MAX_BOUNDS,
-        dragRotate: false,
-        attributionControl: { compact: true },
-        canvasContextAttributes: { preserveDrawingBuffer: true, antialias: true },
-      });
-      map.addControl(new NavigationControl({ showCompass: false }), 'top-right');
-      map.addControl(new ScaleControl({ unit: 'metric' }), 'bottom-right');
-
-      const overlay = new MapboxOverlay({ interleaved: true, layers: [] });
-      map.addControl(overlay);
-      overlayRef.current = overlay;
-      setReady(true);
+  // Création unique de la carte, avec le fond demandé au premier rendu.
+  const initialStyle = useRef(styleFor(baseMap, offline));
+  useEffect(() => {
+    if (!containerRef.current) return;
+    const map = new MapLibreMap({
+      container: containerRef.current,
+      style: initialStyle.current,
+      bounds: CORSE_BOUNDS,
+      fitBoundsOptions: { padding: CORSE_FIT_PADDING },
+      maxBounds: CORSE_MAX_BOUNDS,
+      maxPitch: MAX_PITCH,
+      attributionControl: { compact: true },
+      canvasContextAttributes: { preserveDrawingBuffer: true, antialias: true },
     });
+    // La boussole remet le nord en haut (et la carte à plat) d'un clic.
+    map.addControl(new NavigationControl({ visualizePitch: true }), 'top-right');
+    map.addControl(new ScaleControl({ unit: 'metric' }), 'bottom-right');
+
+    // Un changement de style efface le terrain : on le réapplique une fois le style chargé.
+    map.on('style.load', () => applyTerrain(map, terrainRef.current));
+
+    const overlay = new MapboxOverlay({ interleaved: true, layers: [] });
+    map.addControl(overlay);
+    mapRef.current = map;
+    overlayRef.current = overlay;
+    setRotationEnabled(map, false);
 
     return () => {
-      cancelled = true;
       overlayRef.current = null;
-      map?.remove();
+      mapRef.current = null;
+      map.remove();
     };
-    // onOfflineChange est volontairement ignoré : la carte ne doit être créée qu'une fois.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Mise à jour des couches à chaque changement de données ou de visibilité.
+  // Changement de fond : on remplace le style ; deck.gl ré-insère ses couches de lui-même.
+  const appliedStyle = useRef<string>(`${baseMap}:${offline}`);
   useEffect(() => {
-    if (ready) overlayRef.current?.setProps({ layers });
-  }, [layers, ready]);
+    const key = `${baseMap}:${offline}`;
+    if (key === appliedStyle.current) return;
+    appliedStyle.current = key;
+    // diff: false — le style change entièrement (sources comprises), inutile de calculer un diff.
+    mapRef.current?.setStyle(styleFor(baseMap, offline), { diff: false });
+  }, [baseMap, offline]);
+
+  // Bascule 2D / 3D : terrain, rotation à la souris et caméra.
+  const appliedMode = useRef<ViewMode>(viewMode);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || appliedMode.current === viewMode) return;
+    appliedMode.current = viewMode;
+    const is3d = viewMode === '3d';
+    applyTerrain(map, terrainRef.current);
+    setRotationEnabled(map, is3d);
+    // En vue inclinée, la limite de navigation inclut l'horizon et forcerait un dézoom : on la
+    // lève en 3D et on la rétablit en 2D.
+    map.setMaxBounds(is3d ? null : CORSE_MAX_BOUNDS);
+    if (is3d) {
+      map.easeTo({ ...CAMERA_3D, duration: CAMERA_TRANSITION_MS });
+    } else {
+      // Retour à plat : on recadre l'île entière, nord en haut.
+      map.fitBounds(CORSE_BOUNDS, {
+        padding: CORSE_FIT_PADDING,
+        pitch: 0,
+        bearing: 0,
+        duration: CAMERA_TRANSITION_MS,
+      });
+    }
+  }, [viewMode]);
+
+  // Exagération du relief.
+  useEffect(() => {
+    if (mapRef.current) applyTerrain(mapRef.current, terrainRef.current);
+  }, [exaggeration]);
+
+  // Mise à jour des couches à chaque changement de données, de visibilité ou de relief.
+  useEffect(() => {
+    overlayRef.current?.setProps({ layers });
+  }, [layers]);
 
   return <div ref={containerRef} className="map-container" aria-label="Carte du réseau HTB" />;
+}
+
+/** Active le terrain en 3D (si le style fournit la source de relief), le retire sinon. */
+function applyTerrain(
+  map: MapLibreMap,
+  {
+    viewMode,
+    exaggeration,
+    offline,
+  }: { viewMode: ViewMode; exaggeration: number; offline: boolean },
+) {
+  if (!map.isStyleLoaded() && !map.getSource(TERRAIN_SOURCE_ID)) return;
+  const wanted = viewMode === '3d' && !offline && map.getSource(TERRAIN_SOURCE_ID) !== undefined;
+  map.setTerrain(wanted ? { source: TERRAIN_SOURCE_ID, exaggeration } : null);
+}
+
+/** En 2D la carte reste orientée au nord et à plat ; en 3D clic droit + glisser fait pivoter. */
+function setRotationEnabled(map: MapLibreMap, enabled: boolean) {
+  if (enabled) {
+    map.dragRotate.enable();
+    map.touchZoomRotate.enableRotation();
+    map.touchPitch.enable();
+  } else {
+    map.dragRotate.disable();
+    map.touchZoomRotate.disableRotation();
+    map.touchPitch.disable();
+  }
 }

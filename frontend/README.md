@@ -32,7 +32,7 @@ npm run dev                  # http://localhost:5173
 |----------------------|---------------------------|----------------------------------------------------------------------|
 | `VITE_API_URL`       | `http://localhost:8000`   | URL du backend FastAPI, sans slash final                             |
 | `VITE_USE_MOCK`      | `true` (dans l'exemple)   | `true` : réponses factices locales (`src/api/mock`), aucun backend requis |
-| `VITE_MAP_STYLE_URL` | style CARTO Positron      | style MapLibre du fond ; s'il est injoignable, repli hors ligne automatique |
+| `VITE_DEM_TILES_URL` | tuiles Terrarium AWS      | tuiles d'altitude du relief ; si injoignables, repli sur le fond hors ligne |
 
 ## Architecture du front
 
@@ -49,8 +49,12 @@ src/
 │   └── mock/             faux backend conforme au contrat (index.ts = routeur, data/ = jeux factices)
 ├── map/
 │   ├── MapView.tsx       MapLibre + deck.gl (MapboxOverlay, interleaved), créée une seule fois
-│   ├── baseStyle.ts      choix du fond : style en ligne ou repli hors connexion
-│   ├── corseOutline.ts   contour GeoJSON simplifié de la Corse (fond hors ligne)
+│   ├── basemaps/         fonds de carte : registre (index.ts), « Plan technique »,
+│   │                     « Satellite naturel », repli hors ligne, MNT partagé, masque mer
+│   ├── places.ts         repères publics : villes et sommets
+│   ├── labelTheme.ts     couleurs des libellés selon le fond (sombre / clair)
+│   ├── useDemAvailability.ts  teste une fois si les tuiles de relief répondent
+│   ├── terrain/          mode 3D : lecture d'altitude dans le MNT, profil du réseau, réglages
 │   ├── useNetworkLayers.ts  assemble les couches à partir des données et de l'état d'interface
 │   └── layers/           une couche deck.gl par fichier (lignes, postes, noms…)
 ├── components/           en-tête, légende, choix des couches, messages d'état, avertissement
@@ -72,6 +76,30 @@ Principes :
 - Les circuits parallèles `_A` / `_B` sont écartés à l'écran via `offset_index` (fourni par
   `GET /network`) et l'extension `PathStyleExtension` de deck.gl.
 
+### Fonds de carte
+
+Deux fonds au choix, dans la barre latérale, construits à partir d'un même modèle numérique de
+terrain (tuiles Terrarium, AWS Open Data, sans clé) :
+
+- **Plan technique** : mer bleu nuit, terre bleu acier ombrée, courbes de niveau et trait de côte
+  blancs (calculés dans le navigateur par `maplibre-contour`) ;
+- **Satellite naturel** : teintes hypsométriques (maquis, roche, sommets) et ombrage du relief,
+  sans imagerie satellite.
+
+Un « masque mer » au-dessus de l'ombrage garde la mer en aplat. Si les tuiles de relief sont
+injoignables, l'application démarre sur le fond hors ligne (contour GeoJSON de la Corse).
+### Vue 2D / maquette 3D
+
+Le bouton « Maquette 3D » active le terrain MapLibre (même MNT que les fonds), incline la caméra
+et autorise la rotation (clic droit + glisser ; la boussole remet le nord en haut). Un curseur règle
+l'exagération du relief (×1 à ×4).
+
+deck.gl ne sait pas poser ses couches sur le terrain de MapLibre. Au passage en 3D, le front lit
+donc l'altitude dans les tuiles du MNT (`map/terrain/`) : postes et repères reçoivent leur altitude,
+et chaque ligne est échantillonnée tous les 250 m pour épouser le relief. Les couches du réseau sont
+dessinées au premier plan, car le maillage du terrain, simplifié selon le zoom, ne coïncide pas
+exactement avec ces altitudes. Hors ligne, la 3D se limite à incliner la carte.
+
 ### Contrat API
 
 Le contrat suit [`backend/docs/conception.md`](../backend/docs/conception.md). En attendant l'OpenAPI, les types sont
@@ -92,4 +120,4 @@ Le contrat suit [`backend/docs/conception.md`](../backend/docs/conception.md). E
 4. ⬜ Perte d'un second ouvrage, panneau d'alertes, secours
 5. ⬜ Timeline, événements, consignation fictive, comparaison
 6. ⬜ Exports PNG / CSV, rapports
-7. ⬜ Bonus : mode 3D
+7. 🟨 Bonus : mode 3D — vue en relief faite ; reste la `ColumnLayer` (consommation / déficit)
