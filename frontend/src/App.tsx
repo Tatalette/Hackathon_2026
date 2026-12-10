@@ -1,7 +1,14 @@
 import { useCallback, useEffect, useMemo } from 'react';
 import type { PickingInfo } from '@deck.gl/core';
 import { errorMessage } from './api/errors';
-import { useNetwork, useNetworkState, useTimelineRange, useUiConfig } from './api/queries';
+import {
+  VARIABLE_RAFALES,
+  useNetwork,
+  useNetworkState,
+  useRafalesGrille,
+  useTimelineRange,
+  useUiConfig,
+} from './api/queries';
 import { AppHeader } from './components/AppHeader';
 import { BaseMapSwitcher } from './components/BaseMapSwitcher';
 import { Disclaimer } from './components/Disclaimer';
@@ -11,6 +18,8 @@ import { LignesPanel } from './components/LignesPanel';
 import { StatusOverlay } from './components/StatusOverlay';
 import { Timeline } from './components/timeline/Timeline';
 import { ViewControls } from './components/ViewControls';
+import { PanneauCourant } from './courant/PanneauCourant';
+import type { ContexteCarte } from './courant/moteur';
 import { useThrottledValue } from './hooks/useThrottledValue';
 import { MapView } from './map/MapView';
 import { useTerrain3D } from './map/terrain/useTerrain3D';
@@ -21,13 +30,14 @@ import { useUiStore } from './store/uiStore';
 import type { LigneFeature } from './types/api';
 import { splitNetwork } from './utils/network';
 import { nameStationFeatures } from './utils/placeNames';
+import { rafalesDemain } from './utils/rafales';
 
 /** Pendant un glisser sur la timeline, au plus une requête d'état réseau toutes les 80 ms. */
 const STATE_THROTTLE_MS = 80;
 
 /**
  * Mise en page : en-tête, barre latérale (vue, fond, couches, légende, état des lignes),
- * carte + timeline, avertissement.
+ * carte + timeline, panneau de l'assistant Courant (qui pilote la carte), avertissement.
  */
 export function App() {
   const config = useUiConfig();
@@ -56,6 +66,28 @@ export function App() {
   const lignes = useMemo(() => split?.lignes ?? [], [split]);
   // Noms lisibles des postes (commune la plus proche), les identifiants étant anonymisés.
   const names = useMemo(() => nameStationFeatures(split?.postes ?? []), [split]);
+
+  // Rafales prévues demain, chargées seulement quand les lignes sont colorées par le vent.
+  const colorMode = useUiStore((s) => s.colorMode);
+  const rafalesGrille = useRafalesGrille(colorMode === 'vent');
+  const rafales = useMemo(
+    () =>
+      rafalesGrille.data
+        ? rafalesDemain(rafalesGrille.data, VARIABLE_RAFALES, lignes).rafales
+        : null,
+    [rafalesGrille.data, lignes],
+  );
+  const rafalesAffichees = colorMode === 'vent' ? rafales : null;
+
+  // Données transmises à Courant au moment d'une question.
+  const courantOpen = useUiStore((s) => s.courantOpen);
+  const contexte = useMemo<ContexteCarte | null>(
+    () =>
+      config.data && split
+        ? { config: config.data, lignes, postes: split.postes, names, state: networkState.data }
+        : null,
+    [config.data, split, lignes, names, networkState.data],
+  );
   const layers = useNetworkLayers(
     network.data,
     config.data,
@@ -63,10 +95,11 @@ export function App() {
     names,
     offline ?? false,
     terrain.value,
+    rafalesAffichees,
   );
   const getTooltip = useMemo(
-    () => createTooltip(config.data, networkState.data, names),
-    [config.data, networkState.data, names],
+    () => createTooltip(config.data, networkState.data, names, rafalesAffichees),
+    [config.data, networkState.data, names, rafalesAffichees],
   );
   // Clic sur une ligne de la carte : sélection (ou désélection) ; clic dans le vide : désélection.
   const selectLigne = useUiStore((s) => s.selectLigne);
@@ -82,7 +115,7 @@ export function App() {
   const loading = config.isPending || network.isPending;
 
   return (
-    <div className="app">
+    <div className={courantOpen ? 'app app--courant' : 'app'}>
       <AppHeader offlineMap={offline ?? false} />
       <aside className="sidebar">
         <ViewControls offline={offline ?? false} terrainLoading={terrain.loading} />
@@ -134,6 +167,7 @@ export function App() {
           />
         )}
       </main>
+      {courantOpen && <PanneauCourant contexte={contexte} />}
       <Disclaimer />
     </div>
   );

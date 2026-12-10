@@ -167,3 +167,22 @@ export interface ApiErrorBody {
     details?: Record<string, unknown>;
   };
 }
+
+/* ------------------------------------------------------------------ */
+/* GET /meteo/grille?source=&variables=                                */
+/* ------------------------------------------------------------------ */
+
+export type SourceMeteo = 'prevision' | 'scenario';
+
+/** Grille météo horaire : `valeurs[variable][instant][indice lat][indice lon]`. */
+export interface MeteoGrille {
+  source: string;
+  modele: string;
+  genere_le: string;
+  /** Instants ISO 8601 (fuseau éventuel inclus). */
+  instants: string[];
+  lats: number[];
+  lons: number[];
+  unites: Record<string, string>;
+  valeurs: Record<string, number[][][]>;
+}

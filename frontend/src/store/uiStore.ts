@@ -4,6 +4,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { type BaseMapId, DEFAULT_BASEMAP } from '../map/basemaps';
+import type { ColorMode } from '../map/colorModes';
 import { EXAGGERATION } from '../map/terrain/terrain3d';
 import type { IsoDateTime } from '../types/api';
 
@@ -62,6 +63,16 @@ interface UiState {
   /** Demande de cadrage de la carte ; `nonce` permet de recadrer deux fois sur la même emprise. */
   focusRequest: { bounds: [[number, number], [number, number]]; nonce: number } | null;
   focusOn: (bounds: [[number, number], [number, number]]) => void;
+
+  /** Couleur des lignes : état (défaut), niveau de tension ou rafale prévue. */
+  colorMode: ColorMode;
+  setColorMode: (mode: ColorMode) => void;
+  /** Lignes mises en avant par l'assistant Courant (halo). */
+  highlighted: string[];
+  setHighlighted: (ids: string[]) => void;
+  /** Panneau de l'assistant Courant ouvert. */
+  courantOpen: boolean;
+  setCourantOpen: (open: boolean) => void;
 }
 
 export const useUiStore = create<UiState>()(
@@ -96,14 +107,22 @@ export const useUiStore = create<UiState>()(
       focusRequest: null,
       focusOn: (bounds) =>
         set((state) => ({ focusRequest: { bounds, nonce: (state.focusRequest?.nonce ?? 0) + 1 } })),
+
+      colorMode: 'etat',
+      setColorMode: (colorMode) => set({ colorMode }),
+      highlighted: [],
+      setHighlighted: (highlighted) => set({ highlighted }),
+      courantOpen: true,
+      setCourantOpen: (courantOpen) => set({ courantOpen }),
     }),
     {
-      // Seule la disposition de la timeline est retenue d'une visite à l'autre.
+      // Seules la disposition de la timeline et l'ouverture du panneau Courant sont retenues.
       name: 'htb-corse-ui',
       partialize: (state) => ({
         timelineCollapsed: state.timelineCollapsed,
         timelineMode: state.timelineMode,
         timelineGeometry: state.timelineGeometry,
+        courantOpen: state.courantOpen,
       }),
     },
   ),

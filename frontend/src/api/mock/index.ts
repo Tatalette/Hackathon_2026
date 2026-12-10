@@ -3,6 +3,7 @@
  * Répond avec les mêmes formes que l'API réelle pour permettre d'avancer sans serveur.
  */
 import { ApiError } from '../errors';
+import { buildMockMeteoGrille } from './data/meteo';
 import { buildMockNetwork } from './data/network';
 import { buildMockState, mockTimelineRange } from './data/state';
 import { MOCK_UI_CONFIG } from './data/uiConfig';
@@ -19,6 +20,7 @@ const routes: Record<string, Handler> = {
   'GET /network': () => buildMockNetwork(),
   'GET /network/state': (_body, query) => buildMockState(query.get('datetime')),
   'GET /timeline/range': () => mockTimelineRange(),
+  'GET /meteo/grille': () => buildMockMeteoGrille(),
 };
 
 export async function handleMockRequest<T>(

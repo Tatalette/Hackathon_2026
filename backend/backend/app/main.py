@@ -16,7 +16,7 @@ from ..data.communes import CommunesRepository
 from ..data.db import connecter, ouvrir_lecture_config
 from ..data.repository import Repository
 from ..data.simulation_repo import SimulationRepository
-from .api import alertes, bt, communes, meteo, network, reports, scenarios, simulation, timeline
+from .api import alertes, bt, communes, courant, meteo, network, reports, scenarios, simulation, timeline
 from .deps import verifier_cle
 from .errors import installer_gestionnaires
 from .services.circulation import ServiceCirculation
@@ -62,7 +62,7 @@ def creer_app(cfg: dict[str, Any] | None = None) -> FastAPI:
     app.state.hta = ServiceHTA(app.state.bt_repo, cfg) if app.state.bt_repo else None
     app.state.impact = ServiceImpactMeteo(app.state.meteo, app.state.hta, cfg)
 
-    for module in (network, timeline, simulation, reports, alertes, meteo, scenarios, bt, communes):
+    for module in (network, timeline, simulation, reports, alertes, meteo, scenarios, bt, communes, courant):
         app.include_router(module.router)
 
     @app.get("/health", tags=["système"], summary="Vérification que l'API répond")

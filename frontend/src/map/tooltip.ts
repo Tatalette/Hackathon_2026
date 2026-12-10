@@ -5,6 +5,7 @@
 import type { PickingInfo } from '@deck.gl/core';
 import type { LigneFeature, NetworkState, PosteFeature, UiConfig } from '../types/api';
 import { type StationNames, ligneLabel, stationLabel } from '../utils/placeNames';
+import type { InterconnexionFeature } from './layers/interconnexionsLayer';
 
 const escape = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -19,6 +20,8 @@ export function createTooltip(
   config: UiConfig | undefined,
   state: NetworkState | undefined,
   names: StationNames,
+  /** Rafales prévues demain (km/h), affichées quand les lignes sont colorées par le vent. */
+  rafales: Map<string, number> | null = null,
 ) {
   const lignes = new Map(state?.lignes.map((l) => [l.id, l]));
   const postes = new Map(state?.postes.map((p) => [p.id, p]));
@@ -35,10 +38,12 @@ export function createTooltip(
         ligne?.transit_mw != null ? `transit ${ligne.transit_mw.toFixed(1)} MW` : null,
         ligne?.contraintes.length ? `${ligne.contraintes.length} contrainte(s)` : null,
       ].filter(Boolean);
+      const rafale = rafales?.get(id);
       return wrap(
         `<strong>${escape(ligneLabel(poste_a, poste_b, names))}${circuit ? ` <em>${circuit}</em>` : ''}</strong>` +
           `<span class="map-tooltip__state"><i style="background:${escape(etat.color)}"></i>${escape(etat.label)}</span>` +
           (details.length ? `<small>${escape(details.join(' · '))}</small>` : '') +
+          (rafale !== undefined ? `<small>Rafale max prévue demain : ${rafale} km/h</small>` : '') +
           `<small class="map-tooltip__id">${escape(id)}</small>`,
       );
     }
@@ -51,6 +56,14 @@ export function createTooltip(
           `<span class="map-tooltip__state"><i style="background:${escape(status.color)}"></i>${escape(status.label)}</span>` +
           (is_source ? '<small>poste source (hypothèse)</small>' : '') +
           `<small class="map-tooltip__id">${escape(id)} · nom d'après la commune la plus proche</small>`,
+      );
+    }
+    if (layer.id === 'interconnexions') {
+      const { nom, tension_kv, courant, pose } = (object as InterconnexionFeature).properties;
+      return wrap(
+        `<strong>${escape(nom)}</strong>` +
+          `<small>${tension_kv} kV ${courant === 'continu' ? 'continu' : 'alternatif'} · ${pose === 'sous-marin' ? 'câble sous-marin' : 'ligne aérienne'}</small>` +
+          '<small class="map-tooltip__id">tracé indicatif, hors données du backend</small>',
       );
     }
     return null;

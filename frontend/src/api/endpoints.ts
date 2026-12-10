@@ -3,8 +3,10 @@
  */
 import type {
   IsoDateTime,
+  MeteoGrille,
   NetworkGeoJson,
   NetworkState,
+  SourceMeteo,
   TimelineRange,
   UiConfig,
 } from '../types/api';
@@ -19,4 +21,9 @@ export const api = {
     }),
   getTimelineRange: (signal?: AbortSignal) =>
     apiRequest<TimelineRange>('/timeline/range', { signal }),
+  getMeteoGrille: (source: SourceMeteo, variables: string[], signal?: AbortSignal) =>
+    apiRequest<MeteoGrille>(
+      `/meteo/grille?source=${source}&variables=${encodeURIComponent(variables.join(','))}`,
+      { signal },
+    ),
 };

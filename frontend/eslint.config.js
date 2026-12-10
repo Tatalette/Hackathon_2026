@@ -17,4 +17,14 @@ export default tseslint.config(
       'react-refresh/only-export-components': ['warn', { allowConstantExport: true }],
     },
   },
+  {
+    // Typographie française : espaces insécables avant « ? : ; » et entre nombre et unité.
+    files: ['src/courant/**/*.{ts,tsx}'],
+    rules: {
+      'no-irregular-whitespace': [
+        'error',
+        { skipStrings: true, skipTemplates: true, skipJSXText: true, skipComments: true },
+      ],
+    },
+  },
 );
