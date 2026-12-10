@@ -20,16 +20,6 @@ export const LAYER_LABELS: Record<LayerKey, string> = {
 
 export type ViewMode = '2d' | '3d';
 
-/** Onglet de la timeline : choix d'une date précise, ou défilement continu (timelapse). */
-export type TimelineMode = 'date' | 'timelapse';
-
-/** Position libre de la timeline dans la zone carte (px) ; `width` nul : largeur automatique. */
-export interface WindowGeometry {
-  left: number;
-  top: number;
-  width: number | null;
-}
-
 interface UiState {
   visibleLayers: Record<LayerKey, boolean>;
   toggleLayer: (key: LayerKey) => void;
@@ -45,13 +35,6 @@ interface UiState {
   /** Date-heure consultée sur la timeline ; `null` tant que la période n'est pas connue. */
   datetime: IsoDateTime | null;
   setDatetime: (datetime: IsoDateTime) => void;
-  timelineCollapsed: boolean;
-  setTimelineCollapsed: (collapsed: boolean) => void;
-  timelineMode: TimelineMode;
-  setTimelineMode: (mode: TimelineMode) => void;
-  /** `null` : timeline ancrée en bas de la carte (position par défaut). */
-  timelineGeometry: WindowGeometry | null;
-  setTimelineGeometry: (geometry: WindowGeometry | null) => void;
 
   /** Ligne sélectionnée (clic dans la liste ou sur la carte) : mise en évidence durable. */
   selectedLigne: string | null;
@@ -92,12 +75,6 @@ export const useUiStore = create<UiState>()(
 
       datetime: null,
       setDatetime: (datetime) => set({ datetime }),
-      timelineCollapsed: false,
-      setTimelineCollapsed: (timelineCollapsed) => set({ timelineCollapsed }),
-      timelineMode: 'date',
-      setTimelineMode: (timelineMode) => set({ timelineMode }),
-      timelineGeometry: null,
-      setTimelineGeometry: (timelineGeometry) => set({ timelineGeometry }),
 
       selectedLigne: null,
       hoveredLigne: null,
@@ -116,12 +93,9 @@ export const useUiStore = create<UiState>()(
       setCourantOpen: (courantOpen) => set({ courantOpen }),
     }),
     {
-      // Seules la disposition de la timeline et l'ouverture du panneau Courant sont retenues.
+      // Seule l'ouverture du panneau Courant est retenue d'une visite à l'autre.
       name: 'htb-corse-ui',
       partialize: (state) => ({
-        timelineCollapsed: state.timelineCollapsed,
-        timelineMode: state.timelineMode,
-        timelineGeometry: state.timelineGeometry,
         courantOpen: state.courantOpen,
       }),
     },
