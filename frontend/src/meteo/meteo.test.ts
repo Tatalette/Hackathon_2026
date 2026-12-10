@@ -1,0 +1,328 @@
+import { describe, expect, it } from 'vitest';
+import type { MeteoGrille } from '../types/api';
+import {
+  cellulesInterpolees,
+  cellulesOrage,
+  couleurRafale,
+  emprise,
+  iconeMaille,
+  iconesZones,
+  imageRafales,
+  indiceMaintenant,
+  manches,
+  pistesOrage,
+  type Seuils,
+  valeur,
+  ventEn,
+} from './grille';
+import {
+  aleatoire,
+  altitudesNuage,
+  type Bouffee,
+  avancerPoussieres,
+  creerPoussieres,
+  type Eclair,
+  eclair,
+  eclairerBouffee,
+  nuage,
+  pluie,
+} from './scene3d';
+
+const SEUILS: Seuils = {
+  rafales_kmh: { vigilance: 70, critique: 100 },
+  codes_orage: [95, 96, 99],
+  codes_orage_critique: [96, 99],
+  cape_orage_jkg: 1000,
+  pluie_orage_mm: 2,
+};
+
+/** Grille 4 × 5 (lats 42.0 → 42.3, lons 9.0 → 9.4), 2 instants ; `f(t, i, j)` pour chaque variable. */
+function grille(
+  champs: Partial<Record<string, (t: number, i: number, j: number) => number>>,
+): MeteoGrille {
+  const lats = [42.0, 42.1, 42.2, 42.3];
+  const lons = [9.0, 9.1, 9.2, 9.3, 9.4];
+  const instants = ['2026-12-11T03:00:00', '2026-12-11T14:00:00'];
+  const valeurs = Object.fromEntries(
+    Object.entries(champs).map(([v, f]) => [
+      v,
+      instants.map((_, t) =>
+        lats.map((_, i) =>
+          lons.map((_, j) => (f as (t: number, i: number, j: number) => number)(t, i, j)),
+        ),
+      ),
+    ]),
+  );
+  return {
+    source: 'test',
+    modele: 'test',
+    genere_le: '',
+    instants,
+    lats,
+    lons,
+    unites: {},
+    valeurs,
+  };
+}
+
+describe('couleurs des rafales', () => {
+  it('transparent par vent faible, de plus en plus chaud et opaque au-delà des seuils', () => {
+    expect(couleurRafale(10, SEUILS)[3]).toBe(0);
+    const vigilance = couleurRafale(70, SEUILS);
+    const critique = couleurRafale(100, SEUILS);
+    expect(vigilance).toEqual([250, 160, 50, 160]);
+    expect(critique).toEqual([225, 45, 40, 180]);
+    expect(couleurRafale(85, SEUILS)[1]).toBeGreaterThan(critique[1]);
+    expect(couleurRafale(85, SEUILS)[1]).toBeLessThan(vigilance[1]);
+  });
+
+  it("l'image a le nord en haut et couvre les bords des mailles", () => {
+    const g = grille({ wind_gusts_10m: (_, i) => (i === 3 ? 120 : 10) });
+    const img = imageRafales(g, 0, SEUILS);
+    expect([img.width, img.height]).toEqual([5, 4]);
+    expect(img.data[3]).toBeGreaterThan(0); // première ligne = latitude la plus haute = rafales fortes
+    expect(img.data[3 * 5 * 4 + 3]).toBe(0); // dernière ligne = sud, calme
+    // Lissé : 4 pixels par maille, et un dégradé continu du nord vers le sud.
+    const pente = grille({ wind_gusts_10m: (_, i) => 30 + i * 30 }); // 30 au sud → 120 au nord
+    const fine = imageRafales(pente, 0, SEUILS, 4);
+    expect([fine.width, fine.height]).toEqual([20, 16]);
+    const alpha = Array.from({ length: 16 }, (_, y) => fine.data[(y * 20 + 10) * 4 + 3] ?? 0);
+    expect(alpha[0]).toBeGreaterThan(alpha[5] ?? 0);
+    expect(alpha[5]).toBeGreaterThan(alpha[15] ?? 0);
+    expect(new Set(alpha).size).toBeGreaterThan(4);
+    const [o, s, e, n] = emprise(g);
+    expect(o).toBeCloseTo(8.95);
+    expect(s).toBeCloseTo(41.95);
+    expect(e).toBeCloseTo(9.45);
+    expect(n).toBeCloseTo(42.35);
+  });
+});
+
+describe('icônes', () => {
+  it("suit les règles d'orage du backend : code WMO, ou CAPE forte avec pluie", () => {
+    const g = grille({
+      weather_code: (_, i, j) => (i === 0 && j === 0 ? 95 : 3),
+      cape: (_, i, j) => (i === 1 && j === 1 ? 1500 : 0),
+      precipitation: (_, i, j) => (i === 1 && j === 1 ? 3 : i === 2 && j === 2 ? 1 : 0),
+      wind_gusts_10m: (_, i, j) => (i === 3 && j === 4 ? 80 : 20),
+    });
+    expect(iconeMaille(g, 0, 0, 0, SEUILS)).toBe('orage');
+    expect(iconeMaille(g, 0, 1, 1, SEUILS)).toBe('orage');
+    expect(iconeMaille(g, 0, 2, 2, SEUILS)).toBe('pluie');
+    expect(iconeMaille(g, 0, 3, 4, SEUILS)).toBe('vent');
+    expect(iconeMaille(g, 0, 3, 0, SEUILS)).toBe('nuage');
+  });
+
+  it('soleil le jour, lune la nuit', () => {
+    const g = grille({ weather_code: () => 0 });
+    expect(iconeMaille(g, 0, 0, 0, SEUILS)).toBe('lune'); // 03 h
+    expect(iconeMaille(g, 1, 0, 0, SEUILS)).toBe('soleil'); // 14 h
+  });
+
+  it('une zone prend l’icône la plus marquante et la rafale maximale de ses mailles', () => {
+    const g = grille({
+      weather_code: (_, i, j) => (i === 1 && j === 1 ? 95 : 0),
+      wind_gusts_10m: (_, i, j) => (i === 0 && j === 1 ? 90 : 30),
+    });
+    const zones = iconesZones(g, 1, SEUILS, 2);
+    expect(zones).toHaveLength(6); // 2 rangs × 3 colonnes de blocs
+    const premiere = zones[0];
+    expect(premiere?.icone).toBe('orage');
+    expect(premiere?.rafale).toBe(90);
+    expect(premiere?.lat).toBeCloseTo(42.05);
+    expect(iconesZones(g, 1, SEUILS, 2, (lon) => lon < 9.15)).toHaveLength(2);
+  });
+});
+
+describe('cellules d’orage', () => {
+  it('regroupe les mailles voisines (y compris en diagonale) et repère la grêle', () => {
+    const orage = new Set(['0,0', '1,1', '3,4']);
+    const g = grille({
+      weather_code: (_, i, j) => (orage.has(`${i},${j}`) ? (i === 3 ? 99 : 95) : 0),
+      precipitation: (_, i, j) => (i === 1 && j === 1 ? 20 : 0),
+    });
+    const cellules = cellulesOrage(g, 0, SEUILS);
+    expect(cellules).toHaveLength(2);
+    const [grande, petite] = cellules;
+    expect(grande?.mailles).toBe(2);
+    expect(grande?.grele).toBe(false);
+    // Centre attiré par la maille la plus pluvieuse.
+    expect(grande?.lat).toBeGreaterThan(42.05);
+    expect(petite?.grele).toBe(true);
+    expect(petite?.rayonKm).toBeGreaterThan(4);
+    expect(petite?.rayonKm).toBeLessThan(7);
+  });
+});
+
+describe('vent', () => {
+  it('un vent de sud-ouest (220°) pousse l’air vers le nord-est', () => {
+    const g = grille({
+      wind_speed_10m: () => 50,
+      wind_gusts_10m: () => 80,
+      wind_direction_10m: () => 220,
+    });
+    const v = ventEn(g, 0, 9.15, 42.15);
+    expect(v?.u).toBeGreaterThan(0);
+    expect(v?.v).toBeGreaterThan(0);
+    expect(Math.hypot(v?.u ?? 0, v?.v ?? 0)).toBeCloseTo(50);
+    expect(v?.rafale).toBeCloseTo(80);
+    expect(ventEn(g, 0, 8.0, 42.15)).toBeNull();
+  });
+});
+
+describe('temps continu', () => {
+  it('interpole entre deux heures : linéaire, direction sur le cercle, code à l’heure proche', () => {
+    const g = grille({
+      wind_gusts_10m: (t) => (t === 0 ? 40 : 100),
+      wind_direction_10m: (t) => (t === 0 ? 350 : 10),
+      weather_code: (t) => (t === 0 ? 3 : 95),
+    });
+    expect(valeur(g, 'wind_gusts_10m', 0.25, 0, 0)).toBeCloseTo(55);
+    expect(valeur(g, 'wind_direction_10m', 0.5, 0, 0)).toBeCloseTo(0);
+    expect(valeur(g, 'weather_code', 0.4, 0, 0)).toBe(3);
+    expect(valeur(g, 'weather_code', 0.6, 0, 0)).toBe(95);
+    expect(valeur(g, 'wind_gusts_10m', 1, 0, 0)).toBe(100);
+  });
+
+  it('une cellule d’orage garde sa piste et glisse d’une heure à l’autre', () => {
+    // Orage sur la maille (1, 1) à la 1re heure, (1, 2) à la 2e : même cellule, 8 km plus à l’est.
+    const g = grille({ weather_code: (t, i, j) => (i === 1 && j === 1 + t ? 95 : 0) });
+    const [h0, h1] = pistesOrage(g, SEUILS);
+    expect(h0?.[0]?.piste).toBe(h1?.[0]?.piste);
+    const milieu = cellulesInterpolees(g, 0.5, SEUILS);
+    expect(milieu).toHaveLength(1);
+    expect(milieu[0]?.lon).toBeCloseTo(9.15);
+    expect(milieu[0]?.opacite).toBe(1);
+  });
+
+  it('un orage qui naît apparaît en fondu, un orage qui finit s’efface', () => {
+    const g = grille({ weather_code: (t, i, j) => (t === 0 && i === 0 && j === 0 ? 95 : 0) });
+    const fin = cellulesInterpolees(g, 0.75, SEUILS);
+    expect(fin[0]?.opacite).toBeCloseTo(0.25);
+    const naissance = grille({
+      weather_code: (t, i, j) => (t === 1 && i === 3 && j === 4 ? 95 : 0),
+    });
+    expect(cellulesInterpolees(naissance, 0.25, SEUILS)[0]?.opacite).toBeCloseTo(0.25);
+  });
+});
+
+describe('manches à air (2D)', () => {
+  const g = (rafale: number, direction: number) =>
+    grille({
+      wind_speed_10m: () => rafale * 0.6,
+      wind_gusts_10m: () => rafale,
+      wind_direction_10m: () => direction,
+    });
+
+  it('tournées vers où va le vent, d’autant plus tendues qu’il est fort', () => {
+    // Vent d’ouest (270°) : l’air va vers l’est, angle 0°.
+    const [fort] = manches(g(90, 270), 0, SEUILS, [[9.15, 42.15]]);
+    expect(fort?.angle).toBeCloseTo(0);
+    expect(fort?.bandes).toBe(5);
+    // Vent du nord (0°) : l’air va vers le sud, angle -90°.
+    const [moyen] = manches(g(28, 0), 0, SEUILS, [[9.15, 42.15]]);
+    expect(moyen?.angle).toBeCloseTo(-90);
+    expect(moyen?.bandes).toBe(2);
+    expect(manches(g(3, 0), 0, SEUILS, [[9.15, 42.15]])[0]?.bandes).toBe(0);
+    expect(manches(g(50, 0), 0, SEUILS, [[7.0, 42.15]])).toEqual([]); // hors de la grille
+  });
+});
+
+describe('poussière (3D)', () => {
+  it('suit le vent et se concentre là où il souffle fort', () => {
+    // Rafales fortes à l’est de la grille, faibles à l’ouest ; vent d’ouest.
+    const g = grille({
+      wind_speed_10m: (_, __, j) => (j >= 3 ? 60 : 10),
+      wind_gusts_10m: (_, __, j) => (j >= 3 ? 110 : 15),
+      wind_direction_10m: () => 270,
+    });
+    const zone = emprise(g);
+    const vent = (lon: number, lat: number) => ventEn(g, 0, lon, lat);
+    const rafaleEn = (lon: number, lat: number) => vent(lon, lat)?.rafale ?? 0;
+    const rng = aleatoire(7);
+    const grains = creerPoussieres(400, zone, 1, rng, rafaleEn, 70);
+    const aLEst = grains.filter((p) => p.lon > 9.25).length;
+    expect(aLEst).toBeGreaterThan(grains.length * 0.5);
+
+    const suivis = grains.slice(0, 50).map((p) => ({ ...p, age: 0, vie: 100 }));
+    const avant = suivis.map((p) => p.lon);
+    avancerPoussieres(suivis, vent, 0.2, zone, 1, rng, 70);
+    const vers = suivis.filter((p, k) => p.lon > (avant[k] ?? 0)).length;
+    expect(vers).toBeGreaterThan(40); // portés vers l’est malgré la turbulence
+  });
+});
+
+describe('scène 3D', () => {
+  const cellule = {
+    lon: 9.1,
+    lat: 42.1,
+    rayonKm: 10,
+    intensite: 0.8,
+    grele: false,
+    rafaleMax: 90,
+    mailles: 8,
+  };
+
+  it('nuage simple et peu épais : au-dessus des reliefs, base sombre, sommet clair', () => {
+    const bouffees = nuage(cellule, 2);
+    expect(bouffees.length).toBeGreaterThan(40);
+    const { base, sommet } = altitudesNuage(cellule, 2);
+    expect(base).toBeGreaterThan(2 * 1500);
+    expect(sommet - base).toBeLessThanOrEqual(2000);
+    // Translucide : aucune bouffée n'est opaque.
+    expect(Math.max(...bouffees.map((b) => b.couleur[3]))).toBeLessThan(160);
+    expect(bouffees.every((b) => b.position[2] >= base && b.position[2] <= sommet)).toBe(true);
+    // Triées du bas vers le haut ; le haut est plus clair que le bas.
+    const z = bouffees.map((b) => b.position[2]);
+    expect(z).toEqual([...z].sort((a, b) => a - b));
+    expect(bouffees[bouffees.length - 1]?.couleur[0] ?? 0).toBeGreaterThan(
+      bouffees[0]?.couleur[0] ?? 0,
+    );
+  });
+
+  it('un éclair part du nuage, descend au sol et éclaire les bouffées proches de son départ', () => {
+    const flashs = Array.from({ length: 400 }, (_, k) => eclair(cellule, 2, k * 0.05));
+    const visibles = flashs.filter((e) => e !== null);
+    expect(visibles.length).toBeGreaterThan(0);
+    expect(visibles.length).toBeLessThan(flashs.length * 0.35);
+    // Points de départ différents d'un flash à l'autre.
+    expect(new Set(visibles.map((e) => e.origine.join())).size).toBeGreaterThan(1);
+    const e = visibles.find((x) => x.intensite === 1) as Eclair;
+    const { base, sommet } = altitudesNuage(cellule, 2);
+    expect(e.origine[2]).toBeGreaterThanOrEqual(base);
+    expect(e.origine[2]).toBeLessThanOrEqual(sommet);
+    const tronc = e.chemins[0] ?? [];
+    expect(tronc[0]).toEqual(e.origine);
+    expect(tronc[tronc.length - 1]?.[2]).toBe(0);
+    expect(e.chemins.length).toBe(3); // tronc + deux ramifications
+
+    const proche: Bouffee = { position: e.origine, tailleM: 5000, couleur: [70, 70, 90, 230] };
+    const loin: Bouffee = { ...proche, position: [e.origine[0] + 0.5, e.origine[1], e.origine[2]] };
+    expect(eclairerBouffee(proche, e, 12)[0]).toBeGreaterThan(200);
+    expect(eclairerBouffee(loin, e, 12)[0]).toBe(70);
+    expect(eclairerBouffee(proche, null, 12)).toEqual([70, 70, 90, 230]);
+  });
+
+  it('la pluie : traits courts sous le nuage, qui s’effacent en tombant', () => {
+    const { base } = altitudesNuage(cellule, 2);
+    const a = pluie(cellule, 2, { u: 0, v: 0 }, 0);
+    const b = pluie(cellule, 2, { u: 0, v: 0 }, 0.3);
+    expect(a.length).toBe(b.length);
+    expect(a.every((g) => g.source[2] <= base && g.source[2] > base * 0.5)).toBe(true);
+    expect(a.every((g) => g.source[2] - g.cible[2] < 500)).toBe(true);
+    expect(b[0]?.source[2]).not.toBe(a[0]?.source[2]);
+    // Plus la goutte est descendue, plus elle est effacée.
+    const basses = a.filter((g) => g.source[2] < base * 0.65);
+    const hautes = a.filter((g) => g.source[2] > base * 0.85 && g.source[2] < base * 0.9);
+    const moyenne = (l: typeof a) => l.reduce((s, g) => s + g.opacite, 0) / l.length;
+    expect(moyenne(basses)).toBeLessThan(moyenne(hautes));
+  });
+});
+
+describe('heure par défaut', () => {
+  it('premier instant à venir, sinon le premier', () => {
+    const g = grille({});
+    expect(indiceMaintenant(g, new Date('2026-12-11T10:30:00'))).toBe(1);
+    expect(indiceMaintenant(g, new Date('2026-12-11T20:00:00'))).toBe(0);
+  });
+});
