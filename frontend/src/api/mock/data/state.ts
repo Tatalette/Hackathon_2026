@@ -66,3 +66,22 @@ export function mockTimelineRange() {
   const span = ({ debut, fin, pas }: MockSerie) => ({ debut, fin, pas });
   return { histo: span(MOCK_REFERENCE.histo), prev: span(MOCK_REFERENCE.prev) };
 }
+
+/**
+ * Réponse de `GET /timeline/consignations` : jours touchés par une consignation. Comme pour l'état
+ * (H4), seule la prévision a des événements planifiés ; l'historique n'a que des indisponibilités.
+ */
+export function mockJoursConsignes(): { jours: string[] } {
+  const jours = new Set<string>();
+  for (const episodes of Object.values(MOCK_REFERENCE.prev.indisponibilites)) {
+    for (const [debut, fin] of episodes) {
+      const dernier = fin.slice(0, 10);
+      for (let t = Date.parse(`${debut.slice(0, 10)}T00:00:00Z`); ; t += 86_400_000) {
+        const jour = new Date(t).toISOString().slice(0, 10);
+        jours.add(jour);
+        if (jour >= dernier) break;
+      }
+    }
+  }
+  return { jours: [...jours].sort() };
+}

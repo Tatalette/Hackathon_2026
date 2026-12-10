@@ -50,6 +50,16 @@ export function useNetwork() {
   });
 }
 
+/** Jours (AAAA-MM-JJ) avec au moins une consignation : en rouge dans le choix du jour. */
+export function useJoursConsignes() {
+  return useQuery({
+    queryKey: ['timeline', 'consignations'],
+    queryFn: ({ signal }) => api.getJoursConsignes(signal),
+    staleTime: Infinity,
+    select: (d) => new Set(d.jours),
+  });
+}
+
 export function useTimelineRange() {
   return useQuery({
     queryKey: queryKeys.timelineRange,

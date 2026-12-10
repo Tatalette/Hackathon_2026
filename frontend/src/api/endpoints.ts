@@ -31,6 +31,8 @@ export const api = {
     }),
   getTimelineRange: (signal?: AbortSignal) =>
     apiRequest<TimelineRange>('/timeline/range', { signal }),
+  getJoursConsignes: (signal?: AbortSignal) =>
+    apiRequest<{ jours: string[] }>('/timeline/consignations', { signal }),
   getMeteoGrille: (source: SourceMeteo, variables: string[], signal?: AbortSignal) =>
     apiRequest<MeteoGrille>(
       `/meteo/grille?source=${source}&variables=${encodeURIComponent(variables.join(','))}`,

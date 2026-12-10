@@ -175,6 +175,19 @@ class ServiceReseau:
         return {"evenements": [{**e, "coherent": bool(e["coherent"])} for e in evs],
                 "chevauchements": chevauchements}
 
+    def jours_consignes(self) -> list[str]:
+        """Jours (AAAA-MM-JJ) touchés par une consignation : événement planifié ou consignation saisie
+        à la main. Les indisponibilités fortuites de la série (sans événement) n'en sont pas (H4)."""
+        periodes = [(e["debut"], e["fin"]) for e in self.repo.evenements()]
+        periodes += self.repo.periodes_consignations_manuelles()
+        jours: set[str] = set()
+        for debut, fin in periodes:
+            jour, dernier = datetime.fromisoformat(debut).date(), datetime.fromisoformat(fin).date()
+            while jour <= dernier:
+                jours.add(jour.isoformat())
+                jour += timedelta(days=1)
+        return sorted(jours)
+
     def risques(self, source: str) -> list[dict[str, Any]]:
         """Frise des risques sur toute une année : un point par segment homogène.
 

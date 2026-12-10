@@ -12,6 +12,7 @@ import {
   yearSpan,
   yearsOf,
 } from '../../utils/time';
+import { useJoursConsignes } from '../../api/queries';
 import { Icon } from './icons';
 import { useMenu } from './useMenu';
 
@@ -260,6 +261,8 @@ function DayMenu({ value, periods, onPick }: PartProps) {
   const { open, setOpen, ref } = useMenu();
   const listRef = useRef<HTMLDivElement>(null);
   const { year, month, day } = partsOf(value);
+  // Jours avec au moins une consignation (travaux planifiés ou saisis) : en rouge.
+  const consignes = useJoursConsignes().data;
 
   useLayoutEffect(() => {
     if (open) listRef.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus();
@@ -278,13 +281,15 @@ function DayMenu({ value, periods, onPick }: PartProps) {
           {Array.from({ length: daysInMonth(year, month) }, (_, i) => {
             const ms = withParts(value, { day: i + 1 });
             const weekday = new Date(ms).getUTCDay();
+            const consigne = consignes?.has(new Date(ms).toISOString().slice(0, 10)) ?? false;
             return (
               <button
                 key={i}
                 type="button"
-                className={`chip${weekday === 0 || weekday === 6 ? ' chip--weekend' : ''}`}
+                className={`chip${weekday === 0 || weekday === 6 ? ' chip--weekend' : ''}${consigne ? ' chip--consigne' : ''}`}
                 aria-pressed={i + 1 === day}
-                aria-label={formatShortDate(ms)}
+                aria-label={`${formatShortDate(ms)}${consigne ? ', consignation' : ''}`}
+                title={consigne ? 'Au moins une ligne consignée ce jour-là' : undefined}
                 disabled={!covered(ms, periods)}
                 onClick={() => {
                   onPick(ms);
