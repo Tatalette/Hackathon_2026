@@ -354,6 +354,51 @@ body,
   font-variant-numeric: tabular-nums;
 }
 
+/* Heure avec ses flèches ‹ 12:00 ›. */
+.hour-select {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  align-self: center;
+}
+
+.hour-select__arrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition:
+    background 0.12s ease,
+    color 0.12s ease;
+}
+
+.hour-select__arrow svg {
+  width: 14px;
+  height: 14px;
+}
+
+.hour-select__arrow:hover:not(:disabled) {
+  background: var(--tl-accent-soft);
+  color: var(--tl-accent);
+}
+
+.hour-select__arrow:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+.hour-select__arrow:focus-visible {
+  outline: 2px solid var(--tl-accent);
+  outline-offset: 1px;
+}
+
 /* Boutons segmentés (série, zoom). */
 .timeline .segmented {
   display: inline-flex;
@@ -1773,4 +1818,56 @@ body,
     opacity: 0;
     transform: translateY(6px);
   }
+}
+
+/* Bouton « Aujourd'hui ». */
+.timeline__today {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  background: #fff;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    border-color 0.12s ease,
+    background 0.12s ease,
+    color 0.12s ease;
+}
+
+.timeline__today svg {
+  width: 14px;
+  height: 14px;
+  color: var(--tl-accent);
+}
+
+.timeline__today:hover {
+  border-color: var(--tl-accent);
+  background: var(--tl-accent-soft);
+  color: var(--tl-accent);
+}
+
+.timeline__today[aria-pressed='true'] {
+  border-color: var(--tl-accent);
+  color: var(--tl-accent);
+}
+
+.timeline__today:focus-visible {
+  outline: 2px solid var(--tl-accent);
+  outline-offset: 1px;
+}
+
+/* Pendant un glisser, le curseur du slider des mois suit le pointeur sans retard. */
+.month-slider--dragging .month-slider__thumb {
+  transition: transform 0.12s ease;
+}
+
+.month-slider--dragging .month-slider__track {
+  cursor: grabbing;
 }

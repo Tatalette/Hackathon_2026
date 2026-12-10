@@ -21,6 +21,7 @@ import {
   clampToPeriods,
   yearsOf,
   moveMark,
+  presentIn,
 } from './time';
 
 const RANGE: TimelineRange = {
@@ -204,5 +205,25 @@ describe('timelapse : entrée et sortie', () => {
       '2025-03-02T00:00:00',
     );
     expect(moveMark(marks, 'end', parseIso('2026-06-01T00:00:00'), period).end).toBe(period.end);
+  });
+});
+
+describe("bouton « Aujourd'hui »", () => {
+  const histo = { start: parseIso('2025-01-01T00:00:00'), end: parseIso('2025-12-31T23:00:00') };
+  const prev = { start: parseIso('2027-01-01T00:00:00'), end: parseIso('2027-12-31T23:00:00') };
+
+  it('garde la date réelle (à l’heure près) quand elle est couverte', () => {
+    expect(toIso(presentIn(parseIso('2025-06-10T14:35:00'), [histo, prev]))).toBe(
+      '2025-06-10T14:00:00',
+    );
+  });
+
+  it("sinon prend le même jour dans l'année la plus proche, l'historique à égalité", () => {
+    expect(toIso(presentIn(parseIso('2026-12-10T09:20:00'), [histo, prev]))).toBe(
+      '2025-12-10T09:00:00',
+    );
+    expect(toIso(presentIn(parseIso('2028-03-05T09:00:00'), [histo, prev]))).toBe(
+      '2027-03-05T09:00:00',
+    );
   });
 });
