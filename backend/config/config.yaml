@@ -63,11 +63,11 @@ network:
 states:
   mapping: {1: disponible, 0: indisponible}
   ui:
-    disponible: {label: "En service", color: "#2e9e44"}
-    consigne: {label: "Consignée (travaux)", color: "#8a8a8a"}
-    indisponible: {label: "Indisponible (fortuit)", color: "#b5651d"}
-    special: {label: "État spécial (dégradé, annotation)", color: "#c9a227"}
-    fictif: {label: "Consignation simulée", color: "#6c3fc4"}
+    disponible: {label: "En service", color: "#FFD700"}
+    consigne: {label: "Consignée (travaux)", color: "#B0B0B0"}
+    indisponible: {label: "Indisponible (fortuit)", color: "#FF4444"}
+    special: {label: "État spécial (dégradé, annotation)", color: "#FF8C00"}
+    fictif: {label: "Consignation simulée", color: "#DA70D6"}
 
 # Statut d'alimentation des postes (légende du front)
 postes:

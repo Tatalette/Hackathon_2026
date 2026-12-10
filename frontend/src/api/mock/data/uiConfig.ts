@@ -3,11 +3,11 @@ import type { UiConfig } from '../../../types/api';
 /** Réplique de ce que renverra `GET /config/ui` (le backend lit ces valeurs dans config.yaml). */
 export const MOCK_UI_CONFIG: UiConfig = {
   states: {
-    disponible: { label: 'Disponible', color: '#2e7d32' },
-    consigne: { label: 'Consignée', color: '#f9a825' },
-    indisponible: { label: 'Indisponible', color: '#c62828' },
-    special: { label: 'État spécial', color: '#6a1b9a' },
-    fictif: { label: 'Consignation simulée', color: '#6c3fc4' },
+    disponible: { label: 'Disponible', color: '#FFD700' },
+    consigne: { label: 'Consignée', color: '#B0B0B0' },
+    indisponible: { label: 'Indisponible', color: '#FF4444' },
+    special: { label: 'État spécial', color: '#FF8C00' },
+    fictif: { label: 'Consignation simulée', color: '#DA70D6' },
   },
   poste_status: {
     alimente: { label: 'Alimenté', color: '#1565c0' },
