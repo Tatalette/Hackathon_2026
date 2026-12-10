@@ -11,6 +11,7 @@ import {
   DAY_MS,
   HOUR_MS,
   WEEK_MS,
+  type Mark,
   type Span,
   type Tick,
   type TimelineZoom,
@@ -18,6 +19,7 @@ import {
   clamp,
   formatHour,
   formatShortDate,
+  moveMark,
   roundHour,
 } from '../../utils/time';
 
@@ -30,9 +32,12 @@ interface RulerProps {
   value: number;
   onChange: (ms: number) => void;
   onTogglePlay: () => void;
-  /** Prévient le parent du début et de la fin d'un glisser (la fenêtre suit alors au plus près). */
-  onDragChange: (dragging: boolean) => void;
+  /** Points d'entrée et de sortie du timelapse. */
+  marks: Span;
+  onMarksChange: (marks: Span) => void;
 }
+
+const MARK_LABELS: Record<Mark, string> = { start: 'Entrée', end: 'Sortie' };
 
 /** Pourcentage horizontal d'une date dans la fenêtre. */
 function pct(ms: number, win: Span): number {
@@ -106,7 +111,8 @@ const WHEEL_BURST_MS = 250;
  * Règle graduée cliquable et déplaçable, accessible au clavier (rôle ARIA `slider`) :
  * ← → une heure, Maj + ← → un jour, Pg préc. / Pg suiv. une semaine, Début / Fin,
  * Espace pour lancer ou arrêter la lecture. La molette fait défiler le temps en continu.
- * Pendant un glisser, dépasser un bord de la règle fait défiler la fenêtre (zooms Mois et Semaine).
+ * I et O placent l'entrée et la sortie du timelapse sur la date courante ; les deux drapeaux
+ * se déplacent aussi à la souris (au jour près).
  */
 export function Ruler({
   win,
@@ -115,7 +121,8 @@ export function Ruler({
   value,
   onChange,
   onTogglePlay,
-  onDragChange,
+  marks,
+  onMarksChange,
 }: RulerProps) {
   const ref = useRef<HTMLDivElement>(null);
   const draggingRef = useRef(false);
@@ -123,6 +130,11 @@ export function Ruler({
   const [hover, setHover] = useState<number | null>(null);
   /** Molette : distance accumulée (ms) et dernière date émise, pour enchaîner sans à-coups. */
   const wheel = useRef({ acc: 0, target: 0, at: 0 });
+  /** Derniers points connus, lus pendant un glisser de drapeau (avant le nouveau rendu). */
+  const marksRef = useRef(marks);
+  useLayoutEffect(() => {
+    marksRef.current = marks;
+  }, [marks]);
   const ticks = useMemo(() => buildTicks(win, zoom), [win, zoom]);
   // Largeur de la règle (la fenêtre de la timeline est redimensionnable).
   const [widthPx, setWidthPx] = useState(0);
@@ -153,7 +165,6 @@ export function Ruler({
   const setDrag = (on: boolean) => {
     draggingRef.current = on;
     setDragging(on);
-    onDragChange(on);
   };
 
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
@@ -187,7 +198,11 @@ export function Ruler({
     if (e.key in steps) next = value + (steps[e.key] ?? 0);
     else if (e.key === 'Home') next = period.start;
     else if (e.key === 'End') next = period.end;
-    else if (e.key === ' ') {
+    else if (e.key === 'i' || e.key === 'o') {
+      e.preventDefault();
+      onMarksChange(moveMark(marks, e.key === 'i' ? 'start' : 'end', value, period));
+      return;
+    } else if (e.key === ' ') {
       e.preventDefault();
       onTogglePlay();
       return;
@@ -220,6 +235,27 @@ export function Ruler({
     onChange(w.target);
   };
 
+  /** Glisser d'un drapeau : la date est arrondie au jour. */
+  const onMarkPointerDown = (which: Mark) => (e: PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    const target = e.currentTarget;
+    target.setPointerCapture(e.pointerId);
+    setHover(null);
+    const move = (ev: globalThis.PointerEvent) => {
+      const t = Math.round(msAt(ev.clientX, false) / DAY_MS) * DAY_MS;
+      onMarksChange(moveMark(marksRef.current, which, t, period));
+    };
+    const up = () => {
+      target.removeEventListener('pointermove', move);
+      target.removeEventListener('pointerup', up);
+      target.removeEventListener('pointercancel', up);
+    };
+    target.addEventListener('pointermove', move);
+    target.addEventListener('pointerup', up);
+    target.addEventListener('pointercancel', up);
+  };
+
   const valuePct = clamp(pct(value, win), 0, 100);
   const valueText = `${formatShortDate(value)} à ${formatHour(value)}`;
 
@@ -242,8 +278,21 @@ export function Ruler({
       onKeyDown={onKeyDown}
       onWheel={onWheel}
     >
+      <div
+        className="ruler__band"
+        style={{
+          left: `${pct(marks.start, win)}%`,
+          width: `${pct(marks.end, win) - pct(marks.start, win)}%`,
+        }}
+      />
       <div className="ruler__track">
-        <div className="ruler__fill" style={{ width: `${valuePct}%` }} />
+        <div
+          className="ruler__range"
+          style={{
+            left: `${pct(marks.start, win)}%`,
+            width: `${pct(marks.end, win) - pct(marks.start, win)}%`,
+          }}
+        />
       </div>
 
       {ticks.map((t) => {
@@ -266,6 +315,20 @@ export function Ruler({
           </span>
         </div>
       )}
+
+      {(['start', 'end'] as const).map((which) => (
+        <div
+          key={which}
+          className={`ruler__mark ruler__mark--${which}`}
+          style={{ left: `${pct(marks[which], win)}%` }}
+          onPointerDown={onMarkPointerDown(which)}
+          onPointerMove={(e) => e.stopPropagation()}
+          title={`${MARK_LABELS[which]} : ${formatShortDate(marks[which])} (glisser pour déplacer, touche ${which === 'start' ? 'I' : 'O'})`}
+          aria-hidden="true"
+        >
+          <span className="ruler__flag">{which === 'start' ? 'E' : 'S'}</span>
+        </div>
+      ))}
 
       <div className="ruler__thumb" style={{ left: `${valuePct}%` }}>
         <span className="ruler__knob" />

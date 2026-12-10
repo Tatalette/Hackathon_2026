@@ -254,3 +254,90 @@ export function fromInputValue(value: string): number | null {
   const ms = parseIso(`${value.slice(0, 16)}:00`);
   return Number.isNaN(ms) ? null : floorHour(ms);
 }
+
+/* ------------------------------------------------------------------ */
+/* Sélecteur de date (mois / jour / heure)                             */
+/* ------------------------------------------------------------------ */
+
+/** Libellés courts des mois, de janvier à décembre. */
+export const MONTH_LABELS = Array.from({ length: 12 }, (_, m) =>
+  monthFmt.format(Date.UTC(2025, m, 1)).replace('.', ''),
+);
+
+/** Initiale du jour de la semaine (L, M, M, J, V, S, D). */
+const weekdayFmt = new Intl.DateTimeFormat('fr-FR', { weekday: 'narrow', timeZone: 'UTC' });
+export function weekdayInitial(ms: number): string {
+  return weekdayFmt.format(ms).toUpperCase();
+}
+
+export function daysInMonth(year: number, month: number): number {
+  return new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+}
+
+export interface DateParts {
+  year: number;
+  /** 0 = janvier */
+  month: number;
+  day: number;
+  hour: number;
+}
+
+export function partsOf(ms: number): DateParts {
+  const d = new Date(ms);
+  return {
+    year: d.getUTCFullYear(),
+    month: d.getUTCMonth(),
+    day: d.getUTCDate(),
+    hour: d.getUTCHours(),
+  };
+}
+
+/**
+ * Remplace une partie de la date en gardant les autres : passer du 31 janvier à février
+ * donne le 28 (ou 29) février, à la même heure.
+ */
+export function withParts(ms: number, change: Partial<DateParts>): number {
+  const p = { ...partsOf(ms), ...change };
+  const day = Math.min(p.day, daysInMonth(p.year, p.month));
+  return Date.UTC(p.year, p.month, day, p.hour);
+}
+
+/** Ramène une date dans la période couverte la plus proche (inchangée si déjà couverte). */
+export function clampToPeriods(ms: number, periods: readonly Span[]): number {
+  let best = ms;
+  let bestGap = Infinity;
+  for (const p of periods) {
+    const c = clamp(ms, p.start, p.end);
+    const gap = Math.abs(c - ms);
+    if (gap < bestGap) {
+      best = c;
+      bestGap = gap;
+    }
+  }
+  return best;
+}
+
+/** Années touchées par au moins une période, triées. */
+export function yearsOf(periods: readonly Span[]): number[] {
+  const years = new Set<number>();
+  for (const p of periods) {
+    for (let y = partsOf(p.start).year; y <= partsOf(p.end).year; y++) years.add(y);
+  }
+  return [...years].sort((a, b) => a - b);
+}
+
+/** Début (inclus) et fin (exclue) d'une année civile UTC. */
+export function yearSpan(year: number): Span {
+  return { start: Date.UTC(year, 0, 1), end: Date.UTC(year + 1, 0, 1) };
+}
+
+/** Point d'entrée ou de sortie d'un timelapse. */
+export type Mark = 'start' | 'end';
+
+/** Place un point d'entrée ou de sortie dans la période, en gardant au moins un jour d'écart. */
+export function moveMark(marks: Span, which: Mark, ms: number, period: Span): Span {
+  if (which === 'start') {
+    return { ...marks, start: clamp(ms, period.start, Math.max(period.start, marks.end - DAY_MS)) };
+  }
+  return { ...marks, end: clamp(ms, Math.min(period.end, marks.start + DAY_MS), period.end) };
+}
