@@ -37,11 +37,17 @@ const yearOf = (ms: number) => new Date(ms).getUTCFullYear();
 
 /** Pas de la lecture et des boutons Précédent / Suivant. */
 type PlayStep = 'heure' | 'jour';
-/** `intervalMs` : cadence de la lecture ; plus lente jour par jour, pour suivre les changements. */
+/** `intervalMs` : cadence de la lecture en x1, 1,5 s entre deux pas pour suivre les changements. */
 const PLAY_STEPS: Record<PlayStep, { ms: number; intervalMs: number; label: string }> = {
-  heure: { ms: HOUR_MS, intervalMs: 350, label: 'Heure par heure' },
-  jour: { ms: DAY_MS, intervalMs: 700, label: 'Jour par jour' },
+  heure: { ms: HOUR_MS, intervalMs: 1500, label: 'Heure par heure' },
+  jour: { ms: DAY_MS, intervalMs: 1500, label: 'Jour par jour' },
 };
+
+/** Vitesses de lecture : l'intervalle entre deux pas est divisé d'autant. */
+const VITESSES = [1, 2, 3] as const;
+type Vitesse = (typeof VITESSES)[number];
+const vitesseSuivante = (v: Vitesse): Vitesse =>
+  VITESSES[(VITESSES.indexOf(v) + 1) % VITESSES.length] ?? 1;
 
 const nightAt = (ms: number) => corseNight(ms).night;
 
@@ -68,6 +74,7 @@ export function Timeline({ range, config, state, fetching, error, names }: Timel
   /** Heure de référence du bouton « Aujourd'hui », relue à chaque clic. */
   const [today, setToday] = useState(() => Date.now());
   const [playStep, setPlayStep] = useState<PlayStep>('heure');
+  const [vitesse, setVitesse] = useState<Vitesse>(1);
   const rootRef = useRef<HTMLElement>(null);
   const dayNight = useUiStore((s) => s.dayNight);
   const setDayNight = useUiStore((s) => s.setDayNight);
@@ -101,7 +108,7 @@ export function Timeline({ range, config, state, fetching, error, names }: Timel
 
   // Lecture automatique, arrêtée en fin de période.
   const stepMs = PLAY_STEPS[playStep].ms;
-  const intervalMs = PLAY_STEPS[playStep].intervalMs;
+  const intervalMs = PLAY_STEPS[playStep].intervalMs / vitesse;
   useEffect(() => {
     if (!playing) return;
     const id = setInterval(() => {
@@ -236,7 +243,22 @@ export function Timeline({ range, config, state, fetching, error, names }: Timel
           label={playStep === 'heure' ? 'Heure suivante' : 'Jour suivant'}
           disabled={ms >= period.end}
           onClick={() => step(stepMs)}
+          colle
         />
+        <div className="bar-button">
+          <button
+            type="button"
+            className="bar-button__round bar-button__round--vitesse"
+            aria-label={`Vitesse de lecture x${vitesse} : passer à x${vitesseSuivante(vitesse)}`}
+            title={`Vitesse de lecture x${vitesse} (cliquer pour x${vitesseSuivante(vitesse)})`}
+            onClick={() => setVitesse(vitesseSuivante)}
+          >
+            x{vitesse}
+          </button>
+          <span className="bar-button__caption" aria-hidden="true">
+            Vitesse
+          </span>
+        </div>
       </div>
 
       {error !== null && error !== undefined && (
@@ -281,12 +303,14 @@ interface BarButtonProps {
   label: string;
   onClick: () => void;
   disabled?: boolean;
+  /** Collé à l'élément de gauche (Suivant, juste après la règle des heures). */
+  colle?: boolean;
 }
 
 /** Bouton rond de la barre, avec sa légende dessous. */
-function BarButton({ icon, caption, label, onClick, disabled }: BarButtonProps) {
+function BarButton({ icon, caption, label, onClick, disabled, colle }: BarButtonProps) {
   return (
-    <div className="bar-button">
+    <div className={`bar-button${colle ? ' bar-button--colle' : ''}`}>
       <button
         type="button"
         className={`bar-button__round${icon === 'play' || icon === 'pause' ? ' bar-button__round--play' : ''}`}

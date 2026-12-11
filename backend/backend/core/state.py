@@ -18,11 +18,13 @@ def etat_reseau(
     mapping: dict[int, str],
     fictifs: list[Element] = (),
     manuels: list[Element] = (),
+    sans_evenement: str = "indisponible",
 ) -> tuple[EtatReseau, list[Element]]:
     """Renvoie l'état de chaque ligne et la liste des éléments indisponibles à analyser.
 
     * valeur « indisponible » couverte par un événement -> ``consigne`` (origine ``evenement``) ;
-    * valeur « indisponible » sans événement -> ``indisponible`` (origine ``serie``) ;
+    * valeur « indisponible » sans événement -> ``sans_evenement`` (origine ``serie``) :
+      ``consigne`` (travaux, réglage ``states.serie_sans_evenement``) ou ``indisponible`` (fortuit) ;
     * consignation enregistrée dans la table consignation_manuelle -> ``consigne`` (origine ``manuel``) ;
     * consignation simulée par l'utilisateur dans l'interface -> ``fictif``.
     """
@@ -35,7 +37,7 @@ def etat_reseau(
             if ligne_id in lignes_en_evenement:
                 etat_ligne = EtatLigne(ligne_id, "consigne", "evenement")
             else:
-                etat_ligne = EtatLigne(ligne_id, etat, "serie")
+                etat_ligne = EtatLigne(ligne_id, sans_evenement if etat == "indisponible" else etat, "serie")
             indisponibles.append(Element(TypeElement.LIGNE, ligne_id))
         elif ligne_id in lignes_manuelles:
             etat_ligne = EtatLigne(ligne_id, "consigne", "manuel")

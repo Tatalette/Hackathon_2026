@@ -63,6 +63,10 @@ network:
 # H4 : interprétation des valeurs de disponibilité et libellés/couleurs des états
 states:
   mapping: {1: disponible, 0: indisponible}
+  # Indisponibilité de la série sans événement du planning (H4) : « consigne » ou « indisponible ».
+  # L'historique n'a pas de planning, mais ses indisponibilités sont des travaux (périodes de 23 h à
+  # 341 h, comme les événements de la prévision ; aucune coupure courte) : elles sont consignées.
+  serie_sans_evenement: consigne
   ui:
     disponible: {label: "En service", color: "#FFD700"}
     consigne: {label: "Consignée (travaux)", color: "#B0B0B0"}

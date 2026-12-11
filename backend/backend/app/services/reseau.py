@@ -28,6 +28,11 @@ class ServiceReseau:
     def mapping(self) -> dict[int, str]:
         return {int(k): v for k, v in self.cfg["states"]["mapping"].items()}
 
+    @property
+    def sans_evenement(self) -> str:
+        """État d'une indisponibilité de la série qu'aucun événement ne couvre (H4)."""
+        return self.cfg["states"].get("serie_sans_evenement", "indisponible")
+
     # --- Dates ---------------------------------------------------------------
     def source_pour(self, date: datetime) -> str:
         """histo / prev selon l'année (H14). Toute autre date est refusée.
@@ -96,7 +101,7 @@ class ServiceReseau:
                    if e.id in self.repo.reseau.lignes or e.id in self.repo.reseau.postes]
         return etat_reseau(self.repo.reseau, date, source, self.repo.dispo_a(source, date),
                            self.repo.lignes_en_evenement(date), self.repo.transits_a(date), self.mapping,
-                           list(fictifs), manuels)
+                           list(fictifs), manuels, self.sans_evenement)
 
     def analyser(self, date: datetime, indisponibles: list[Element], avec_chemins: bool = True) -> AnalyseN1:
         return analyse_n1(self.repo.reseau, indisponibles,
@@ -179,8 +184,13 @@ class ServiceReseau:
                 "chevauchements": chevauchements}
 
     def jours_consignes(self) -> list[str]:
-        """Jours (AAAA-MM-JJ) touchés par une consignation : événement planifié ou consignation saisie
-        à la main. Les indisponibilités fortuites de la série (sans événement) n'en sont pas (H4)."""
+        """Jours (AAAA-MM-JJ) touchés par une consignation : événement planifié, consignation saisie
+        à la main, et indisponibilité de la série sans événement si elle est consignée (H4)."""
+        if self.sans_evenement == "consigne":
+            return sorted({*self._jours_consignes_planifies(), *self.jours_indisponibles()})
+        return self._jours_consignes_planifies()
+
+    def _jours_consignes_planifies(self) -> list[str]:
         periodes = [(e["debut"], e["fin"]) for e in self.repo.evenements()]
         periodes += self.repo.periodes_consignations_manuelles()
         jours: set[str] = set()

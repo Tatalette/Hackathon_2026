@@ -20,7 +20,8 @@ bibliothèque standard : il est testable et réutilisable hors API.
 
 1. Les éléments indisponibles à l'instant t viennent des séries horaires (`dispo`), complétées par
    les consignations fictives de l'utilisateur. Une indisponibilité couverte par un événement est
-   affichée « consignée », sinon « indisponible » (H4).
+   affichée « consignée » ; sans événement, selon `states.serie_sans_evenement` : « consignée »
+   (réglage par défaut, l'historique n'ayant pas de planning) ou « indisponible » (H4).
 2. Graphe `nx.MultiGraph` des lignes en service : les circuits `_A`/`_B` sont deux arêtes, la perte
    d'un seul ne coupe pas la liaison. Un jeu de barres ouvre toutes les lignes du poste (H12).
 3. Un poste est alimenté s'il est relié à un poste source (`network.source_stations`, H1).

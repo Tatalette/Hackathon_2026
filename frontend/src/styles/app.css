@@ -1576,6 +1576,11 @@ fieldset.panel > legend.panel__title ~ * {
   width: 64px;
 }
 
+/* Suivant, collé à la règle des heures : annule l'écart de la barre. */
+.bar-button--colle {
+  margin-left: -14px;
+}
+
 .bar-button__round {
   display: grid;
   place-items: center;
@@ -1616,6 +1621,12 @@ fieldset.panel > legend.panel__title ~ * {
   border-color: var(--tl-accent);
   background: var(--tl-accent);
   color: #fff;
+}
+
+/* Vitesse de lecture (x1, x2, x3) : texte à la place de l'icône. */
+.bar-button__round--vitesse {
+  font-size: 13px;
+  font-weight: 700;
 }
 
 .bar-button__round--play:hover:not(:disabled) {
