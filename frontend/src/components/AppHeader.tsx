@@ -13,7 +13,7 @@ interface AppHeaderProps {
   simulation: boolean;
   /** Entrée / sortie du mode simulation ; absent tant que le réseau n'est pas chargé. */
   onSimulation?: () => void;
-  /** Export CSV de la simulation ; fourni seulement en mode simulation. */
+  /** Export CSV : réseau simulé en simulation, réseau réel sinon ; absent avant le chargement. */
   onExporter?: () => void;
 }
 
@@ -45,8 +45,12 @@ export function AppHeader({
           <button
             type="button"
             className="oeil oeil--texte"
-            aria-label="Exporter la simulation (CSV)"
-            title="Exporter les postes, lignes et groupes électrogènes de la simulation (CSV)"
+            aria-label={simulation ? 'Exporter la simulation (CSV)' : 'Exporter le réseau (CSV)'}
+            title={
+              simulation
+                ? 'Exporter les postes, lignes et groupes électrogènes de la simulation (CSV)'
+                : 'Exporter les postes, lignes et groupes électrogènes du réseau, avec leur état à la date affichée (CSV)'
+            }
             onClick={onExporter}
           >
             <Telechargement />

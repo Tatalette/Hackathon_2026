@@ -289,15 +289,23 @@ export function App() {
   }, [network.data, realNames, groupesReels]);
 
   // Export CSV du réseau simulé (postes, lignes, alimentation recalculée).
-  const exporterSimulation = useCallback(() => {
-    const reseau = useSimulationStore.getState().reseau;
+  // Export CSV : le réseau simulé en simulation, sinon le réseau réel avec son état à la date
+  // de la timeline (même format de fichier).
+  const exporterCsv = useCallback(() => {
+    const sim = useSimulationStore.getState();
+    const reseau = sim.active
+      ? sim.reseau
+      : network.data
+        ? fromNetwork(network.data, realNames, groupesReels ?? [])
+        : null;
     if (!reseau) return;
     // BOM : Excel lit alors correctement les accents.
     const csv = new Blob(['\uFEFF', simulationCsv(reseau, stateData)], {
       type: 'text/csv;charset=utf-8',
     });
-    telecharger(csv, `simulation-reseau_${horodatage(stateData?.datetime)}.csv`);
-  }, [stateData]);
+    const nom = sim.active ? 'simulation-reseau' : 'reseau';
+    telecharger(csv, `${nom}_${horodatage(stateData?.datetime)}.csv`);
+  }, [stateData, network.data, realNames, groupesReels]);
 
   // Groupes électrogènes fictifs près des postes non alimentés ou à risque N-1.
   const genererGroupes = useCallback(() => {
@@ -553,7 +561,7 @@ export function App() {
         offlineMap={offline ?? false}
         simulation={simActive}
         onSimulation={basculerSimulation}
-        onExporter={simActive ? exporterSimulation : undefined}
+        onExporter={network.data ? exporterCsv : undefined}
       />
       <main
         className="map-area"
