@@ -148,7 +148,7 @@ const OPTIMAL =
 const ENDROIT_POSTE = / (optim\w*|ideal\w*|meilleur\w*) .{0,60}(poste|postes|sous.station\w*) /;
 const SIM_AJOUTER_GROUPE = / (r?ajout\w*|cre\w*|place\w*|met\w*|genere\w*) .{0,30}(group\w*|generateur\w*|electrog\w*|secours\w*|diesel\w*) /;
 const SIM_AJOUTER_LIGNE = / (r?ajout\w*|cre\w*|trace\w*|reli\w*|connect\w*|constru\w*|lie[rsz]?) .{0,30}(ligne\w*|cable\w*|liaison\w*|lien\w*|poste\w*) /;
-const SIM_RELIER = / (reli\w*|connect\w*|lie[rsz]?|rattach\w*|branch\w*) .{0,40}(a |au |aux |vers |poste|corte|ajaccio|bastia|calvi|porto|boni\w*|propri\w*|sart\w*|ghiso\w*|ile.rousse) /;
+const SIM_RELIER = / (reli\w*|connect\w*|lie[rsz]?|rattach\w*|branch\w*) .{0,50}(a|au|aux|vers|avec|poste\w*|ligne\w*) /;
 const SIM_REINITIALISER = / (reinitiali\w*|reset\w*|recommenc\w*|efface\w*|vide\w*) .{0,20}(simul\w*) /;
 
 export function detecterSimulation(question: string): ActionSimulation | null {
