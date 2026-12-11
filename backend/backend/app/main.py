@@ -18,10 +18,24 @@ from ..data.communes import CommunesRepository
 from ..data.db import connecter, ouvrir_lecture_config
 from ..data.repository import Repository
 from ..data.simulation_repo import SimulationRepository
-from .api import alertes, bt, communes, courant, instantanes, meteo, network, reports, scenarios, simulation, timeline
+from .api import (
+    alertes,
+    bt,
+    communes,
+    comparaison,
+    courant,
+    instantanes,
+    meteo,
+    network,
+    reports,
+    scenarios,
+    simulation,
+    timeline,
+)
 from .deps import verifier_cle
 from .errors import installer_gestionnaires
 from .services.circulation import ServiceCirculation
+from .services.comparaison import ServiceComparaison
 from .services.hta import ServiceHTA
 from .services.impact_meteo import ServiceImpactMeteo
 from .services.instantanes import ServiceInstantanes
@@ -63,6 +77,7 @@ def creer_app(cfg: dict[str, Any] | None = None) -> FastAPI:
     base_simulation = chemin(cfg["paths"]["database_simulation"])
     depot_simulation = SimulationRepository(lambda: connecter(base_simulation))  # seule base en écriture
     app.state.depot_simulation = depot_simulation
+    app.state.comparaison = ServiceComparaison(app.state.service, cfg, depot_simulation)
     app.state.scenarios = ServiceScenarios(app.state.service, app.state.meteo, depot_simulation,
                                            ServiceCirculation(cfg["simulation"]["circulation"]), cfg)
     app.state.instantanes = ServiceInstantanes(app.state.service, depot_simulation)
@@ -77,8 +92,8 @@ def creer_app(cfg: dict[str, Any] | None = None) -> FastAPI:
     app.state.hta = ServiceHTA(app.state.bt_repo, cfg) if app.state.bt_repo else None
     app.state.impact = ServiceImpactMeteo(app.state.meteo, app.state.hta, cfg)
 
-    for module in (network, timeline, simulation, reports, alertes, meteo, scenarios, bt, communes, courant,
-                    instantanes):
+    for module in (network, timeline, simulation, comparaison, reports, alertes, meteo, scenarios, bt, communes,
+                   courant, instantanes):
         app.include_router(module.router)
 
     @app.get("/health", tags=["système"], summary="Vérification que l'API répond")

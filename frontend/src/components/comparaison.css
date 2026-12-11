@@ -1,0 +1,278 @@
+/*
+ * Outil de comparaison (en-tête) : collé à droite du titre, séparé de lui par une petite barre
+ * grise (comme entre le logo et le titre) ; les autres boutons restent à droite.
+ */
+.comparaison {
+  /* Couleur de l'état simulation. */
+  --comparaison-simulation: #7b2cbf;
+
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin-right: auto;
+  padding-left: 14px;
+  border-left: 1px solid var(--border);
+}
+
+.comparaison__liste {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.comparaison__liste::-webkit-scrollbar {
+  display: none;
+}
+
+/* Menu déroulant horizontal (à partir de 10 situations) : bande de largeur fixe, fondue aux bords. */
+.comparaison__liste.is-deroulant {
+  flex-shrink: 0;
+  mask-image: linear-gradient(90deg, transparent, #000 10px, #000 calc(100% - 10px), transparent);
+}
+
+.comparaison__bouton,
+.comparaison__case,
+.comparaison__fleche {
+  flex-shrink: 0;
+  height: 30px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.comparaison__bouton {
+  padding: 0 12px;
+  border-radius: 999px;
+  margin-right: 4px;
+}
+
+/* Cases numérotées : carrées, coins légèrement arrondis. */
+.comparaison__case {
+  min-width: 30px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.comparaison__ajout {
+  border-style: dashed;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1;
+}
+
+/* Flèches du menu déroulant : discrètes, sans cadre. */
+.comparaison__fleche {
+  width: 18px;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: 18px;
+  line-height: 1;
+}
+
+.comparaison__fleche:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.comparaison__bouton:hover,
+.comparaison__case:hover,
+.comparaison__fleche:hover:not(:disabled) {
+  border-color: var(--edf-bleu);
+  color: var(--edf-bleu);
+}
+
+.comparaison__fleche:hover:not(:disabled) {
+  border-color: transparent;
+}
+
+.comparaison__bouton:focus-visible,
+.comparaison__case:focus-visible,
+.comparaison__fleche:focus-visible {
+  outline: 2px solid var(--edf-bleu);
+  outline-offset: 2px;
+}
+
+/* État actif : la timeline enregistre sa date dans cette case. */
+.comparaison__case.is-active,
+.comparaison__case.is-active:hover {
+  border-color: var(--edf-bleu);
+  background: var(--edf-bleu);
+  color: #fff;
+}
+
+/* Menu du bouton « Comparaison ». */
+.comparaison__ancre {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.comparaison__menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  min-width: 190px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  box-shadow: 0 8px 24px rgb(15 30 50 / 18%);
+}
+
+.comparaison__menu button {
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.comparaison__menu button:hover,
+.comparaison__menu button:focus-visible {
+  background: #eef1f4;
+  color: var(--edf-bleu);
+  outline: 0;
+}
+
+/* Fenêtre d'export : libellé au-dessus des choix Format / Période. */
+.fenetre-export__champ {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+/* Fenêtre d'export : un peu plus large, listes des états à la largeur de leur colonne. */
+.modal.fenetre-export {
+  width: min(560px, 92vw);
+}
+
+.fenetre-export .modal__row {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.fenetre-export .modal__row select {
+  width: 100%;
+  min-width: 0;
+}
+
+/* État simulation (un seul) : violet ; plein quand il est actif. */
+.comparaison__case.is-simulation {
+  border-color: var(--comparaison-simulation);
+  color: var(--comparaison-simulation);
+}
+
+.comparaison__case.is-simulation:hover {
+  border-color: var(--comparaison-simulation);
+  color: var(--comparaison-simulation);
+  background: #f4ecfb;
+}
+
+.comparaison__case.is-simulation.is-active,
+.comparaison__case.is-simulation.is-active:hover {
+  border-color: var(--comparaison-simulation);
+  background: var(--comparaison-simulation);
+  color: #fff;
+}
+
+/* Boutons à icône : supprimer l'état actif, réinitialiser les états. */
+.comparaison__icone {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  color: var(--muted);
+}
+
+.comparaison__icone svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.comparaison__icone:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.comparaison__icone:disabled:hover {
+  border-color: var(--border);
+  color: var(--muted);
+}
+
+/* Fenêtre de confirmation (suppression, réinitialisation). */
+.modal.fenetre-confirmation {
+  width: min(440px, 92vw);
+}
+
+.fenetre-confirmation__message {
+  margin: 0 0 14px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text);
+}
+
+.fenetre-confirmation__case {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.fenetre-confirmation__case input {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--edf-bleu);
+}
+
+.fenetre-confirmation__boutons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.fenetre-confirmation__annuler {
+  padding: 9px 16px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.fenetre-confirmation__annuler:hover {
+  border-color: var(--edf-bleu);
+  color: var(--edf-bleu);
+}
+
+.fenetre-confirmation__valider {
+  margin-top: 0;
+}

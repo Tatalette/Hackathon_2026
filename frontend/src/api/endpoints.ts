@@ -2,6 +2,7 @@
  * Une fonction par endpoint du backend. Aucune logique : seulement le chemin et le type de réponse.
  */
 import type {
+  ComparaisonExport,
   CoutLignesReponse,
   FenetreMeteo,
   GroupeElectrogene,
@@ -17,7 +18,7 @@ import type {
   TimelineRange,
   UiConfig,
 } from '../types/api';
-import { apiRequest } from './client';
+import { apiFichier, apiRequest } from './client';
 
 export const api = {
   coutLignes: (lignes: LigneCoutIn[], signal?: AbortSignal) =>
@@ -52,6 +53,7 @@ export const api = {
       { signal },
     ),
   getMeteoPlage: (signal?: AbortSignal) => apiRequest<MeteoPlage>('/meteo/plage', { signal }),
+  exporterComparaison: (body: ComparaisonExport) => apiFichier('/compare/export', body),
   getSimulationReseau: (signal?: AbortSignal) =>
     apiRequest<SimReseauApi | null>('/simulation/reseau', { signal }),
   enregistrerSimulationReseau: (body: SimReseauApi) =>

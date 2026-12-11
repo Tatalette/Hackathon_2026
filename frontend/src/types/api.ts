@@ -281,3 +281,23 @@ export interface CoutLignesReponse {
   };
   lignes: CoutLigne[];
 }
+
+/* ------------------------------------------------------------------ */
+/* POST /compare/export : comparaison de deux états (ODT ou CSV)       */
+/* ------------------------------------------------------------------ */
+
+export type PeriodeComparaison = 'jour' | 'semaine' | 'mois';
+export type FormatComparaison = 'odt' | 'csv';
+
+export interface EtatComparaisonExport {
+  nom: string;
+  date: IsoDateTime;
+  simulation?: boolean;
+}
+
+export interface ComparaisonExport {
+  /** `simulation` : réseau simulé enregistré (mode simulation) au lieu du réseau réel. */
+  etats: [EtatComparaisonExport, EtatComparaisonExport];
+  periode: PeriodeComparaison;
+  format: FormatComparaison;
+}
