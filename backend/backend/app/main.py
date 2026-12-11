@@ -25,6 +25,7 @@ from .api import (
     comparaison,
     consignations,
     courant,
+    instantanes,
     meteo,
     network,
     reports,
@@ -38,6 +39,7 @@ from .services.circulation import ServiceCirculation
 from .services.comparaison import ServiceComparaison
 from .services.hta import ServiceHTA
 from .services.impact_meteo import ServiceImpactMeteo
+from .services.instantanes import ServiceInstantanes
 from .services.meteo import ServiceMeteo
 from .services.rapports import ServiceRapports
 from .services.reseau import ServiceReseau
@@ -80,6 +82,7 @@ def creer_app(cfg: dict[str, Any] | None = None) -> FastAPI:
     app.state.comparaison = ServiceComparaison(app.state.service, cfg, depot_simulation)
     app.state.scenarios = ServiceScenarios(app.state.service, app.state.meteo, depot_simulation,
                                            ServiceCirculation(cfg["simulation"]["circulation"]), cfg)
+    app.state.instantanes = ServiceInstantanes(app.state.service, depot_simulation)
 
     base_principale = chemin(cfg["paths"]["database"])
     app.state.communes = CommunesRepository(lambda: connecter(base_principale, lecture_seule=True))
@@ -92,7 +95,7 @@ def creer_app(cfg: dict[str, Any] | None = None) -> FastAPI:
     app.state.impact = ServiceImpactMeteo(app.state.meteo, app.state.hta, cfg)
 
     for module in (network, timeline, simulation, comparaison, consignations, reports, alertes, meteo, scenarios,
-                   bt, communes, courant):
+                   bt, communes, courant, instantanes):
         app.include_router(module.router)
 
     @app.get("/health", tags=["système"], summary="Vérification que l'API répond")

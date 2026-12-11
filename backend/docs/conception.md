@@ -161,6 +161,12 @@ Pour `ligne` et `disjoncteur_ligne`, `id` est une ligne ; pour les deux autres, 
 | `POST /simulation/second-loss` | `{datetime, consignations, perte: Element}` | même forme, l'analyse portant sur la situation après la perte |
 | `POST /compare` | `{a: {datetime, consignations}, b: {...}}` | `{lignes_changees: [{id, etat_a, etat_b}], postes_changes: [...], alertes_nouvelles: [...], alertes_levees: [...]}` |
 | `POST /reports` | `{type: "passe"\|"futur"\|"simulation", datetime, consignations, formats: [...], map_png_base64?: str}` | `{fichiers: [{format, url, taille_octets}], avertissements: ["pdf indisponible : LibreOffice absent"]}` + `GET /reports/{nom}` pour le téléchargement |
+| `POST /snapshots` | `{datetime, consignations?, label?, auteur?}` | `{id, label, date_heure, auteur}` |
+| `GET /snapshots` | `?limite=100` | `[{id, label, date_heure, auteur, cree_le}]` |
+| `GET /snapshots/{id}` | – | `{id, label, date_heure, auteur, cree_le, consignations, etat}` |
+| `DELETE /snapshots/{id}` | – | `{status: "supprime"}` |
+| `POST /snapshots/compare` | `{id_a, id_b}` | `{a, b, resume, lignes_changees, postes_changes, alertes_nouvelles, alertes_levees, secours_changes, spof}` |
+| `POST /snapshots/compare/export` | `{id_a, id_b, format: "json"\|"csv"\|"xlsx"\|"html"\|"docx"\|"pdf"}` | fichier téléchargeable |
 
 **AnalyseN1**
 ```json

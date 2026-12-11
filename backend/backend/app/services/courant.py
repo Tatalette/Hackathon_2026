@@ -125,3 +125,136 @@ def generer_spec(entree: SpecIn) -> SpecVisualisation:
         raise ErreurApi("COURANT_LLM_REFUS", "Le LLM n'a pas produit de spec exploitable.", 502,
                         {"stop_reason": reponse.stop_reason})
     return reponse.parsed_output
+
+
+# ---------------------------------------------------------------------------
+# /courant/ask — réponse enrichie par la base de données
+# ---------------------------------------------------------------------------
+
+class AskIn(BaseModel):
+    question: str = Field(min_length=1, max_length=500)
+    datetime: str = Field(max_length=30, description="ISO 8601 de la timeline")
+    consignations: list[dict] = Field(default_factory=list, max_length=48)
+
+
+class AskResponse(BaseModel):
+    intention: Literal["reseau", "vent", "etat", "lieu", "alerte", "secours", "comparaison", "inconnu"]
+    titre: str = Field(max_length=160)
+    reponse: str = Field(max_length=1500)
+    relances: list[str] = Field(max_length=4)
+    lieu: str | None = Field(default=None, max_length=80)
+    donnees: dict = Field(default_factory=dict, description="Données structurées pour le front")
+
+
+SYSTEME_ASK = """Tu es Courant, l'assistant du réseau électrique haute tension (HTB) d'EDF en Corse.
+Tu réponds aux questions sur le réseau en t'appuyant UNIQUEMENT sur les données fournies ci-dessous.
+
+Tu peux répondre sur :
+- « reseau » : description du réseau (postes, lignes, tensions)
+- « etat » : état actuel du réseau (lignes hors service, disponibles)
+- « alerte » : alertes N-1, risques, postes non alimentés, points uniques de défaillance
+- « secours » : capacité de secours des postes (conso, reprise, déficit)
+- « lieu » : réseau autour d'une commune ; renseigne « lieu »
+- « vent » : prévisions de vent sur les lignes
+- « comparaison » : comparaison entre deux situations
+- « inconnu » : la question ne correspond à rien de cela
+
+Règles strictes :
+- Tout chiffre que tu cites DOIT figurer dans les données fournies. N'invente JAMAIS de chiffre.
+- Français courant, phrases courtes, pas d'emoji.
+- « titre » : quelques mots. « reponse » : 1 à 4 phrases qui répondent directement.
+- « relances » : 2 à 3 questions courtes que l'utilisateur pourrait poser ensuite.
+- Dans « donnees », mets les identifiants de lignes/postes concernés pour que le front puisse \
+agir sur la carte : { "lignes_surbrillance": [...], "postes_concernes": [...] }
+- Espace insécable avant « ? : ; » et entre un nombre et son unité."""
+
+
+def construire_contexte_base(service, date_str: str, consignations_core: list) -> dict:
+    """Construit un contexte riche à partir de la base de données."""
+    from datetime import datetime as dt
+    date = service.arrondir(dt.fromisoformat(date_str))
+    etat, analyse, alertes = service.situation(date, consignations_core)
+    from ...core.models import en_dict
+
+    hors_service = [{"id": lg.id, "etat": lg.etat, "origine": lg.origine,
+                     "transit_mw": lg.transit_mw} for lg in etat.lignes if lg.etat != "disponible"]
+
+    postes_non_alim = analyse.postes_non_alimentes
+    pertes = [{"element": en_dict(p.element), "postes_perdus": p.postes_perdus,
+               "mw_perdus": round(p.mw_perdus, 1)} for p in analyse.pertes_simulees]
+    spof = [{"liaison": p.liaison, "circuits_restants": p.circuits_restants,
+             "postes_dependants": p.postes_dependants} for p in analyse.points_uniques_defaillance]
+    alertes_dict = en_dict(alertes)
+
+    secours_data = []
+    if postes_non_alim:
+        secours_eval = service.secours.evaluer_postes(postes_non_alim, date)
+        secours_data = en_dict(secours_eval)
+
+    evs = service.repo.evenements(None, None)
+    evenements = [{"ligne_id": e["ligne_id"], "debut": e["debut"], "fin": e["fin"],
+                   "duree_h": e["duree_h"]} for e in evs[:20]]
+
+    return {
+        "date_heure": date.isoformat(),
+        "source": etat.source,
+        "nb_lignes": len(etat.lignes),
+        "nb_postes": len(list(service.repo.reseau.postes)),
+        "lignes_hors_service": hors_service,
+        "nb_hors_service": len(hors_service),
+        "postes_non_alimentes": postes_non_alim,
+        "nb_postes_non_alimentes": len(postes_non_alim),
+        "alertes": alertes_dict[:10],
+        "nb_alertes": len(alertes_dict),
+        "nb_critiques": sum(1 for a in alertes_dict if a.get("niveau") == "critique"),
+        "pertes_simulees_n1": pertes[:10],
+        "points_uniques_defaillance": spof,
+        "secours": secours_data,
+        "evenements_prevus": evenements,
+        "consignations_en_cours": [e.to_dict() for e in consignations_core] if consignations_core else [],
+    }
+
+
+def generer_ask(entree: AskIn, service) -> AskResponse:
+    if os.environ.get("COURANT_LLM_ACTIF", "").lower() != "true":
+        raise ErreurApi("COURANT_LLM_INACTIF", "Le moteur LLM de Courant n'est pas activé "
+                        "(COURANT_LLM_ACTIF=true côté backend).", 503)
+    try:
+        import anthropic
+    except ImportError as exc:
+        raise ErreurApi("COURANT_LLM_INDISPONIBLE", "Le paquet « anthropic » n'est pas installé "
+                        "(uv add anthropic).", 503) from exc
+
+    from ...core.models import Element, TypeElement
+    consignations_core = [Element(TypeElement(c["type"]), c["id"]) for c in entree.consignations] \
+        if entree.consignations else []
+    contexte = construire_contexte_base(service, entree.datetime, consignations_core)
+
+    client = anthropic.Anthropic()
+    contenu = (f"Données du réseau (seule source des chiffres) :\n"
+               f"{json.dumps(contexte, ensure_ascii=False, indent=2)}\n\n"
+               f"Question de l'utilisateur :\n{json.dumps(entree.question, ensure_ascii=False)}")
+    try:
+        reponse = client.beta.messages.parse(
+            model=MODELE,
+            max_tokens=16000,
+            output_config={"effort": "low"},
+            betas=["server-side-fallback-2026-07-01"],
+            fallbacks="default",
+            system=SYSTEME_ASK,
+            messages=[{"role": "user", "content": contenu}],
+            output_format=AskResponse,
+        )
+    except anthropic.AuthenticationError as exc:
+        raise ErreurApi("COURANT_LLM_CLE", "Clé d'API du LLM absente ou invalide côté serveur.", 503) from exc
+    except anthropic.RateLimitError as exc:
+        raise ErreurApi("COURANT_LLM_QUOTA", "Trop de requêtes vers le LLM, réessayez plus tard.", 503) from exc
+    except anthropic.APIStatusError as exc:
+        raise ErreurApi("COURANT_LLM_ERREUR", f"Le LLM a répondu HTTP {exc.status_code}.", 502) from exc
+    except anthropic.APIConnectionError as exc:
+        raise ErreurApi("COURANT_LLM_INJOIGNABLE", "Le LLM est injoignable.", 502) from exc
+
+    if reponse.stop_reason == "refusal" or reponse.parsed_output is None:
+        raise ErreurApi("COURANT_LLM_REFUS", "Le LLM n'a pas produit de réponse exploitable.", 502,
+                        {"stop_reason": reponse.stop_reason})
+    return reponse.parsed_output

@@ -174,16 +174,13 @@
   min-width: 0;
 }
 
-/* État simulation (un seul) : violet ; plein quand il est actif. */
-.comparaison__case.is-simulation {
-  border-color: var(--comparaison-simulation);
-  color: var(--comparaison-simulation);
-}
-
+/* État simulation (un seul) : chiffre violet sur fond blanc quand on l'a quitté, violet plein
+   quand il est actif. */
+.comparaison__case.is-simulation,
 .comparaison__case.is-simulation:hover {
   border-color: var(--comparaison-simulation);
+  background: #fff;
   color: var(--comparaison-simulation);
-  background: #f4ecfb;
 }
 
 .comparaison__case.is-simulation.is-active,

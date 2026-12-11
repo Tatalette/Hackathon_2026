@@ -1,6 +1,6 @@
 /**
  * Fenêtre d'export de la comparaison : choix des deux états (ceux qui ont une date), puis, pour
- * le tableau, du format (ODT / CSV) et de la période (jour, semaine, mois).
+ * le tableau, du format (ODS / CSV) et de la période (jour, semaine, mois).
  */
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -16,7 +16,7 @@ const PERIODES: { valeur: PeriodeComparaison; libelle: string }[] = [
   { valeur: 'mois', libelle: 'Mois' },
 ];
 const FORMATS: { valeur: FormatComparaison; libelle: string }[] = [
-  { valeur: 'odt', libelle: 'ODT' },
+  { valeur: 'ods', libelle: 'ODS' },
   { valeur: 'csv', libelle: 'CSV' },
 ];
 
@@ -31,7 +31,7 @@ export function FenetreExport({ type, onClose }: Props) {
   const dates = etatsDates(etats);
   const [premier, setPremier] = useState(dates[0]?.numero ?? 0);
   const [second, setSecond] = useState(dates[1]?.numero ?? 0);
-  const [format, setFormat] = useState<FormatComparaison>('odt');
+  const [format, setFormat] = useState<FormatComparaison>('ods');
   const [periode, setPeriode] = useState<PeriodeComparaison>('jour');
   const [enCours, setEnCours] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
@@ -83,7 +83,7 @@ export function FenetreExport({ type, onClose }: Props) {
       >
         <div className="modal__header">
           <h3 id="comparaison-titre" className="modal__title">
-            {type === 'images' ? 'Exporter des images' : 'Exporter en ODT / CSV'}
+            {type === 'images' ? 'Exporter des images' : 'Exporter en ODS / CSV'}
           </h3>
           <button
             type="button"

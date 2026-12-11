@@ -1,4 +1,4 @@
--- simulation.db / 004 : consignations de lignes HTB saisies dans l'interface (dates de début et de
+-- simulation.db / 005 : consignations de lignes HTB saisies dans l'interface (dates de début et de
 -- fin incluses). Elles comptent comme les consignations manuelles de la base principale : la ligne
 -- est « consignée » (origine manuel) sur toute la période. La base principale reste en lecture seule.
 CREATE TABLE IF NOT EXISTS consignation_saisie (

@@ -153,3 +153,33 @@ class SimulationRepository:
 
     def periodes_consignations(self) -> list[tuple[str, str]]:
         return [(r["debut"], r["fin"]) for r in self._lignes("SELECT debut, fin FROM consignation_saisie")]
+
+    # --- Instantanés (snapshots) ---------------------------------------------------------
+    def enregistrer_instantane(self, date_heure: str, consignations_json: str, etat_json: str,
+                               label: str = "", auteur: str = "") -> int:
+        with self._verrou, self.cx:
+            cur = self.cx.execute(
+                "INSERT INTO instantane(label, date_heure, consignations_json, etat_json, auteur) "
+                "VALUES (?, ?, ?, ?, ?)", (label, date_heure, consignations_json, etat_json, auteur))
+            return cur.lastrowid  # type: ignore[return-value]
+
+    def lister_instantanes(self, limite: int = 100) -> list[dict[str, Any]]:
+        return self._lignes(
+            "SELECT id, label, date_heure, auteur, cree_le FROM instantane ORDER BY id DESC LIMIT ?", (limite,))
+
+    def lire_instantane(self, iid: int) -> dict[str, Any] | None:
+        lignes = self._lignes("SELECT * FROM instantane WHERE id = ?", (iid,))
+        if not lignes:
+            return None
+        row = lignes[0]
+        return {
+            "id": row["id"], "label": row["label"], "date_heure": row["date_heure"], "auteur": row["auteur"],
+            "cree_le": row["cree_le"],
+            "consignations": json.loads(row["consignations_json"]),
+            "etat": json.loads(row["etat_json"]),
+        }
+
+    def supprimer_instantane(self, iid: int) -> bool:
+        with self._verrou, self.cx:
+            return self.cx.execute("DELETE FROM instantane WHERE id = ?", (iid,)).rowcount > 0
+

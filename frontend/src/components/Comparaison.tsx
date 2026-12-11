@@ -6,7 +6,7 @@
  *
  * Chaque état mémorise sa date-heure : la case cliquée devient l'état actif, la timeline passe à
  * sa date, et tant qu'il est actif la date choisie dans la timeline est enregistrée dans cet état
- * seulement. Le bouton « Comparaison » ouvre un menu : export d'images ou d'un tableau ODT / CSV.
+ * seulement. Le bouton « Comparaison » ouvre un menu : export d'images ou d'un tableau ODS / CSV.
  * La poubelle supprime l'état actif, « réinitialiser » revient aux états 1 et 2 (avec
  * confirmation, sauf si « Ne plus me demander aujourd'hui » a été coché ce jour-là).
  *
@@ -182,7 +182,7 @@ export function Comparaison({ onSimulation }: ComparaisonProps) {
               Exporter des images
             </button>
             <button type="button" role="menuitem" onClick={() => ouvrir('tableau')}>
-              Exporter en ODT / CSV
+              Exporter en ODS / CSV
             </button>
           </div>
         )}

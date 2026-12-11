@@ -79,3 +79,32 @@ export async function demanderAuServeur(
   if (!reponse.ok) throw new Error(`Moteur serveur : HTTP ${reponse.status}.`);
   return validerTexteLlm(await reponse.json());
 }
+
+/** Réponse enrichie par la base de données (endpoint /courant/ask). */
+export interface ReponseBackend {
+  intention: string;
+  titre: string;
+  reponse: string;
+  relances: string[];
+  lieu: string | null;
+  donnees: Record<string, unknown>;
+}
+
+export async function demanderAvecBase(
+  question: string,
+  datetime: string,
+  consignations: { type: string; id: string }[] = [],
+  signal?: AbortSignal,
+): Promise<ReponseBackend> {
+  if (USE_MOCK) throw new Error('Moteur serveur indisponible avec le mock.');
+  const reponse = await fetch(`${API_URL}/courant/ask`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ question, datetime, consignations }),
+    signal: signal
+      ? AbortSignal.any([signal, AbortSignal.timeout(30_000)])
+      : AbortSignal.timeout(30_000),
+  });
+  if (!reponse.ok) throw new Error(`Moteur serveur : HTTP ${reponse.status}.`);
+  return (await reponse.json()) as ReponseBackend;
+}

@@ -84,4 +84,9 @@ export const api = {
     apiRequest<ConsignationSaisie>('/consignations', { method: 'POST', body }),
   supprimerConsignation: (id: number) =>
     apiRequest<undefined>(`/consignations/${id}`, { method: 'DELETE' }),
+  courantAsk: (question: string, datetime: string, consignations: { type: string; id: string }[] = [], signal?: AbortSignal) =>
+    apiRequest<{
+      intention: string; titre: string; reponse: string; relances: string[];
+      lieu: string | null; donnees: Record<string, unknown>;
+    }>('/courant/ask', { method: 'POST', body: { question, datetime, consignations }, signal }),
 };

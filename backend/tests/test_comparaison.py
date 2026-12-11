@@ -1,4 +1,4 @@
-"""Comparaison de deux états : périodes, tableau, CSV, ODT et route d'export (base jouet)."""
+"""Comparaison de deux états : périodes, tableau, CSV, ODS et route d'export (base jouet)."""
 
 import io
 import sqlite3
@@ -9,7 +9,7 @@ from xml.etree import ElementTree
 import pytest
 
 from backend.core.comparaison import LigneComparaison, colonnes_temps, heures, postes_alimentes_simules, tableau
-from backend.core.export_tableau import csv_comparaison, odt_comparaison
+from backend.core.export_tableau import csv_comparaison, ods_comparaison
 
 
 def test_periodes_a_compter_de_0_h_du_jour():
@@ -44,12 +44,12 @@ def test_csv_sans_couleur_a_la_francaise():
     assert "00:00;10,00;7,50;-2,50" in texte and "03:00;;3,00;\r\n" in texte
 
 
-def test_odt_valide_et_colore():
-    contenu = odt_comparaison("Comparaison", ["détail"], ["Heure", "État 1", "État 2", "Différence"], LIGNES)
+def test_ods_valide_et_colore():
+    contenu = ods_comparaison("Comparaison", ["détail"], ["Heure", "État 1", "État 2", "Différence"], LIGNES)
     with zipfile.ZipFile(io.BytesIO(contenu)) as z:
         premier = z.infolist()[0]
         assert premier.filename == "mimetype" and premier.compress_type == zipfile.ZIP_STORED
-        assert z.read("mimetype") == b"application/vnd.oasis.opendocument.text"
+        assert z.read("mimetype") == b"application/vnd.oasis.opendocument.spreadsheet"
         xml = z.read("content.xml").decode()
         ElementTree.fromstring(xml)                               # XML bien formé
         ElementTree.fromstring(z.read("styles.xml"))
@@ -57,6 +57,10 @@ def test_odt_valide_et_colore():
     styles = [s.split('"')[0] for s in xml.split('table:style-name="')[1:]
               if s.startswith("Cellule") and not s.startswith('Cellule"')]
     assert styles[-4:] == ["CelluleNegative", "CellulePositive", "CelluleNulle", "CelluleNulle"]
+    # Classeur : feuille du tableau, puis feuille des informations ; nombres réels à deux décimales
+    assert "<office:spreadsheet>" in xml and 'table:name="Comparaison"' in xml
+    assert 'table:name="Informations"' in xml and 'number:decimal-places="2"' in xml
+    assert 'office:value-type="float" office:value="-2.5"' in xml
 
 
 def test_api_export(client, tmp_path):
@@ -74,8 +78,8 @@ def test_api_export(client, tmp_path):
     _, v1, _, diff = lignes[1 + 12].split(";")                  # 12:00
     assert float(v1.replace(",", ".")) > 0 and diff.startswith("-")
     assert lignes[1 + 6].endswith(";0,00")                       # 06:00 : même conso, D alimenté
-    rep = client.post("/compare/export", json={**corps, "format": "odt", "periode": "semaine"})
-    assert rep.headers["content-type"] == "application/vnd.oasis.opendocument.text"
+    rep = client.post("/compare/export", json={**corps, "format": "ods", "periode": "semaine"})
+    assert rep.headers["content-type"] == "application/vnd.oasis.opendocument.spreadsheet"
     corps_hors = {**corps, "etats": [corps["etats"][0], {"nom": "État 2", "date": "2024-06-01T00:00:00"}]}
     lignes = client.post("/compare/export", json=corps_hors).content.decode("utf-8-sig").splitlines()
     assert lignes[1].endswith(";;")                                # hors des séries : vide
@@ -122,6 +126,6 @@ def test_api_export_reseau_simule(client):
     sans = {**corps, "etats": [corps["etats"][0], {**corps["etats"][1], "simulation": False}]}
     lignes = client.post("/compare/export", json=sans).content.decode("utf-8-sig").splitlines()
     assert all(ligne.endswith(";0,00") for ligne in lignes[1:])
-    odt = client.post("/compare/export", json={**corps, "format": "odt"}).content
-    with zipfile.ZipFile(io.BytesIO(odt)) as z:
+    ods = client.post("/compare/export", json={**corps, "format": "ods"}).content
+    with zipfile.ZipFile(io.BytesIO(ods)) as z:
         assert "État 2 : réseau simulé" in z.read("content.xml").decode()
