@@ -205,6 +205,17 @@ molette).
   timeline à sa date ; un état encore sans date prend celle de la timeline. Tant qu'il est
   actif, la date choisie dans la timeline est enregistrée dans cet état seulement. Recliquer sur
   la case active la désactive. Les états sont gardés au rechargement de la page.
+- **Première visite** : l'état 1 est actif et prend la date de la timeline.
+- **Poubelle** (à droite de « + ») : supprime l'état actif ; les suivants sont renumérotés et
+  l'état précédent devient actif. Le dernier état ne peut pas être supprimé.
+- **Réinitialiser** : revient aux états 1 (actif, à la date de la timeline) et 2.
+- **Confirmation** : la suppression et la réinitialisation demandent confirmation. La case « Ne
+  plus me demander aujourd'hui » enregistre le jour du choix (`AAAA-MM-JJ`) et `skip`, pour chaque
+  action : le même jour, l'action se fait sans fenêtre ; le lendemain, la fenêtre revient.
+- **État simulation** (case violette, un seul) : l'état actif au moment où l'on entre en mode
+  simulation. Aller sur sa case entre en simulation, aller sur une autre case en sort ; sortir de
+  la simulation par le bouton « Simulation » désactive l'état. Il porte sur le réseau simulé
+  enregistré (base de simulation), avec la date de l'état pour les lignes non modifiées.
 - **Exporter des images** : les deux états choisis sont affichés tour à tour, la carte de chacun
   est capturée, puis les deux cartes sont collées côte à côte (nom et date au-dessus) dans un
   PNG. La timeline revient ensuite à sa date, sans modifier aucun état.
@@ -213,13 +224,16 @@ molette).
   sur le jour, la semaine ou le mois à compter de la date de l'état. Colonnes : heure (plus jour
   pour la semaine, plus semaine et jour pour le mois), État 1, État 2, différence. En ODT, la
   différence est sur fond rouge si elle est négative, vert si elle est positive, blanc sinon. Non
-  disponible avec le mock.
+  disponible avec le mock. Pour l'état simulation, l'image est prise en mode simulation et la
+  conso est calculée sur le réseau simulé (un poste ajouté en simulation n'a pas de conso).
 
 ```
 comparaison/
-├── store.ts              états (Zustand, persistés) : activation, enregistrement de la date
+├── store.ts              états (Zustand, persistés) : activation, date, suppression,
+│                         réinitialisation, état simulation, choix « ne plus demander »
 ├── export.ts             capture et assemblage des images, appel de l'export ODT / CSV
-└── FenetreExport.tsx     fenêtre de choix des deux états, du format et de la période
+├── FenetreExport.tsx     fenêtre de choix des deux états, du format et de la période
+└── FenetreConfirmation.tsx  confirmation de suppression / réinitialisation
 ```
 
 ### Contrat API

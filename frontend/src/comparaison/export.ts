@@ -1,14 +1,17 @@
 /**
  * Exports de la comparaison de deux états :
- * - images : la carte de chaque état (la timeline est placée à sa date le temps de la capture),
- *   collées côte à côte dans une seule image, avec le nom et la date de l'état au-dessus ;
+ * - images : la carte de chaque état (la timeline est placée à sa date le temps de la capture,
+ *   en mode simulation pour l'état simulation), collées côte à côte dans une seule image, avec le
+ *   nom et la date de l'état au-dessus ;
  * - ODT / CSV : conso alimentée heure par heure des deux états et différence, calculées par le
- *   backend (`POST /compare/export`).
+ *   backend (`POST /compare/export`), sur le réseau simulé enregistré pour l'état simulation.
  */
 import { api } from '../api/endpoints';
 import { queryClient } from '../api/queryClient';
 import { queryKeys } from '../api/queries';
 import { capturerCarte } from '../map/capture';
+import { chargerReseauSimule } from '../simulation/persistance';
+import { useSimulationStore } from '../simulation/store';
 import { useUiStore } from '../store/uiStore';
 import type { FormatComparaison, PeriodeComparaison } from '../types/api';
 import { horodatage, telecharger } from '../utils/telecharger';
@@ -22,8 +25,26 @@ const ESPACE = 12;
 
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+const estSimulation = (etat: EtatDate) => etat.numero === useComparaisonStore.getState().simulation;
+const libelleEtat = (etat: EtatDate) =>
+  `${nomEtat(etat.numero)}${estSimulation(etat) ? ' (simulation)' : ''}`;
+
+/** Met la carte en mode simulation (réseau simulé enregistré) ou la sort de ce mode. */
+async function modeSimulation(actif: boolean): Promise<void> {
+  const sim = useSimulationStore.getState();
+  if (sim.active === actif) return;
+  if (!actif) {
+    sim.quitter();
+    return;
+  }
+  const reseau = sim.reseau ?? (await chargerReseauSimule());
+  if (!reseau) throw new Error("Aucun réseau simulé enregistré pour l'état simulation.");
+  useSimulationStore.getState().entrer(() => reseau);
+}
+
 /** Carte de l'état : la timeline est placée à sa date, le réseau chargé, puis la carte lue. */
 async function capturerEtat(etat: EtatDate): Promise<ImageBitmap> {
+  await modeSimulation(estSimulation(etat));
   useUiStore.getState().setDatetime(etat.datetime);
   await queryClient.fetchQuery({
     queryKey: queryKeys.networkState(etat.datetime),
@@ -59,7 +80,7 @@ function assembler(images: ImageBitmap[], etats: EtatDate[]): Promise<Blob> {
     ctx.textBaseline = 'middle';
     if (etat)
       ctx.fillText(
-        `${nomEtat(etat.numero)} · ${libelleDate(etat.datetime)}`,
+        `${libelleEtat(etat)} · ${libelleDate(etat.datetime)}`,
         x + 12 * echelle,
         bandeau / 2,
       );
@@ -78,6 +99,7 @@ function assembler(images: ImageBitmap[], etats: EtatDate[]): Promise<Blob> {
 export async function exporterImages(etats: [EtatDate, EtatDate]): Promise<void> {
   const store = useComparaisonStore.getState();
   const depart = useUiStore.getState().datetime;
+  const simulationAuDepart = useSimulationStore.getState().active;
   store.suspendre(true);
   try {
     const images: ImageBitmap[] = [];
@@ -90,6 +112,7 @@ export async function exporterImages(etats: [EtatDate, EtatDate]): Promise<void>
       `comparaison_etat${a.numero}-etat${b.numero}_${horodatage(a.datetime)}_${horodatage(b.datetime)}.png`,
     );
   } finally {
+    await modeSimulation(simulationAuDepart).catch(() => undefined);
     if (depart) useUiStore.getState().setDatetime(depart);
     // Le retour à la date de départ ne doit pas non plus toucher l'état actif.
     await pause(0);
@@ -106,8 +129,8 @@ export async function exporterTableau(
   const [a, b] = etats;
   const fichier = await api.exporterComparaison({
     etats: [
-      { nom: nomEtat(a.numero), date: a.datetime },
-      { nom: nomEtat(b.numero), date: b.datetime },
+      { nom: libelleEtat(a), date: a.datetime, simulation: estSimulation(a) },
+      { nom: libelleEtat(b), date: b.datetime, simulation: estSimulation(b) },
     ],
     periode,
     format,

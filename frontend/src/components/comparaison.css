@@ -3,6 +3,9 @@
  * grise (comme entre le logo et le titre) ; les autres boutons restent à droite.
  */
 .comparaison {
+  /* Couleur de l'état simulation. */
+  --comparaison-simulation: #7b2cbf;
+
   display: flex;
   align-items: center;
   gap: 6px;
@@ -169,4 +172,107 @@
 .fenetre-export .modal__row select {
   width: 100%;
   min-width: 0;
+}
+
+/* État simulation (un seul) : violet ; plein quand il est actif. */
+.comparaison__case.is-simulation {
+  border-color: var(--comparaison-simulation);
+  color: var(--comparaison-simulation);
+}
+
+.comparaison__case.is-simulation:hover {
+  border-color: var(--comparaison-simulation);
+  color: var(--comparaison-simulation);
+  background: #f4ecfb;
+}
+
+.comparaison__case.is-simulation.is-active,
+.comparaison__case.is-simulation.is-active:hover {
+  border-color: var(--comparaison-simulation);
+  background: var(--comparaison-simulation);
+  color: #fff;
+}
+
+/* Boutons à icône : supprimer l'état actif, réinitialiser les états. */
+.comparaison__icone {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  color: var(--muted);
+}
+
+.comparaison__icone svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.comparaison__icone:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.comparaison__icone:disabled:hover {
+  border-color: var(--border);
+  color: var(--muted);
+}
+
+/* Fenêtre de confirmation (suppression, réinitialisation). */
+.modal.fenetre-confirmation {
+  width: min(440px, 92vw);
+}
+
+.fenetre-confirmation__message {
+  margin: 0 0 14px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text);
+}
+
+.fenetre-confirmation__case {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.fenetre-confirmation__case input {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--edf-bleu);
+}
+
+.fenetre-confirmation__boutons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.fenetre-confirmation__annuler {
+  padding: 9px 16px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.fenetre-confirmation__annuler:hover {
+  border-color: var(--edf-bleu);
+  color: var(--edf-bleu);
+}
+
+.fenetre-confirmation__valider {
+  margin-top: 0;
 }

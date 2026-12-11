@@ -289,8 +289,15 @@ export interface CoutLignesReponse {
 export type PeriodeComparaison = 'jour' | 'semaine' | 'mois';
 export type FormatComparaison = 'odt' | 'csv';
 
+export interface EtatComparaisonExport {
+  nom: string;
+  date: IsoDateTime;
+  simulation?: boolean;
+}
+
 export interface ComparaisonExport {
-  etats: [{ nom: string; date: IsoDateTime }, { nom: string; date: IsoDateTime }];
+  /** `simulation` : réseau simulé enregistré (mode simulation) au lieu du réseau réel. */
+  etats: [EtatComparaisonExport, EtatComparaisonExport];
   periode: PeriodeComparaison;
   format: FormatComparaison;
 }

@@ -71,11 +71,11 @@ def creer_app(cfg: dict[str, Any] | None = None) -> FastAPI:
     app.state.service = ServiceReseau(repo, cfg)
     app.state.rapports = ServiceRapports(app.state.service, chemin(cfg["paths"]["reports_dir"]))
     app.state.surcharges = ServiceSurcharges(app.state.service, cfg)
-    app.state.comparaison = ServiceComparaison(app.state.service, cfg)
     app.state.meteo = ServiceMeteo(app.state.surcharges, cfg)
     base_simulation = chemin(cfg["paths"]["database_simulation"])
     depot_simulation = SimulationRepository(lambda: connecter(base_simulation))  # seule base en écriture
     app.state.depot_simulation = depot_simulation
+    app.state.comparaison = ServiceComparaison(app.state.service, cfg, depot_simulation)
     app.state.scenarios = ServiceScenarios(app.state.service, app.state.meteo, depot_simulation,
                                            ServiceCirculation(cfg["simulation"]["circulation"]), cfg)
 

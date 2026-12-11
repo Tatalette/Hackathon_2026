@@ -144,6 +144,7 @@ class CoutLignesIn(BaseModel):
 class EtatComparaisonIn(BaseModel):
     nom: str = Field(min_length=1, max_length=40)
     date: datetime
+    simulation: bool = Field(False, description="Réseau simulé enregistré (mode simulation) au lieu du réseau réel")
 
 
 class ComparaisonExportIn(BaseModel):

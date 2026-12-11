@@ -27,6 +27,7 @@ interface Props {
 
 export function FenetreExport({ type, onClose }: Props) {
   const etats = useComparaisonStore((s) => s.etats);
+  const simulation = useComparaisonStore((s) => s.simulation);
   const dates = etatsDates(etats);
   const [premier, setPremier] = useState(dates[0]?.numero ?? 0);
   const [second, setSecond] = useState(dates[1]?.numero ?? 0);
@@ -61,7 +62,9 @@ export function FenetreExport({ type, onClose }: Props) {
       <select value={valeur} onChange={(e) => onChange(Number(e.target.value))}>
         {etats.map((etat) => (
           <option key={etat.numero} value={etat.numero} disabled={!etat.datetime}>
-            {nomEtat(etat.numero)} — {etat.datetime ? libelleDate(etat.datetime) : 'sans date'}
+            {nomEtat(etat.numero)}
+            {etat.numero === simulation ? ' (simulation)' : ''} —{' '}
+            {etat.datetime ? libelleDate(etat.datetime) : 'sans date'}
           </option>
         ))}
       </select>

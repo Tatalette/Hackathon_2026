@@ -8,7 +8,7 @@ from xml.etree import ElementTree
 
 import pytest
 
-from backend.core.comparaison import LigneComparaison, colonnes_temps, heures, tableau
+from backend.core.comparaison import LigneComparaison, colonnes_temps, heures, postes_alimentes_simules, tableau
 from backend.core.export_tableau import csv_comparaison, odt_comparaison
 
 
@@ -80,3 +80,48 @@ def test_api_export(client, tmp_path):
     lignes = client.post("/compare/export", json=corps_hors).content.decode("utf-8-sig").splitlines()
     assert lignes[1].endswith(";;")                                # hors des séries : vide
     assert client.post("/compare/export", json={**corps, "periode": "annee"}).status_code == 422
+
+
+POSTES_SIM = [{"id": p, "name": p, "lon": 9.0, "lat": 42.0, "is_source": p == "S"} for p in "SABCD"]
+
+
+def lignes_sim(**forcees):
+    lignes = [{"id": n, "poste_a": n[0], "poste_b": n[2], "hors_service": None, "origine": None}
+              for n in ["S-A_A", "S-A_B", "A-B", "S-C", "C-B", "B-D"]]
+    return [{**lg, "hors_service": forcees.get(lg["id"].replace("-", "_"), lg["hors_service"])} for lg in lignes]
+
+
+def test_postes_alimentes_du_reseau_simule():
+    tous = set("SABCD")
+    assert postes_alimentes_simules(POSTES_SIM, lignes_sim(), set()) == tous
+    # Ligne forcée hors service : D, en antenne, est coupé.
+    assert postes_alimentes_simules(POSTES_SIM, lignes_sim(B_D=True), set()) == tous - {"D"}
+    # Ligne non forcée : suit l'état réel du moment ; forcée en service : l'emporte sur le réel.
+    assert postes_alimentes_simules(POSTES_SIM, lignes_sim(), {"B-D"}) == tous - {"D"}
+    assert postes_alimentes_simules(POSTES_SIM, lignes_sim(B_D=False), {"B-D"}) == tous
+    # Poste et ligne ajoutés en simulation : alimentés par le réseau.
+    postes = [*POSTES_SIM, {"id": "Sim1", "name": "Nouveau", "lon": 9.4, "lat": 41.8, "is_source": False}]
+    lignes = [*lignes_sim(), {"id": "D-Sim1", "poste_a": "D", "poste_b": "Sim1", "hors_service": None}]
+    assert "Sim1" in postes_alimentes_simules(postes, lignes, set())
+    # Jeu de barres de B hors service : B et D coupés.
+    assert postes_alimentes_simules(POSTES_SIM, lignes_sim(), set(), frozenset({"B"})) == {"S", "A", "C"}
+
+
+def test_api_export_reseau_simule(client):
+    corps = {"etats": [{"nom": "État 1", "date": "2027-01-02T15:00:00"},
+                       {"nom": "État 2", "date": "2027-01-02T15:00:00", "simulation": True}],
+             "periode": "jour", "format": "csv"}
+    rep = client.post("/compare/export", json=corps)
+    assert rep.status_code == 422 and rep.json()["error"]["code"] == "SIMULATION_ABSENTE"
+    # Réseau simulé : B-D mise hors service, D (en antenne) n'est plus alimenté à aucune heure.
+    reseau = {"postes": POSTES_SIM, "lignes": lignes_sim(B_D=True), "groupes": []}
+    assert client.put("/simulation/reseau", json=reseau).status_code == 200
+    lignes = client.post("/compare/export", json=corps).content.decode("utf-8-sig").splitlines()
+    assert all(ligne.split(";")[3].startswith("-") for ligne in lignes[1:])
+    # Même date, même réseau réel des deux côtés : aucune différence.
+    sans = {**corps, "etats": [corps["etats"][0], {**corps["etats"][1], "simulation": False}]}
+    lignes = client.post("/compare/export", json=sans).content.decode("utf-8-sig").splitlines()
+    assert all(ligne.endswith(";0,00") for ligne in lignes[1:])
+    odt = client.post("/compare/export", json={**corps, "format": "odt"}).content
+    with zipfile.ZipFile(io.BytesIO(odt)) as z:
+        assert "État 2 : réseau simulé" in z.read("content.xml").decode()

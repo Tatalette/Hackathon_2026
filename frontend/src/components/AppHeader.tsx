@@ -40,7 +40,7 @@ export function AppHeader({
         <img className="app-header__logo" src={logoEdf} alt="EDF" />
         <h1>Réseau HTB Corse</h1>
       </div>
-      <Comparaison />
+      <Comparaison onSimulation={onSimulation} />
       <div className="app-header__badges">
         {offlineMap && <span className="badge">Fond de carte hors ligne</span>}
         {simulation && <HistoriqueBoutons />}
