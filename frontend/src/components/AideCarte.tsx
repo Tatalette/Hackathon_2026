@@ -1,9 +1,12 @@
+import type { ReactNode } from 'react';
 import type { UiConfig } from '../types/api';
 import { useMenu } from './timeline/useMenu';
 import { LegendContenu } from './Legend';
 
 interface AideCarteProps {
   config: UiConfig | undefined;
+  /** Bouton affiché juste sous le « ? » (ex. filtre du chat en simulation). */
+  extra?: ReactNode;
 }
 
 /** Raccourcis du mode simulation, dans l'ordre où on s'en sert. */
@@ -22,7 +25,7 @@ const RACCOURCIS: [touches: string[], action: string][] = [
 const SOURIS: [geste: string, action: string][] = [
   ['Survol', 'Nom et état d’une ligne ou d’un poste ; en simulation, coût estimé d’une ligne'],
   ['Clic', 'Sélectionner une ligne (en simulation : aussi un poste ou un groupe)'],
-  ['Clic droit', 'Simulation : menu pour ajouter, modifier ou supprimer'],
+  ['Clic droit', 'Sur une ligne : la consigner ; en simulation : ajouter, modifier ou supprimer'],
   ['Glisser un poste', 'Simulation : le déplacer'],
   ['Clic droit + glisser', 'En 3D : faire pivoter la carte'],
 ];
@@ -31,7 +34,7 @@ const SOURIS: [geste: string, action: string][] = [
  * Bouton « ? » sous la navigation de la carte (+ / − / boussole) : légende, raccourcis clavier
  * de la simulation et gestes de la souris. Se referme au clic en dehors ou sur Échap.
  */
-export function AideCarte({ config }: AideCarteProps) {
+export function AideCarte({ config, extra }: AideCarteProps) {
   const { open, setOpen, ref } = useMenu();
   return (
     <div className="aide-carte" ref={ref}>
@@ -45,6 +48,7 @@ export function AideCarte({ config }: AideCarteProps) {
       >
         ?
       </button>
+      {extra}
       {open && (
         <div className="aide-carte__panneau" role="dialog" aria-label="Aide de la carte">
           {config && (
