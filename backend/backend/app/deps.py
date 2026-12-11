@@ -9,6 +9,7 @@ from fastapi.security import APIKeyHeader
 
 from ..data.simulation_repo import SimulationRepository
 from .errors import ErreurApi
+from .services.comparaison import ServiceComparaison
 from .services.impact_meteo import ServiceImpactMeteo
 from .services.meteo import ServiceMeteo
 from .services.rapports import ServiceRapports
@@ -41,6 +42,10 @@ def scenarios(request: Request) -> ServiceScenarios:
 
 def depot_simulation(request: Request) -> SimulationRepository:
     return request.app.state.depot_simulation
+
+
+def comparaison(request: Request) -> ServiceComparaison:
+    return request.app.state.comparaison
 
 
 def rapports(request: Request) -> ServiceRapports:

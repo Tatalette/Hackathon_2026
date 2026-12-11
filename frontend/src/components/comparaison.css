@@ -1,0 +1,172 @@
+/*
+ * Outil de comparaison (en-tête) : collé à droite du titre, séparé de lui par une petite barre
+ * grise (comme entre le logo et le titre) ; les autres boutons restent à droite.
+ */
+.comparaison {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin-right: auto;
+  padding-left: 14px;
+  border-left: 1px solid var(--border);
+}
+
+.comparaison__liste {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.comparaison__liste::-webkit-scrollbar {
+  display: none;
+}
+
+/* Menu déroulant horizontal (à partir de 10 situations) : bande de largeur fixe, fondue aux bords. */
+.comparaison__liste.is-deroulant {
+  flex-shrink: 0;
+  mask-image: linear-gradient(90deg, transparent, #000 10px, #000 calc(100% - 10px), transparent);
+}
+
+.comparaison__bouton,
+.comparaison__case,
+.comparaison__fleche {
+  flex-shrink: 0;
+  height: 30px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.comparaison__bouton {
+  padding: 0 12px;
+  border-radius: 999px;
+  margin-right: 4px;
+}
+
+/* Cases numérotées : carrées, coins légèrement arrondis. */
+.comparaison__case {
+  min-width: 30px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.comparaison__ajout {
+  border-style: dashed;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1;
+}
+
+/* Flèches du menu déroulant : discrètes, sans cadre. */
+.comparaison__fleche {
+  width: 18px;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: 18px;
+  line-height: 1;
+}
+
+.comparaison__fleche:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.comparaison__bouton:hover,
+.comparaison__case:hover,
+.comparaison__fleche:hover:not(:disabled) {
+  border-color: var(--edf-bleu);
+  color: var(--edf-bleu);
+}
+
+.comparaison__fleche:hover:not(:disabled) {
+  border-color: transparent;
+}
+
+.comparaison__bouton:focus-visible,
+.comparaison__case:focus-visible,
+.comparaison__fleche:focus-visible {
+  outline: 2px solid var(--edf-bleu);
+  outline-offset: 2px;
+}
+
+/* État actif : la timeline enregistre sa date dans cette case. */
+.comparaison__case.is-active,
+.comparaison__case.is-active:hover {
+  border-color: var(--edf-bleu);
+  background: var(--edf-bleu);
+  color: #fff;
+}
+
+/* Menu du bouton « Comparaison ». */
+.comparaison__ancre {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.comparaison__menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  min-width: 190px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  box-shadow: 0 8px 24px rgb(15 30 50 / 18%);
+}
+
+.comparaison__menu button {
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.comparaison__menu button:hover,
+.comparaison__menu button:focus-visible {
+  background: #eef1f4;
+  color: var(--edf-bleu);
+  outline: 0;
+}
+
+/* Fenêtre d'export : libellé au-dessus des choix Format / Période. */
+.fenetre-export__champ {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+/* Fenêtre d'export : un peu plus large, listes des états à la largeur de leur colonne. */
+.modal.fenetre-export {
+  width: min(560px, 92vw);
+}
+
+.fenetre-export .modal__row {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.fenetre-export .modal__row select {
+  width: 100%;
+  min-width: 0;
+}

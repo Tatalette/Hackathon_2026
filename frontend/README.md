@@ -43,6 +43,7 @@ src/
 ├── App.tsx               mise en page (en-tête, carte plein écran, widgets flottants)
 ├── courant/              assistant « Courant » : panneau de questions qui pilote la carte (voir plus bas)
 ├── meteo/                météo sur la carte : carte météo en 2D, orages et vent animés en 3D (voir plus bas)
+├── comparaison/          états de comparaison de l'en-tête et leurs exports (voir plus bas)
 ├── api/
 │   ├── client.ts         apiRequest<T>() : URL, JSON, erreurs → ApiError, aiguillage vers le mock
 │   ├── errors.ts         ApiError + message lisible
@@ -193,6 +194,33 @@ courant/
   l'environnement **du backend**, puis `VITE_COURANT_MOTEUR=serveur`. Aucune clé dans le front.
 - Accessibilité : fil en `role="log"` (annoncé aux lecteurs d'écran), boutons au clavier,
   animations coupées avec `prefers-reduced-motion`.
+
+### Comparaison
+
+Dans l'en-tête, à droite du titre : le bouton « Comparaison », une case par état (1, 2 au départ)
+et « + » pour en ajouter. À partir de 10 états, les cases défilent dans une bande (flèches ‹ › ou
+molette).
+
+- **Chaque état garde sa date-heure** : cliquer sur une case l'active (case bleue) et place la
+  timeline à sa date ; un état encore sans date prend celle de la timeline. Tant qu'il est
+  actif, la date choisie dans la timeline est enregistrée dans cet état seulement. Recliquer sur
+  la case active la désactive. Les états sont gardés au rechargement de la page.
+- **Exporter des images** : les deux états choisis sont affichés tour à tour, la carte de chacun
+  est capturée, puis les deux cartes sont collées côte à côte (nom et date au-dessus) dans un
+  PNG. La timeline revient ensuite à sa date, sans modifier aucun état.
+- **Exporter en ODT / CSV** : `POST /compare/export` (backend) calcule, heure par heure, la conso
+  alimentée de chaque état (somme des postes alimentés, conso de la semaine × profil horaire)
+  sur le jour, la semaine ou le mois à compter de la date de l'état. Colonnes : heure (plus jour
+  pour la semaine, plus semaine et jour pour le mois), État 1, État 2, différence. En ODT, la
+  différence est sur fond rouge si elle est négative, vert si elle est positive, blanc sinon. Non
+  disponible avec le mock.
+
+```
+comparaison/
+├── store.ts              états (Zustand, persistés) : activation, enregistrement de la date
+├── export.ts             capture et assemblage des images, appel de l'export ODT / CSV
+└── FenetreExport.tsx     fenêtre de choix des deux états, du format et de la période
+```
 
 ### Contrat API
 

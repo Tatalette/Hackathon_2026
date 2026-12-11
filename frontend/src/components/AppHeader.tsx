@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { capturerCarte } from '../map/capture';
 import { HistoriqueBoutons } from '../simulation/HistoriqueBoutons';
 import { ChoixDaltonisme } from './ChoixDaltonisme';
+import { Comparaison } from './Comparaison';
 import { useUiStore } from '../store/uiStore';
 import { horodatage, telecharger } from '../utils/telecharger';
 
@@ -19,7 +20,8 @@ interface AppHeaderProps {
 }
 
 /**
- * Bandeau supérieur : logo EDF et titre, indicateur hors ligne, affichage des widgets et du chat.
+ * Bandeau supérieur : logo EDF et titre, outil de comparaison, indicateur hors ligne, affichage
+ * des widgets et du chat.
  */
 export function AppHeader({
   offlineMap,
@@ -38,6 +40,7 @@ export function AppHeader({
         <img className="app-header__logo" src={logoEdf} alt="EDF" />
         <h1>Réseau HTB Corse</h1>
       </div>
+      <Comparaison />
       <div className="app-header__badges">
         {offlineMap && <span className="badge">Fond de carte hors ligne</span>}
         {simulation && <HistoriqueBoutons />}

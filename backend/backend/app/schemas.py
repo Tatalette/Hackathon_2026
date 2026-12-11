@@ -139,3 +139,16 @@ class LigneCoutIn(BaseModel):
 
 class CoutLignesIn(BaseModel):
     lignes: list[LigneCoutIn] = Field(max_length=500)
+
+
+class EtatComparaisonIn(BaseModel):
+    nom: str = Field(min_length=1, max_length=40)
+    date: datetime
+
+
+class ComparaisonExportIn(BaseModel):
+    """Deux états à comparer, la période (à compter de 0 h du jour de chaque état) et le format."""
+
+    etats: list[EtatComparaisonIn] = Field(min_length=2, max_length=2)
+    periode: Literal["jour", "semaine", "mois"] = "jour"
+    format: Literal["odt", "csv"] = "odt"

@@ -49,6 +49,29 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   return (await response.json()) as T;
 }
 
+/** Requête qui renvoie un fichier (export) : le corps de la réponse brut. */
+export async function apiFichier(path: string, body: unknown): Promise<Blob> {
+  if (USE_MOCK) {
+    throw new ApiError(501, 'MOCK', 'Export indisponible avec le backend simulé (mock).');
+  }
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiError(
+      0,
+      'BACKEND_INJOIGNABLE',
+      `Backend injoignable (${API_URL || 'URL non définie'}).`,
+    );
+  }
+  if (!response.ok) throw await toApiError(response);
+  return response.blob();
+}
+
 async function toApiError(response: Response): Promise<ApiError> {
   try {
     const payload = (await response.json()) as Partial<ApiErrorBody>;

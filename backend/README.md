@@ -84,6 +84,7 @@ Détails dans [docs/base_de_donnees.md](docs/base_de_donnees.md).
 | POST | `/simulation` | État + analyse N-1 + secours + alertes, avec consignations fictives |
 | POST | `/simulation/second-loss` | Même analyse après une seconde perte |
 | POST | `/compare` | Différences entre deux situations |
+| POST | `/compare/export` | Conso alimentée heure par heure de deux états (jour, semaine ou mois) et différence, en ODT (couleurs) ou CSV |
 | POST | `/reports` puis GET `/reports/{nom}` | Rapport docx / html / pdf |
 | POST / GET | `/scenarios`, `/scenarios/{id}` | Catastrophes simulées (tempête, incendie, inondation) |
 | POST | `/alertes/run` | Surcharges et coupures (flux DC, N-1) sur une période, envoi par mail |
@@ -133,6 +134,8 @@ backend/
     secours.py       conso de la semaine vs reprise de la saison
     alerts.py        alertes explicables (niveau, cause, postes, contraintes, message)
     compare.py       différences entre deux situations
+    comparaison.py   tableau heure par heure de deux états (périodes, différence)
+    export_tableau.py  écriture ODT (zip, sans dépendance) et CSV du tableau
     flux_dc.py       transits par flux DC (îlot par îlot)
     surcharges.py    surcharges N et N-1, filtre des fragilités permanentes, agrégation
     meteo.py         exposition météo des postes et lignes, suivi des cellules orageuses
