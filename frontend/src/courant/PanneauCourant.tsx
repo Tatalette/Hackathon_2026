@@ -12,7 +12,7 @@ const SUGGESTIONS = [
   'Montre-moi le réseau haute tension',
   `Des lignes hors service${NB}?`,
   'Lance la simulation',
-  'Ajoute un poste',
+  'Ajoute un poste au meilleur coût',
 ];
 
 interface PanneauCourantProps {

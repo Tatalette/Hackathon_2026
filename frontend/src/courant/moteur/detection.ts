@@ -77,6 +77,11 @@ const SIM_QUITTER = / (quit\w*|sort\w*|desactiv\w*|arret\w*|ferme\w*|stop\w*) .{
 const SIM_ENTRER = / (simul\w*|mode simul\w*|lance\w* .{0,10}simul\w*|activ\w* .{0,10}simul\w*|met\w* .{0,20}simul\w*|passe\w* .{0,10}simul\w*) /;
 const SIM_POSTE_ENTRE = / (r?ajout\w*|cre\w*|place\w*|met\w*|nouveau\w*|constru\w*) .{0,30}(poste\w*|pylon\w*|sous.station\w*|noeud\w*|transfo\w*) .{0,10}entre /;
 const SIM_AJOUTER_POSTE = / (r?ajout\w*|cre\w*|place\w*|met\w*|nouveau\w*|constru\w*) .{0,30}(poste\w*|pylon\w*|sous.station\w*|noeud\w*|transfo\w*) /;
+/** « …à l'endroit optimal », « …au meilleur coût », « …le moins cher » */
+const OPTIMAL =
+  / (optim\w*|ideal\w*|meilleur\w*|moins cher\w*|pas cher\w*|cout\w*|rentab\w*|econom\w*|budget\w*) /;
+/** Sans verbe d'ajout : « le meilleur endroit pour un poste ». */
+const ENDROIT_POSTE = / (optim\w*|ideal\w*|meilleur\w*) .{0,60}(poste|postes|sous.station\w*) /;
 const SIM_AJOUTER_GROUPE = / (r?ajout\w*|cre\w*|place\w*|met\w*|genere\w*) .{0,30}(group\w*|generateur\w*|electrog\w*|secours\w*|diesel\w*) /;
 const SIM_AJOUTER_LIGNE = / (r?ajout\w*|cre\w*|trace\w*|reli\w*|connect\w*|constru\w*|lie[rsz]?) .{0,30}(ligne\w*|cable\w*|liaison\w*|lien\w*|poste\w*) /;
 const SIM_RELIER = / (reli\w*|connect\w*|lie[rsz]?|rattach\w*|branch\w*) .{0,40}(a |au |aux |vers |poste|corte|ajaccio|bastia|calvi|porto|boni\w*|propri\w*|sart\w*|ghiso\w*|ile.rousse) /;
@@ -87,12 +92,13 @@ export function detecterSimulation(question: string): ActionSimulation | null {
   if (SIM_QUITTER.test(q)) return { kind: 'quitter' };
   if (SIM_REINITIALISER.test(q)) return { kind: 'reinitialiser' };
   if (SIM_POSTE_ENTRE.test(q)) {
-    const communes = trouverCommunes(question);
-    if (communes.length >= 2) {
-      return { kind: 'ajouter_poste', entre: [communes[0].name, communes[1].name] };
-    }
-    return { kind: 'ajouter_poste' };
+    const [a, b] = trouverCommunes(question);
+    if (a && b) return { kind: 'ajouter_poste', entre: [a.name, b.name] };
   }
+  if (ENDROIT_POSTE.test(q) || (SIM_AJOUTER_POSTE.test(q) && OPTIMAL.test(q))) {
+    return { kind: 'ajouter_poste_optimal', cible: trouverCommune(question)?.name };
+  }
+  if (SIM_POSTE_ENTRE.test(q)) return { kind: 'ajouter_poste' };
   if (SIM_AJOUTER_POSTE.test(q)) return { kind: 'ajouter_poste' };
   if (SIM_AJOUTER_GROUPE.test(q)) return { kind: 'ajouter_groupe' };
   if (SIM_RELIER.test(q)) {
@@ -124,7 +130,7 @@ export function detecter(question: string): Detection {
   const actionSimulation = detecterSimulation(question);
   if (actionSimulation) return { intention: 'simulation', commune, actionSimulation };
   const trouvee = MOTS_CLES.find(([, motif]) => motif.test(q))?.[0];
-  if (trouvee === 'vent' || trouvee === 'etat') return { intention: trouvee, commune };
-  if (commune) return { intention: 'lieu', commune };
+  if (trouvee === 'vent' || trouvee === 'etat') return { intention: trouvee, commune, actionSimulation: null };
+  if (commune) return { intention: 'lieu', commune, actionSimulation: null };
   return { intention: trouvee ?? 'inconnu', commune: null, actionSimulation: null };
 }
