@@ -54,9 +54,9 @@ const MARGE_DEG = 0.08;
 const pluriel = (n: number, mot: string, motPluriel = `${mot}s`) =>
   `${n}${NB}${n > 1 ? motPluriel : mot}`;
 
-/** « de Corte », « d'Ajaccio » */
+/** « de Corte », « d’Ajaccio » */
 export function de(nom: string): string {
-  return /^[aeiouyhàâäéèêëîïôöùûü]/i.test(nom) ? `d'${nom}` : `de ${nom}`;
+  return /^[aeiouyhàâäéèêëîïôöùûü]/i.test(nom) ? `d’${nom}` : `de ${nom}`;
 }
 
 /** « a, b et c » */
@@ -155,11 +155,11 @@ export function reponseReseau(ctx: ContexteCarte): ReponseCourant {
     titre: 'Réseau haute tension de Corse',
     reponse:
       `${enumerer(niveaux)} relient ${pluriel(ctx.postes.length, 'poste')}. ` +
-      `La liaison SACOI (200${NB}kV continu) traverse l'île du nord au sud, de l'Italie à la ` +
+      `La liaison SACOI (200${NB}kV continu) traverse l’île du nord au sud, de l’Italie à la ` +
       `Sardaigne${NB}; SARCO (150${NB}kV) la relie aussi à la Sardaigne.`,
     relances: [RELANCES.vent, RELANCES.etat],
     source:
-      `Réseau : données EDF anonymisées, postes nommés d'après la commune la plus proche. ` +
+      `Réseau : données EDF anonymisées, postes nommés d’après la commune la plus proche. ` +
       'SACOI et SARCO : tracés indicatifs.',
     carte: { couleurs: 'tension', surbrillance: [], cadrage: CORSE_BOUNDS, filtre: null },
   };
@@ -174,7 +174,7 @@ export function reponseEtat(ctx: ContexteCarte, commune: Commune | null): Repons
     return {
       intention: 'etat',
       titre,
-      reponse: `L'état du réseau n'est pas encore chargé. Réessayez dans un instant.`,
+      reponse: `L’état du réseau n’est pas encore chargé. Réessayez dans un instant.`,
       relances: [RELANCES.reseau],
       carte: null,
     };
@@ -274,7 +274,7 @@ export function reponseVent(
       `${critiques.length > 3 ? '…' : ''}.`;
   } else if (exposees.length > 0) {
     reponse =
-      `Demain, aucune liaison${ou} n'atteint ${critique}${NB}km/h, mais ` +
+      `Demain, aucune liaison${ou} n’atteint ${critique}${NB}km/h, mais ` +
       `${pluriel(exposees.length, 'liaison')} ${exposees.length > 1 ? 'atteignent' : 'atteint'} le seuil ` +
       `de vigilance (${vigilance}${NB}km/h).`;
   } else if (premiere) {
@@ -282,7 +282,7 @@ export function reponseVent(
       `Demain, pas de rafale forte attendue${ou}${NB}: ${premiere.g}${NB}km/h au plus, ` +
       `sur ${premiere.nom}.`;
   } else {
-    reponse = `Aucune ligne${ou} n'est couverte par la prévision.`;
+    reponse = `Aucune ligne${ou} n’est couverte par la prévision.`;
   }
 
   const jour = new Date(`${vent.jour}T12:00:00`);
@@ -360,7 +360,7 @@ export function reponseInconnue(): ReponseCourant {
     titre: 'Je ne sais pas encore répondre à cela',
     reponse:
       'Sur la carte, je peux montrer le réseau haute tension, le vent prévu demain sur les lignes, ' +
-      `les lignes hors service, ou le réseau autour d'une commune. ` +
+      `les lignes hors service, ou le réseau autour d’une commune. ` +
       'Je peux aussi piloter la simulation : ajouter un poste, un groupe électrogène, ' +
       'ou entrer en mode simulation.',
     relances: [RELANCES.reseau, RELANCES.etat, 'Lance la simulation'],
