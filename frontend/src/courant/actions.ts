@@ -63,15 +63,66 @@ function quitterSimulation(): string {
   return 'Simulation terminée, retour au réseau réel.';
 }
 
-async function ajouterPoste(): Promise<string> {
+function trouverPostePlusProche(
+  postes: { id: string; name: string; lon: number; lat: number }[],
+  lon: number,
+  lat: number,
+  exclure?: string,
+): { id: string; name: string; lon: number; lat: number } | null {
+  let meilleur: (typeof postes)[0] | null = null;
+  let dist = Infinity;
+  for (const p of postes) {
+    if (p.id === exclure) continue;
+    const d = (p.lon - lon) ** 2 + (p.lat - lat) ** 2;
+    if (d < dist) {
+      dist = d;
+      meilleur = p;
+    }
+  }
+  return meilleur;
+}
+
+async function ajouterPoste(entre?: [string, string]): Promise<string> {
   const sim = useSimulationStore.getState();
   if (!sim.active) {
     await entrerSimulation();
   }
   const store = useSimulationStore.getState();
   if (!store.reseau) return `Impossible d'ajouter un poste : aucun réseau chargé.`;
+
+  if (entre) {
+    const [nomA, nomB] = entre;
+    const normA = nomA.toLowerCase();
+    const normB = nomB.toLowerCase();
+    const postes = store.reseau.postes;
+
+    const posteA = postes.find((p) => p.name.toLowerCase().includes(normA));
+    const posteB = postes.find((p) => p.name.toLowerCase().includes(normB));
+
+    if (!posteA && !posteB) {
+      return `Aucun poste trouvé près de ${nomA} ni de ${nomB}.`;
+    }
+
+    const refA = posteA ?? trouverPostePlusProche(postes, 0, 0)!;
+    const refB = posteB ?? trouverPostePlusProche(postes, 0, 0)!;
+
+    if (refA.id === refB.id) {
+      return `${nomA} et ${nomB} correspondent au même poste (${refA.name}).`;
+    }
+
+    const lon = (refA.lon + refB.lon) / 2;
+    const lat = (refA.lat + refB.lat) / 2;
+    const nom = store.nomParDefaut();
+
+    const id = store.ajouterPoste({ name: nom, lon, lat, is_source: false });
+    store.ajouterLigne(id, refA.id);
+    store.ajouterLigne(id, refB.id);
+    store.notifier(`Poste « ${nom} » + 2 lignes`);
+    return `Poste « ${nom} » créé entre ${refA.name} et ${refB.name}, relié par deux lignes haute tension.`;
+  }
+
   const nom = store.nomParDefaut();
-  const id = store.ajouterPoste({
+  store.ajouterPoste({
     name: nom,
     lon: CENTRE_CORSE[0],
     lat: CENTRE_CORSE[1],
@@ -158,7 +209,7 @@ export async function executerActionSimulation(action: ActionSimulation): Promis
   switch (action.kind) {
     case 'entrer': return entrerSimulation();
     case 'quitter': return quitterSimulation();
-    case 'ajouter_poste': return ajouterPoste();
+    case 'ajouter_poste': return ajouterPoste(action.entre);
     case 'ajouter_groupe': return ajouterGroupe();
     case 'ajouter_ligne': return ajouterLigne(action.cible);
     case 'reinitialiser': return reinitialiser();

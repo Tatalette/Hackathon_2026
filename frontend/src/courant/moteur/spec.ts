@@ -14,7 +14,7 @@ export type Intention = (typeof INTENTIONS)[number];
 export type ActionSimulation =
   | { kind: 'entrer' }
   | { kind: 'quitter' }
-  | { kind: 'ajouter_poste' }
+  | { kind: 'ajouter_poste'; entre?: [string, string] }
   | { kind: 'ajouter_ligne'; cible?: string }
   | { kind: 'ajouter_groupe' }
   | { kind: 'reinitialiser' };

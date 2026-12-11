@@ -38,7 +38,6 @@ export function trouverCommune(
   let longueur = 0;
   for (const c of communes) {
     const nom = normaliser(c.name);
-    // « L'Île-Rousse » doit aussi se reconnaître dans « à Île-Rousse ».
     const formes = [nom, nom.replace(/^ l /, ' ')];
     for (const forme of formes) {
       if (forme.trim().length > longueur && q.includes(forme)) {
@@ -50,8 +49,33 @@ export function trouverCommune(
   return meilleure;
 }
 
+/** Trouve toutes les communes citees dans la question, triees par longueur decroissante. */
+export function trouverCommunes(
+  question: string,
+  communes: readonly Commune[] = COMMUNES_CORSE,
+): Commune[] {
+  const q = normaliser(question);
+  const trouvees: { commune: Commune; longueur: number }[] = [];
+  for (const c of communes) {
+    const nom = normaliser(c.name);
+    const formes = [nom, nom.replace(/^ l /, ' ')];
+    for (const forme of formes) {
+      const len = forme.trim().length;
+      if (len > 0 && q.includes(forme)) {
+        if (!trouvees.some((t) => t.commune.name === c.name)) {
+          trouvees.push({ commune: c, longueur: len });
+        }
+        break;
+      }
+    }
+  }
+  trouvees.sort((a, b) => b.longueur - a.longueur);
+  return trouvees.map((t) => t.commune);
+}
+
 const SIM_QUITTER = / (quit\w*|sort\w*|desactiv\w*|arret\w*|ferme\w*|stop\w*) .{0,20}(simul\w*) /;
 const SIM_ENTRER = / (simul\w*|mode simul\w*|lance\w* .{0,10}simul\w*|activ\w* .{0,10}simul\w*|met\w* .{0,20}simul\w*|passe\w* .{0,10}simul\w*) /;
+const SIM_POSTE_ENTRE = / (r?ajout\w*|cre\w*|place\w*|met\w*|nouveau\w*|constru\w*) .{0,30}(poste\w*|pylon\w*|sous.station\w*|noeud\w*|transfo\w*) .{0,10}entre /;
 const SIM_AJOUTER_POSTE = / (r?ajout\w*|cre\w*|place\w*|met\w*|nouveau\w*|constru\w*) .{0,30}(poste\w*|pylon\w*|sous.station\w*|noeud\w*|transfo\w*) /;
 const SIM_AJOUTER_GROUPE = / (r?ajout\w*|cre\w*|place\w*|met\w*|genere\w*) .{0,30}(group\w*|generateur\w*|electrog\w*|secours\w*|diesel\w*) /;
 const SIM_AJOUTER_LIGNE = / (r?ajout\w*|cre\w*|trace\w*|reli\w*|connect\w*|constru\w*|lie[rsz]?) .{0,30}(ligne\w*|cable\w*|liaison\w*|lien\w*|poste\w*) /;
@@ -62,6 +86,13 @@ export function detecterSimulation(question: string): ActionSimulation | null {
   const q = normaliser(question);
   if (SIM_QUITTER.test(q)) return { kind: 'quitter' };
   if (SIM_REINITIALISER.test(q)) return { kind: 'reinitialiser' };
+  if (SIM_POSTE_ENTRE.test(q)) {
+    const communes = trouverCommunes(question);
+    if (communes.length >= 2) {
+      return { kind: 'ajouter_poste', entre: [communes[0].name, communes[1].name] };
+    }
+    return { kind: 'ajouter_poste' };
+  }
   if (SIM_AJOUTER_POSTE.test(q)) return { kind: 'ajouter_poste' };
   if (SIM_AJOUTER_GROUPE.test(q)) return { kind: 'ajouter_groupe' };
   if (SIM_RELIER.test(q)) {
