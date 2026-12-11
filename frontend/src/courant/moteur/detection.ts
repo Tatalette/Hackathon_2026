@@ -5,7 +5,7 @@
 import { COMMUNES_CORSE, type Commune } from '../../utils/placeNames';
 import type { ActionSimulation, Intention } from './spec';
 
-/** Minuscules, sans accents ; apostrophes, tirets et ponctuation remplacés par des espaces. */
+/** Minuscules, sans accents ; apostrophes, tirets et ponctuation remplaces par des espaces. */
 export function normaliser(texte: string): string {
   return ` ${texte
     .normalize('NFD')
@@ -13,6 +13,69 @@ export function normaliser(texte: string): string {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, ' ')
     .trim()} `;
+}
+
+/** Distance de Levenshtein entre deux chaines. */
+function levenshtein(a: string, b: string): number {
+  const m = a.length;
+  const n = b.length;
+  if (m === 0) return n;
+  if (n === 0) return m;
+  let prev = Array.from({ length: n + 1 }, (_, i) => i);
+  let curr = new Array<number>(n + 1);
+  for (let i = 1; i <= m; i++) {
+    curr[0] = i;
+    for (let j = 1; j <= n; j++) {
+      curr[j] = a[i - 1] === b[j - 1]
+        ? (prev[j - 1] ?? 0)
+        : 1 + Math.min(prev[j - 1] ?? 0, prev[j] ?? 0, curr[j - 1] ?? 0);
+    }
+    [prev, curr] = [curr, prev];
+  }
+  return prev[n] ?? n;
+}
+
+/** Tolerance max de fautes selon la longueur du mot. */
+function toleranceMax(longueur: number): number {
+  if (longueur <= 3) return 0;
+  if (longueur <= 5) return 1;
+  return 2;
+}
+
+/**
+ * Cherche le nom de commune dans la question avec tolerance aux fautes.
+ * Decoupe la question en fenetres de mots et compare chacune au nom normalise.
+ * Gere aussi les mots colles (ponteleccia -> ponte leccia).
+ */
+function correspondFlou(question: string, nomCommune: string): boolean {
+  const q = question.trim();
+  const nom = nomCommune.trim();
+  if (q.includes(nom)) return true;
+
+  const nomSansEspaces = nom.replace(/\s+/g, '');
+  const motsCom = nom.split(/\s+/);
+  // « Corse » n'est pas une faute de frappe de « Corte ».
+  const motsQ = q.split(/\s+/).filter((mot) => mot !== 'corse');
+
+  if (motsCom.length === 1) {
+    for (const mot of motsQ) {
+      if (mot.length >= 3 && levenshtein(mot, nom) <= toleranceMax(nom.length)) return true;
+    }
+    return false;
+  }
+
+  for (let i = 0; i <= motsQ.length - motsCom.length; i++) {
+    const proches = motsCom.every(
+      (mot, j) => levenshtein(motsQ[i + j] ?? '', mot) <= toleranceMax(mot.length),
+    );
+    if (proches) return true;
+  }
+
+  for (const mot of motsQ) {
+    if (mot.length >= nomSansEspaces.length - 2 && levenshtein(mot, nomSansEspaces) <= toleranceMax(nomSansEspaces.length)) return true;
+  }
+
+  return false;
 }
 
 /** Mots-clés par intention, dans l'ordre de priorité (le premier trouvé l'emporte). */
@@ -28,7 +91,7 @@ const MOTS_CLES: [Exclude<Intention, 'lieu' | 'inconnu'>, RegExp][] = [
   ],
 ];
 
-/** Commune citée dans la question (nom complet, mot entier), la plus longue l'emportant. */
+/** Commune citee dans la question (nom complet, mot entier), la plus longue l'emportant. */
 export function trouverCommune(
   question: string,
   communes: readonly Commune[] = COMMUNES_CORSE,
@@ -40,9 +103,10 @@ export function trouverCommune(
     const nom = normaliser(c.name);
     const formes = [nom, nom.replace(/^ l /, ' ')];
     for (const forme of formes) {
-      if (forme.trim().length > longueur && q.includes(forme)) {
+      const len = forme.trim().length;
+      if (len > longueur && correspondFlou(q, forme)) {
         meilleure = c;
-        longueur = forme.trim().length;
+        longueur = len;
       }
     }
   }
@@ -61,7 +125,7 @@ export function trouverCommunes(
     const formes = [nom, nom.replace(/^ l /, ' ')];
     for (const forme of formes) {
       const len = forme.trim().length;
-      if (len > 0 && q.includes(forme)) {
+      if (len > 0 && correspondFlou(q, forme)) {
         if (!trouvees.some((t) => t.commune.name === c.name)) {
           trouvees.push({ commune: c, longueur: len });
         }
