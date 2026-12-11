@@ -2557,11 +2557,19 @@ input[type='checkbox'] {
   gap: 10px;
 }
 
-/* Bouton Météo et, à sa droite quand la météo est affichée, « Orage (démo) ». */
+/* Bouton Météo et, à sa droite quand la météo est affichée, « Orage (démo) ». Ce dernier est
+   posé hors du flux : il n'élargit pas la colonne, l'interrupteur 2D / 3D ne bouge donc pas. */
 .bouton-meteo__ligne {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 8px;
+}
+
+.bouton-meteo__ligne .bouton-orage {
+  position: absolute;
+  top: 50%;
+  left: calc(100% + 8px);
+  transform: translateY(-50%);
 }
 
 /* Scénario d'orage fictif : éclair ambre quand il est affiché. */
