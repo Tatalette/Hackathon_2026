@@ -193,6 +193,8 @@ export function useNetworkLayers(
 
     return [
       ...placesPoints,
+      // Moyenne tension sous tout le réseau haute tension (halos, lignes, postes).
+      createLignesHtaLayer({ lignes: htaLignes, visible: visible.lignesHta, terrain }),
       createLignesHaloLayer({
         lignes: halo,
         getColor: haloColor,
@@ -234,7 +236,6 @@ export function useNetworkLayers(
         stateKey,
         terrain,
       }),
-      createLignesHtaLayer({ lignes: htaLignes, visible: visible.lignesHta, terrain }),
       createGroupesElecLayer({
         groupes: groupesSimulation ?? groupesBackend ?? [],
         visible: visible.groupesElec,
