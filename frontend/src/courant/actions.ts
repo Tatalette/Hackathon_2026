@@ -19,6 +19,7 @@ import { useSimulationStore } from '../simulation/store';
 import { useUiStore } from '../store/uiStore';
 import { nameStationFeatures } from '../utils/placeNames';
 import { splitNetwork } from '../utils/network';
+import { COMMUNES_CORSE } from '../utils/placeNames';
 import type { ActionSimulation } from './moteur/spec';
 import type { NetworkGeoJson, NetworkState } from '../types/api';
 
@@ -108,22 +109,28 @@ async function ajouterPoste(entre?: [string, string]): Promise<string> {
 
   if (entre) {
     const [nomA, nomB] = entre;
-    const normA = nomA.toLowerCase();
-    const normB = nomB.toLowerCase();
     const postes = store.reseau.postes;
 
-    const posteA = postes.find((p) => p.name.toLowerCase().includes(normA));
-    const posteB = postes.find((p) => p.name.toLowerCase().includes(normB));
+    const communeA = COMMUNES_CORSE.find((c) => c.name === nomA);
+    const communeB = COMMUNES_CORSE.find((c) => c.name === nomB);
 
-    if (!posteA && !posteB) {
-      return `Aucun poste trouvé près de ${nomA} ni de ${nomB}.`;
+    if (!communeA && !communeB) {
+      return `Communes ${nomA} et ${nomB} introuvables.`;
     }
 
-    const refA = posteA ?? trouverPostePlusProche(postes, 0, 0)!;
-    const refB = posteB ?? trouverPostePlusProche(postes, 0, 0)!;
+    const refA = communeA
+      ? trouverPostePlusProche(postes, communeA.lon, communeA.lat)
+      : postes[0];
+    const refB = communeB
+      ? trouverPostePlusProche(postes, communeB.lon, communeB.lat, refA?.id)
+      : trouverPostePlusProche(postes, postes[0]?.lon ?? 0, postes[0]?.lat ?? 0, refA?.id);
+
+    if (!refA || !refB) {
+      return 'Pas assez de postes dans le réseau pour cette opération.';
+    }
 
     if (refA.id === refB.id) {
-      return `${nomA} et ${nomB} correspondent au même poste (${refA.name}).`;
+      return `${nomA} et ${nomB} pointent vers le même poste (${refA.name}).`;
     }
 
     const lon = (refA.lon + refB.lon) / 2;
@@ -187,9 +194,11 @@ async function ajouterLigne(cible?: string): Promise<string> {
 
   if (cible) {
     const postes = store.reseau.postes;
-    const cibleNorm = cible.toLowerCase();
-    const posteCible = postes.find((p) => p.name.toLowerCase().includes(cibleNorm));
-    if (!posteCible) return `Aucun poste trouvé près de ${cible}. Vérifiez le nom de la commune.`;
+    const commune = COMMUNES_CORSE.find((c) => c.name === cible);
+    const posteCible = commune
+      ? trouverPostePlusProche(postes, commune.lon, commune.lat)
+      : postes.find((p) => p.name.toLowerCase().includes(cible.toLowerCase()));
+    if (!posteCible) return `Aucun poste trouvé près de ${cible}.`;
 
     const dernier = postes[postes.length - 1];
     if (!dernier || dernier.id === posteCible.id) {
