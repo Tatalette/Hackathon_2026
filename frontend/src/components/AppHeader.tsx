@@ -6,6 +6,7 @@ import { ChoixDaltonisme } from './ChoixDaltonisme';
 import { Comparaison } from './Comparaison';
 import { useUiStore } from '../store/uiStore';
 import { horodatage, telecharger } from '../utils/telecharger';
+import './header.css';
 
 interface AppHeaderProps {
   offlineMap: boolean;
@@ -21,12 +22,7 @@ interface AppHeaderProps {
  * Bandeau supérieur : logo EDF et titre, outil de comparaison, indicateur hors ligne, affichage
  * des widgets et du chat.
  */
-export function AppHeader({
-  offlineMap,
-  simulation,
-  onSimulation,
-  onExporter,
-}: AppHeaderProps) {
+export function AppHeader({ offlineMap, simulation, onSimulation, onExporter }: AppHeaderProps) {
   const courantOpen = useUiStore((s) => s.courantOpen);
   const setCourantOpen = useUiStore((s) => s.setCourantOpen);
   const masquee = useUiStore((s) => s.interfaceMasquee);
@@ -34,37 +30,43 @@ export function AppHeader({
   return (
     <header className="app-header">
       <div className="app-header__marque">
-        <img className="app-header__logo" src={logoEdf} alt="EDF" />
+        <div className="app-header__blason">
+          <span>
+            <img className="app-header__logo" src={logoEdf} alt="EDF" />
+          </span>
+        </div>
         <h1>Réseau HTB Corse</h1>
       </div>
       <Comparaison onSimulation={onSimulation} />
       <div className="app-header__badges">
         {offlineMap && <span className="badge">Fond de carte hors ligne</span>}
         {simulation && <HistoriqueBoutons />}
-        {onExporter && (
+        <div className="app-header__outils" role="group" aria-label="Outils">
+          {onExporter && (
+            <button
+              type="button"
+              className="oeil oeil--texte"
+              aria-label="Exporter la simulation (CSV)"
+              title="Exporter les postes, lignes et groupes électrogènes de la simulation (CSV)"
+              onClick={onExporter}
+            >
+              <Telechargement />
+              CSV
+            </button>
+          )}
+          <ChoixDaltonisme />
+          <BoutonCapture />
           <button
             type="button"
-            className="oeil oeil--texte"
-            aria-label="Exporter la simulation (CSV)"
-            title="Exporter les postes, lignes et groupes électrogènes de la simulation (CSV)"
-            onClick={onExporter}
+            className="oeil"
+            aria-pressed={masquee}
+            aria-label="Masquer l’interface (seule la timeline reste)"
+            title={masquee ? 'Afficher l’interface' : 'Masquer l’interface'}
+            onClick={() => setMasquee(!masquee)}
           >
-            <Telechargement />
-            CSV
+            {masquee ? <OeilBarre /> : <Oeil />}
           </button>
-        )}
-        <ChoixDaltonisme />
-        <BoutonCapture />
-        <button
-          type="button"
-          className="oeil"
-          aria-pressed={masquee}
-          aria-label="Masquer l’interface (seule la timeline reste)"
-          title={masquee ? 'Afficher l’interface' : 'Masquer l’interface'}
-          onClick={() => setMasquee(!masquee)}
-        >
-          {masquee ? <OeilBarre /> : <Oeil />}
-        </button>
+        </div>
         {/* Simulation et Chat restent visibles même quand l'interface est masquée. */}
         <button
           type="button"
@@ -78,18 +80,20 @@ export function AppHeader({
           }
           onClick={onSimulation}
         >
+          <Eclair />
           Simulation
         </button>
         <button
           type="button"
-          className="courant-ouvrir"
+          className="courant-ouvrir chat-ouvrir"
           aria-pressed={courantOpen}
           onClick={() => setCourantOpen(!courantOpen)}
         >
-          <span className="courant-ouvrir__point" aria-hidden="true" />
+          <Bulle />
           Chat
         </button>
       </div>
+      <span className="app-header__courant" aria-hidden="true" />
     </header>
   );
 }
@@ -116,6 +120,31 @@ function BoutonCapture() {
     >
       <Appareil />
     </button>
+  );
+}
+
+function Eclair() {
+  return (
+    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">
+      <path
+        d="M13 3 5 13.5h6L10 21l9-11.5h-6.5L13 3Z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.9"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function Bulle() {
+  return (
+    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">
+      <path
+        d="M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-7l-5 4v-4H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"
+        fill="currentColor"
+      />
+    </svg>
   );
 }
 

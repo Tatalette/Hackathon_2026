@@ -1,0 +1,326 @@
+/*
+ * En-tête : bandeau bleu nuit, dans l'esprit de l'écran de démarrage. Logo EDF sur un blason blanc
+ * en biais, outils regroupés, et un courant orange qui parcourt le liseré du bas.
+ * Sélecteurs préfixés par `header.app-header` : ils passent devant les styles communs (app.css…).
+ * Ni `transform`, ni `filter`, ni `overflow` sur l'en-tête : il contient des fenêtres `fixed`.
+ */
+header.app-header {
+  --header-filet: rgb(255 255 255 / 16%);
+  --header-fond: rgb(255 255 255 / 8%);
+  --header-fond-actif: rgb(255 255 255 / 18%);
+  --header-nuit: #000b33;
+
+  gap: 20px;
+  height: 64px;
+  padding: 0 18px 0 0;
+  background: linear-gradient(
+    100deg,
+    #001a70 0%,
+    #0a2c8f 38%,
+    #001456 70%,
+    var(--header-nuit) 100%
+  );
+  box-shadow: 0 6px 20px rgb(0 11 51 / 35%);
+}
+
+/* Marque : blason blanc à bord oblique, souligné d'orange. */
+header.app-header .app-header__marque {
+  align-self: stretch;
+  gap: 18px;
+}
+
+.app-header__blason {
+  --biais: 20px;
+  flex-shrink: 0;
+  align-self: stretch;
+  padding-right: 5px;
+  background: var(--edf-orange);
+  clip-path: polygon(0 0, 100% 0, calc(100% - var(--biais)) 100%, 0 100%);
+}
+
+.app-header__blason > span {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  padding: 0 38px 0 20px;
+  background: #fff;
+  clip-path: polygon(0 0, 100% 0, calc(100% - var(--biais)) 100%, 0 100%);
+}
+
+header.app-header .app-header__logo {
+  height: 46px;
+}
+
+header.app-header h1 {
+  padding: 0;
+  border: 0;
+  color: #fff;
+  font-size: 20px;
+  letter-spacing: 0;
+}
+
+/* Liseré du bas et courant qui le parcourt. */
+header.app-header::after {
+  background: var(--edf-orange);
+}
+
+.app-header__courant {
+  position: absolute;
+  inset: auto 0 -3px;
+  z-index: 1;
+  height: 3px;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.app-header__courant::before {
+  content: '';
+  display: block;
+  width: 220px;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, #ffe3d3 80%, #fff);
+  animation: header-courant 7s linear infinite;
+}
+
+@keyframes header-courant {
+  from {
+    transform: translateX(-220px);
+  }
+  to {
+    transform: translateX(100vw);
+  }
+}
+
+/* Groupes de boutons : une capsule translucide par famille. */
+header.app-header .comparaison,
+.app-header__outils,
+header.app-header .historique {
+  display: flex;
+  align-items: center;
+  height: 42px;
+  padding: 0 6px;
+  border: 1px solid var(--header-filet);
+  border-radius: 12px;
+  background: var(--header-fond);
+}
+
+.app-header__outils,
+header.app-header .historique {
+  gap: 2px;
+  margin: 0;
+}
+
+header.app-header .app-header__badges {
+  align-items: center;
+  gap: 10px;
+}
+
+header.app-header .badge {
+  background: #ffb300;
+  color: #1d2329;
+  font-weight: 600;
+}
+
+/* Boutons à icône. */
+header.app-header .oeil {
+  width: 34px;
+  height: 32px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #fff;
+  transition: background-color 0.15s;
+}
+
+header.app-header .oeil--texte {
+  width: auto;
+}
+
+header.app-header .oeil:hover:not(:disabled),
+header.app-header .oeil[aria-expanded='true'] {
+  background: var(--header-fond-actif);
+}
+
+header.app-header .oeil[aria-pressed='true'] {
+  background: #fff;
+  color: var(--edf-bleu);
+}
+
+header.app-header .oeil:disabled {
+  opacity: 0.35;
+}
+
+/* Comparaison. */
+header.app-header .comparaison__bouton {
+  height: 30px;
+  margin: 0 2px 0 0;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #fff;
+  font-size: 13px;
+}
+
+header.app-header .comparaison__bouton:hover,
+header.app-header .comparaison__bouton[aria-expanded='true'] {
+  background: var(--header-fond-actif);
+  color: #fff;
+}
+
+header.app-header .comparaison__case {
+  border-color: transparent;
+  border-radius: 8px;
+  background: var(--header-fond);
+  color: #fff;
+  font-size: 13px;
+}
+
+header.app-header .comparaison__case:hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--header-fond-actif);
+  color: #fff;
+}
+
+header.app-header .comparaison__case.is-active,
+header.app-header .comparaison__case.is-active:hover {
+  background: #fff;
+  color: var(--edf-bleu);
+}
+
+header.app-header .comparaison__case.is-simulation,
+header.app-header .comparaison__case.is-simulation:hover {
+  border-color: #c99bf2;
+  background: transparent;
+  color: #dfc2fb;
+}
+
+header.app-header .comparaison__case.is-simulation.is-active,
+header.app-header .comparaison__case.is-simulation.is-active:hover {
+  border-color: #c99bf2;
+  background: var(--comparaison-simulation);
+  color: #fff;
+}
+
+header.app-header .comparaison__ajout {
+  border: 1px dashed rgb(255 255 255 / 45%);
+  background: transparent;
+}
+
+header.app-header .comparaison__icone {
+  background: transparent;
+}
+
+header.app-header .comparaison__icone:disabled:hover {
+  border-color: transparent;
+  color: #fff;
+}
+
+header.app-header .comparaison__fleche {
+  color: #fff;
+}
+
+header.app-header .daltonisme__menu,
+header.app-header .comparaison__menu {
+  top: calc(100% + 12px);
+}
+
+/* Boutons principaux : Simulation et Chat. */
+header.app-header .courant-ouvrir {
+  gap: 8px;
+  height: 42px;
+  padding: 0 16px;
+  border: 1px solid var(--header-filet);
+  border-radius: 12px;
+  background: var(--header-fond);
+  color: #fff;
+  font-size: 14px;
+  transition: background-color 0.15s;
+}
+
+header.app-header .courant-ouvrir:hover:not(:disabled) {
+  border-color: rgb(255 255 255 / 45%);
+  background: var(--header-fond-actif);
+}
+
+header.app-header .courant-ouvrir:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+header.app-header .sim-ouvrir[aria-pressed='true'],
+header.app-header .sim-ouvrir[aria-pressed='true']:hover {
+  border-color: #ffb300;
+  background: #ffb300;
+  color: #1d2329;
+}
+
+/* Chat ouvert : orange EDF, texte bleu nuit (le blanc ne serait pas assez contrasté). */
+header.app-header .chat-ouvrir[aria-pressed='true'],
+header.app-header .chat-ouvrir[aria-pressed='true']:hover {
+  border-color: var(--edf-orange);
+  background: var(--edf-orange);
+  color: var(--header-nuit);
+}
+
+header.app-header .chat-ouvrir svg {
+  color: var(--edf-orange);
+}
+
+header.app-header .chat-ouvrir[aria-pressed='true'] svg {
+  color: inherit;
+}
+
+/* Focus clavier : blanc, le bleu se perdrait sur le bandeau. */
+.app-header
+  :is(
+    .oeil,
+    .courant-ouvrir,
+    .comparaison__bouton,
+    .comparaison__case,
+    .comparaison__fleche
+  ):focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+/* Écrans étroits : tout tient sur une ligne. */
+@media (max-width: 1360px) {
+  header.app-header {
+    gap: 12px;
+    padding-right: 12px;
+  }
+
+  header.app-header .app-header__badges {
+    gap: 6px;
+  }
+
+  header.app-header h1 {
+    font-size: 16px;
+  }
+
+  header.app-header .courant-ouvrir {
+    padding: 0 11px;
+  }
+
+  header.app-header .courant-ouvrir svg {
+    display: none;
+  }
+}
+
+/* Le titre reste lu par les lecteurs d'écran. */
+@media (max-width: 1200px) {
+  header.app-header h1 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-header__courant {
+    display: none;
+  }
+}
