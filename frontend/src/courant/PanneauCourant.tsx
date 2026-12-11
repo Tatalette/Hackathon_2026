@@ -10,9 +10,9 @@ import './courant.css';
 const NB = ' ';
 const SUGGESTIONS = [
   'Montre-moi le réseau haute tension',
-  'Le vent de demain sur les lignes',
   `Des lignes hors service${NB}?`,
-  'Les lignes autour d’Ajaccio',
+  'Lance la simulation',
+  'Ajoute un poste',
 ];
 
 interface PanneauCourantProps {

@@ -277,6 +277,7 @@
 /* Saisie et attente */
 
 .courant-champ {
+  position: relative;
   display: flex;
   align-items: flex-end;
   gap: 8px;
@@ -284,6 +285,7 @@
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--panel);
+  transition: border-color 0.15s, box-shadow 0.15s;
 }
 
 .courant-champ:focus-within {
@@ -308,6 +310,54 @@
   outline: none;
 }
 
+.courant-champ--ecoute {
+  border-color: #e53e3e;
+  box-shadow: 0 0 0 2px rgba(229, 62, 62, 0.25);
+}
+
+.courant-champ__micro {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  transition: color 0.15s, background 0.15s;
+}
+
+.courant-champ__micro:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--courant-doux);
+}
+
+.courant-champ__micro--actif {
+  color: #fff;
+  background: #e53e3e;
+  animation: courant-pulsation-micro 1.5s ease-in-out infinite;
+}
+
+.courant-champ__micro--actif:hover:not(:disabled) {
+  background: #c53030;
+  color: #fff;
+}
+
+.courant-champ__erreur {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  margin: 0;
+  padding: 6px 10px;
+  font-size: 12px;
+  color: #b42318;
+  background: var(--panel);
+  border: 1px solid #fecaca;
+  border-radius: 6px;
+}
+
 .courant-champ__envoyer {
   display: grid;
   place-items: center;
@@ -318,6 +368,15 @@
   background: var(--courant-accent);
   color: #fff;
   cursor: pointer;
+}
+
+@keyframes courant-pulsation-micro {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(229, 62, 62, 0.4);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(229, 62, 62, 0);
+  }
 }
 
 .courant__attente {

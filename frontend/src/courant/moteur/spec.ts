@@ -8,8 +8,16 @@
 import type { ColorMode } from '../../map/colorModes';
 
 /** Ce que l'on peut montrer sur la carte. */
-export const INTENTIONS = ['reseau', 'vent', 'etat', 'lieu', 'inconnu'] as const;
+export const INTENTIONS = ['reseau', 'vent', 'etat', 'lieu', 'simulation', 'inconnu'] as const;
 export type Intention = (typeof INTENTIONS)[number];
+
+export type ActionSimulation =
+  | { kind: 'entrer' }
+  | { kind: 'quitter' }
+  | { kind: 'ajouter_poste' }
+  | { kind: 'ajouter_ligne'; cible?: string }
+  | { kind: 'ajouter_groupe' }
+  | { kind: 'reinitialiser' };
 
 export type Emprise = [[number, number], [number, number]];
 
@@ -48,6 +56,8 @@ export interface ReponseCourant {
   source?: string;
   /** `null` : la question ne change rien à la carte. */
   carte: ActionCarte | null;
+  /** Action de simulation à exécuter (entrer, ajouter poste, etc.). */
+  actionSimulation?: ActionSimulation;
 }
 
 /** Ce que renvoie le moteur LLM (côté serveur) : l'intention et les textes, rien d'autre. */

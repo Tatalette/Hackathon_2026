@@ -3,7 +3,7 @@
  * Fonctions pures, testées.
  */
 import { COMMUNES_CORSE, type Commune } from '../../utils/placeNames';
-import type { Intention } from './spec';
+import type { ActionSimulation, Intention } from './spec';
 
 /** Minuscules, sans accents ; apostrophes, tirets et ponctuation remplacés par des espaces. */
 export function normaliser(texte: string): string {
@@ -50,20 +50,50 @@ export function trouverCommune(
   return meilleure;
 }
 
+const SIM_QUITTER = / (quit\w*|sort\w*|desactiv\w*|arret\w*|ferme\w*|stop\w*) .{0,20}(simul\w*) /;
+const SIM_ENTRER = / (simul\w*|mode simul\w*|lance\w* .{0,10}simul\w*|activ\w* .{0,10}simul\w*|met\w* .{0,20}simul\w*|passe\w* .{0,10}simul\w*) /;
+const SIM_AJOUTER_POSTE = / (r?ajout\w*|cre\w*|place\w*|met\w*|nouveau\w*|constru\w*) .{0,30}(poste\w*|pylon\w*|sous.station\w*|noeud\w*|transfo\w*) /;
+const SIM_AJOUTER_GROUPE = / (r?ajout\w*|cre\w*|place\w*|met\w*|genere\w*) .{0,30}(group\w*|generateur\w*|electrog\w*|secours\w*|diesel\w*) /;
+const SIM_AJOUTER_LIGNE = / (r?ajout\w*|cre\w*|trace\w*|reli\w*|connect\w*|constru\w*|li\w*) .{0,30}(ligne\w*|cable\w*|liaison\w*|lien\w*|poste\w*) /;
+const SIM_RELIER = / (reli\w*|connect\w*|li\w*|rattach\w*|branch\w*) .{0,40}(a |au |aux |vers |poste|corte|ajaccio|bastia|calvi|porto|boni\w*|propri\w*|sart\w*|ghiso\w*|ile.rousse) /;
+const SIM_REINITIALISER = / (reinitiali\w*|reset\w*|recommenc\w*|efface\w*|vide\w*) .{0,20}(simul\w*) /;
+
+export function detecterSimulation(question: string): ActionSimulation | null {
+  const q = normaliser(question);
+  if (SIM_QUITTER.test(q)) return { kind: 'quitter' };
+  if (SIM_REINITIALISER.test(q)) return { kind: 'reinitialiser' };
+  if (SIM_AJOUTER_POSTE.test(q)) return { kind: 'ajouter_poste' };
+  if (SIM_AJOUTER_GROUPE.test(q)) return { kind: 'ajouter_groupe' };
+  if (SIM_RELIER.test(q)) {
+    const commune = trouverCommune(question);
+    return { kind: 'ajouter_ligne', cible: commune?.name };
+  }
+  if (SIM_AJOUTER_LIGNE.test(q)) {
+    const commune = trouverCommune(question);
+    return { kind: 'ajouter_ligne', cible: commune?.name };
+  }
+  if (SIM_ENTRER.test(q)) return { kind: 'entrer' };
+  return null;
+}
+
 export interface Detection {
   intention: Intention;
   commune: Commune | null;
+  actionSimulation: ActionSimulation | null;
 }
 
 /**
  * Vent et état priment (« les lignes hors service autour de Corte » parle d'état) ; une commune
  * seule donne l'intention « lieu » ; sinon le réseau ; sinon « inconnu ».
+ * Les commandes de simulation (« ajoute un poste ») donnent l'intention « simulation ».
  */
 export function detecter(question: string): Detection {
   const q = normaliser(question);
   const commune = trouverCommune(question);
+  const actionSimulation = detecterSimulation(question);
+  if (actionSimulation) return { intention: 'simulation', commune, actionSimulation };
   const trouvee = MOTS_CLES.find(([, motif]) => motif.test(q))?.[0];
   if (trouvee === 'vent' || trouvee === 'etat') return { intention: trouvee, commune };
   if (commune) return { intention: 'lieu', commune };
-  return { intention: trouvee ?? 'inconnu', commune: null };
+  return { intention: trouvee ?? 'inconnu', commune: null, actionSimulation: null };
 }

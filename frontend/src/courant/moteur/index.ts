@@ -6,13 +6,42 @@
  * la liste, les chiffres et l'action sur la carte sont calculés ici, à partir des données.
  */
 import { COMMUNES_CORSE } from '../../utils/placeNames';
+import { executerActionSimulation } from '../actions';
 import { detecter, trouverCommune } from './detection';
 import { type ContexteCarte, type DonneesVent, construireReponse } from './reponses';
 import { type ReponseBackend, calculerFaits, demanderAuServeur, demanderAvecBase } from './serveur';
-import type { Intention, ReponseCourant } from './spec';
+import type { ActionSimulation, Intention, ReponseCourant } from './spec';
 import { chargerVent } from './vent';
 
 const MOTEUR = import.meta.env.VITE_COURANT_MOTEUR === 'serveur' ? 'serveur' : 'mots-cles';
+
+const RELANCES_SIMULATION = [
+  'Ajoute un poste',
+  'Ajoute un groupe électrogène',
+  'Réinitialise la simulation',
+  'Quitte la simulation',
+];
+
+async function repondreSimulation(action: ActionSimulation): Promise<ReponseCourant> {
+  const message = await executerActionSimulation(action);
+  const titres: Record<ActionSimulation['kind'], string> = {
+    entrer: 'Simulation',
+    quitter: 'Simulation',
+    ajouter_poste: 'Poste ajouté',
+    ajouter_ligne: 'Nouvelle ligne',
+    ajouter_groupe: 'Groupe ajouté',
+    reinitialiser: 'Réinitialisation',
+  };
+  return {
+    intention: 'simulation',
+    titre: titres[action.kind],
+    reponse: message,
+    relances: action.kind === 'quitter' ? [] : RELANCES_SIMULATION.filter(
+      (r) => !(action.kind === 'entrer' && r === 'Ajoute un poste'),
+    ).slice(0, 3),
+    carte: null,
+  };
+}
 
 function reponseDepuisBackend(rep: ReponseBackend, ctx: ContexteCarte): ReponseCourant {
   const commune = rep.lieu ? trouverCommune(rep.lieu, COMMUNES_CORSE) : null;
@@ -39,8 +68,11 @@ export async function repondre(
 ): Promise<ReponseCourant> {
   const detection = detecter(question);
 
+  if (detection.actionSimulation) {
+    return repondreSimulation(detection.actionSimulation);
+  }
+
   if (MOTEUR === 'serveur') {
-    // Essayer d'abord /courant/ask (enrichi par la base)
     if (ctx.state?.datetime) {
       try {
         const rep = await demanderAvecBase(question, ctx.state.datetime, [], signal);
@@ -50,7 +82,6 @@ export async function repondre(
         console.warn('Moteur /courant/ask indisponible, repli sur /courant/spec.', erreur);
       }
     }
-    // Repli sur /courant/spec (faits calculés par le front)
     try {
       const vent = await chargerVent(ctx.lignes);
       const texte = await demanderAuServeur(question, calculerFaits(ctx, vent), signal);
