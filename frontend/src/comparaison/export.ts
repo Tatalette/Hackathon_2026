@@ -1,22 +1,25 @@
 /**
  * Exports de la comparaison de deux états :
- * - images : la carte de chaque état (la timeline est placée à sa date le temps de la capture,
- *   en mode simulation pour l'état simulation), collées côte à côte dans une seule image, avec le
+ * - images : la carte de chaque état, cadrée sur l'île (la timeline est placée à sa date le temps
+ *   de la capture, en mode simulation pour l'état simulation), collées côte à côte dans une seule image, avec le
  *   nom et la date de l'état au-dessus ;
- * - ODT / CSV : conso alimentée heure par heure des deux états et différence, calculées par le
+ * - ODS / CSV : conso alimentée heure par heure des deux états et différence, calculées par le
  *   backend (`POST /compare/export`), sur le réseau simulé enregistré pour l'état simulation.
  */
 import { api } from '../api/endpoints';
 import { queryClient } from '../api/queryClient';
 import { queryKeys } from '../api/queries';
-import { capturerCarte } from '../map/capture';
+import { cadrerCarte, capturerCarte } from '../map/capture';
 import { chargerReseauSimule } from '../simulation/persistance';
 import { useSimulationStore } from '../simulation/store';
 import { useUiStore } from '../store/uiStore';
+import { CORSE_BOUNDS } from '../utils/geo';
 import type { FormatComparaison, PeriodeComparaison } from '../types/api';
 import { horodatage, telecharger } from '../utils/telecharger';
 import { libelleDate, nomEtat, useComparaisonStore, type EtatDate } from './store';
 
+/** Marge autour de l'île dans les images (pixels CSS) : place pour les noms des postes côtiers. */
+const MARGE_ILE = 110;
 /** Laisse la carte redessiner le réseau de la nouvelle date avant la capture. */
 const ATTENTE_RENDU_MS = 600;
 /** Bandeau du nom de l'état au-dessus de chaque carte (px CSS) et écart entre les cartes. */
@@ -52,7 +55,7 @@ async function capturerEtat(etat: EtatDate): Promise<ImageBitmap> {
     staleTime: Infinity,
   });
   await pause(ATTENTE_RENDU_MS);
-  const png = await capturerCarte();
+  const png = await capturerCarte({ emprise: CORSE_BOUNDS, marge: MARGE_ILE });
   if (!png) throw new Error("La carte n'est pas prête : réessayez dans un instant.");
   return createImageBitmap(png);
 }
@@ -101,6 +104,8 @@ export async function exporterImages(etats: [EtatDate, EtatDate]): Promise<void>
   const depart = useUiStore.getState().datetime;
   const simulationAuDepart = useSimulationStore.getState().active;
   store.suspendre(true);
+  // Les deux cartes sont cadrées sur l'île, vue du dessus : comparables et lisibles.
+  const restaurerVue = cadrerCarte(CORSE_BOUNDS, MARGE_ILE);
   try {
     const images: ImageBitmap[] = [];
     for (const etat of etats) images.push(await capturerEtat(etat));
@@ -112,6 +117,7 @@ export async function exporterImages(etats: [EtatDate, EtatDate]): Promise<void>
       `comparaison_etat${a.numero}-etat${b.numero}_${horodatage(a.datetime)}_${horodatage(b.datetime)}.png`,
     );
   } finally {
+    restaurerVue?.();
     await modeSimulation(simulationAuDepart).catch(() => undefined);
     if (depart) useUiStore.getState().setDatetime(depart);
     // Le retour à la date de départ ne doit pas non plus toucher l'état actif.
@@ -120,7 +126,7 @@ export async function exporterImages(etats: [EtatDate, EtatDate]): Promise<void>
   }
 }
 
-/** Tableau ODT ou CSV des deux états sur la période, à compter de la date de chacun. */
+/** Tableau ODS ou CSV des deux états sur la période, à compter de la date de chacun. */
 export async function exporterTableau(
   etats: [EtatDate, EtatDate],
   periode: PeriodeComparaison,

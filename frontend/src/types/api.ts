@@ -283,11 +283,11 @@ export interface CoutLignesReponse {
 }
 
 /* ------------------------------------------------------------------ */
-/* POST /compare/export : comparaison de deux états (ODT ou CSV)       */
+/* POST /compare/export : comparaison de deux états (ODS ou CSV)       */
 /* ------------------------------------------------------------------ */
 
 export type PeriodeComparaison = 'jour' | 'semaine' | 'mois';
-export type FormatComparaison = 'odt' | 'csv';
+export type FormatComparaison = 'ods' | 'csv';
 
 export interface EtatComparaisonExport {
   nom: string;

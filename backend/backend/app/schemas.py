@@ -166,4 +166,4 @@ class ComparaisonExportIn(BaseModel):
 
     etats: list[EtatComparaisonIn] = Field(min_length=2, max_length=2)
     periode: Literal["jour", "semaine", "mois"] = "jour"
-    format: Literal["odt", "csv"] = "odt"
+    format: Literal["ods", "csv"] = "ods"

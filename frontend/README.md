@@ -217,13 +217,15 @@ molette).
   la simulation par le bouton « Simulation » désactive l'état. Il porte sur le réseau simulé
   enregistré (base de simulation), avec la date de l'état pour les lignes non modifiées.
 - **Exporter des images** : les deux états choisis sont affichés tour à tour, la carte de chacun
-  est capturée, puis les deux cartes sont collées côte à côte (nom et date au-dessus) dans un
-  PNG. La timeline revient ensuite à sa date, sans modifier aucun état.
-- **Exporter en ODT / CSV** : `POST /compare/export` (backend) calcule, heure par heure, la conso
+  est capturée, cadrée sur l'île (vue du dessus, nord en haut), puis les deux cartes sont collées
+  côte à côte (nom et date au-dessus) dans un PNG. La vue de la carte et la timeline reviennent
+  ensuite comme avant, sans modifier aucun état.
+- **Exporter en ODS / CSV** : `POST /compare/export` (backend) calcule, heure par heure, la conso
   alimentée de chaque état (somme des postes alimentés, conso de la semaine × profil horaire)
   sur le jour, la semaine ou le mois à compter de la date de l'état. Colonnes : heure (plus jour
-  pour la semaine, plus semaine et jour pour le mois), État 1, État 2, différence. En ODT, la
-  différence est sur fond rouge si elle est négative, vert si elle est positive, blanc sinon. Non
+  pour la semaine, plus semaine et jour pour le mois), État 1, État 2, différence. L'ODS (classeur)
+  a une feuille « Comparaison » (les nombres restent des nombres) et une feuille « Informations » ;
+  la différence est sur fond rouge si elle est négative, vert si elle est positive, blanc sinon. Non
   disponible avec le mock. Pour l'état simulation, l'image est prise en mode simulation et la
   conso est calculée sur le réseau simulé (un poste ajouté en simulation n'a pas de conso).
 
@@ -231,7 +233,7 @@ molette).
 comparaison/
 ├── store.ts              états (Zustand, persistés) : activation, date, suppression,
 │                         réinitialisation, état simulation, choix « ne plus demander »
-├── export.ts             capture et assemblage des images, appel de l'export ODT / CSV
+├── export.ts             capture et assemblage des images, appel de l'export ODS / CSV
 ├── FenetreExport.tsx     fenêtre de choix des deux états, du format et de la période
 └── FenetreConfirmation.tsx  confirmation de suppression / réinitialisation
 ```

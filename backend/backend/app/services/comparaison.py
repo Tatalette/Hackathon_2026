@@ -1,4 +1,4 @@
-"""Comparaison de deux états : consommation alimentée heure par heure, exportée en ODT ou CSV.
+"""Comparaison de deux états : consommation alimentée heure par heure, exportée en ODS ou CSV.
 
 Consommation alimentée d'une heure (MWh) = somme, sur les postes alimentés à cette heure, de la
 consommation de la semaine (matrice des coachs) × profil horaire (``flux.hourly_profile``). Un
@@ -16,13 +16,13 @@ from datetime import datetime
 from typing import Any
 
 from ...core.comparaison import PERIODES, colonnes_temps, heures, postes_alimentes_simules, tableau
-from ...core.export_tableau import csv_comparaison, odt_comparaison
+from ...core.export_tableau import TYPE_ODS, csv_comparaison, ods_comparaison
 from ...core.models import TypeElement
 from ...data.simulation_repo import SimulationRepository
 from ..errors import ErreurApi
 from .reseau import ServiceReseau
 
-FORMATS = {"odt": "application/vnd.oasis.opendocument.text", "csv": "text/csv; charset=utf-8"}
+FORMATS = {"ods": TYPE_ODS, "csv": "text/csv; charset=utf-8"}
 LIBELLES_PERIODE = {"jour": "une journée", "semaine": "une semaine", "mois": "un mois"}
 
 
@@ -97,7 +97,7 @@ class ServiceComparaison:
         if format_ == "csv":
             contenu = csv_comparaison(entetes, lignes)
         else:
-            contenu = odt_comparaison(
+            contenu = ods_comparaison(
                 f"Comparaison : {nom_1} et {nom_2}",
                 [f"Consommation alimentée heure par heure (MWh), sur {LIBELLES_PERIODE[periode]} à compter "
                  "de 0 h du jour de chaque état.",
