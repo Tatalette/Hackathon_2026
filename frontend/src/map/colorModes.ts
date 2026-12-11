@@ -18,7 +18,7 @@ export interface ClasseCouleur {
 export const TENSIONS: (ClasseCouleur & { kv: number })[] = [
   { kv: 200, label: '200 kV continu (SACOI)', color: '#e8590c' },
   { kv: 150, label: '150 kV vers la Sardaigne (SARCO)', color: '#2e8b57' },
-  { kv: 90, label: '90 kV', color: '#1057c8' },
+  { kv: 90, label: '90 kV', color: '#0a3d8f' },
 ];
 
 export const COULEUR_TENSION_INCONNUE = '#7b8794';

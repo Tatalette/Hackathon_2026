@@ -97,7 +97,7 @@ uv run python scripts/generer_annees_fictives.py
 ## Base de simulation (`data/simulation.db`)
 
 Tables `scenario`, `scenario_ouvrage`, `scenario_resultat`, `trajet`, `meteo_cache` et la vue `v_scenarios` (synthèse : ouvrages perdus, postes coupés, MW, déficit,
-accès le plus long). Détails dans [simulation.md](simulation.md).
+accès le plus long). Table `instantane` : snapshots complets de simulation pour comparaison multicritère et export. Détails dans [simulation.md](simulation.md).
 
 Le **mode simulation de l'interface** y enregistre le réseau HTB modifié (postes ajoutés, déplacés,
 renommés, lignes ajoutées, supprimées ou forcées en / hors service, groupes électrogènes) : tables

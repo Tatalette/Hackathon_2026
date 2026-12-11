@@ -10,6 +10,7 @@ from fastapi.security import APIKeyHeader
 from ..data.simulation_repo import SimulationRepository
 from .errors import ErreurApi
 from .services.impact_meteo import ServiceImpactMeteo
+from .services.instantanes import ServiceInstantanes
 from .services.meteo import ServiceMeteo
 from .services.rapports import ServiceRapports
 from .services.reseau import ServiceReseau
@@ -45,6 +46,10 @@ def depot_simulation(request: Request) -> SimulationRepository:
 
 def rapports(request: Request) -> ServiceRapports:
     return request.app.state.rapports
+
+
+def instantanes(request: Request) -> ServiceInstantanes:
+    return request.app.state.instantanes
 
 
 def verifier_cle(request: Request, cle: str | None = Security(_entete_cle)) -> None:

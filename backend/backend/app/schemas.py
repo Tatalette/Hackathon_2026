@@ -64,6 +64,20 @@ class MeteoAlertesIn(BaseModel):
         return [c.to_core() for c in self.consignations]
 
 
+class InstantaneIn(SituationIn):
+    label: str = Field(default="", max_length=120)
+    auteur: str = Field(default="", max_length=60)
+
+
+class CompareInstantanesIn(BaseModel):
+    id_a: int = Field(ge=1)
+    id_b: int = Field(ge=1)
+
+
+class ExportCompareIn(CompareInstantanesIn):
+    format: Literal["json", "csv", "xlsx", "html", "docx", "pdf"] = "json"
+
+
 class ScenarioIn(BaseModel):
     type: Literal["tempete", "incendie", "inondation"]
     lieu: str = Field(min_length=1, max_length=60, description="Ville de la config, PosteNN ou « lat,lon »")

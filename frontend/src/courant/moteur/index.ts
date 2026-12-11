@@ -8,11 +8,29 @@
 import { COMMUNES_CORSE } from '../../utils/placeNames';
 import { detecter, trouverCommune } from './detection';
 import { type ContexteCarte, type DonneesVent, construireReponse } from './reponses';
-import { calculerFaits, demanderAuServeur } from './serveur';
-import type { ReponseCourant } from './spec';
+import { type ReponseBackend, calculerFaits, demanderAuServeur, demanderAvecBase } from './serveur';
+import type { Intention, ReponseCourant } from './spec';
 import { chargerVent } from './vent';
 
 const MOTEUR = import.meta.env.VITE_COURANT_MOTEUR === 'serveur' ? 'serveur' : 'mots-cles';
+
+function reponseDepuisBackend(rep: ReponseBackend, ctx: ContexteCarte): ReponseCourant {
+  const commune = rep.lieu ? trouverCommune(rep.lieu, COMMUNES_CORSE) : null;
+  const intention = (['reseau', 'vent', 'etat', 'lieu', 'inconnu'].includes(rep.intention)
+    ? rep.intention
+    : 'etat') as Intention;
+  const donnees = construireReponse(intention, ctx, { commune, vent: null });
+  const surbrillance = (rep.donnees?.lignes_surbrillance as string[]) ?? [];
+  return {
+    ...donnees,
+    titre: rep.titre,
+    reponse: rep.reponse,
+    relances: rep.relances,
+    carte: donnees.carte
+      ? { ...donnees.carte, surbrillance: surbrillance.length ? surbrillance : donnees.carte.surbrillance }
+      : null,
+  };
+}
 
 export async function repondre(
   question: string,
@@ -22,8 +40,18 @@ export async function repondre(
   const detection = detecter(question);
 
   if (MOTEUR === 'serveur') {
+    // Essayer d'abord /courant/ask (enrichi par la base)
+    if (ctx.state?.datetime) {
+      try {
+        const rep = await demanderAvecBase(question, ctx.state.datetime, [], signal);
+        return reponseDepuisBackend(rep, ctx);
+      } catch (erreur) {
+        if (signal?.aborted) throw erreur;
+        console.warn('Moteur /courant/ask indisponible, repli sur /courant/spec.', erreur);
+      }
+    }
+    // Repli sur /courant/spec (faits calculés par le front)
     try {
-      // Le LLM a besoin des rafales pour pouvoir parler du vent.
       const vent = await chargerVent(ctx.lignes);
       const texte = await demanderAuServeur(question, calculerFaits(ctx, vent), signal);
       const commune =

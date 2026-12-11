@@ -74,4 +74,9 @@ export const api = {
     apiRequest<Record<string, unknown>>('/hta/lignes', { method: 'POST', body }),
   supprimerLigneHta: (id: string) =>
     apiRequest<{ status: string }>(`/hta/lignes/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  courantAsk: (question: string, datetime: string, consignations: { type: string; id: string }[] = [], signal?: AbortSignal) =>
+    apiRequest<{
+      intention: string; titre: string; reponse: string; relances: string[];
+      lieu: string | null; donnees: Record<string, unknown>;
+    }>('/courant/ask', { method: 'POST', body: { question, datetime, consignations }, signal }),
 };
