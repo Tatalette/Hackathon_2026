@@ -28,6 +28,7 @@ import { FULL_DAY } from './map/dayNight';
 import { corseNight } from './utils/sun';
 import { parseIso } from './utils/time';
 import { FiltreChat } from './courant/FiltreChat';
+import { FiltreChatMenu } from './courant/FiltreChatMenu';
 import { PanneauCourant } from './courant/PanneauCourant';
 import type { ContexteCarte } from './courant/moteur';
 import { useThrottledValue } from './hooks/useThrottledValue';
@@ -634,8 +635,11 @@ export function App() {
         {simActive && menu && (
           <SimulationMenu key={JSON.stringify(menu)} menu={menu} names={names} state={stateData} />
         )}
-        {!masquee && <FiltreChat />}
-        {!masquee && <AideCarte config={config.data} />}
+        {/* En simulation, la barre occupe le haut : le filtre du chat passe sous le « ? ». */}
+        {!masquee && !simActive && <FiltreChat />}
+        {!masquee && (
+          <AideCarte config={config.data} extra={simActive ? <FiltreChatMenu /> : undefined} />
+        )}
         {courantOpen && <PanneauCourant contexte={contexte} />}
       </main>
     </div>
