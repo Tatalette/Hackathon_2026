@@ -1,17 +1,9 @@
-import { StrictMode } from 'react';
-import { createRoot } from 'react-dom/client';
-import { QueryClientProvider } from '@tanstack/react-query';
-import { queryClient } from './api/queryClient';
-import { App } from './App';
-import './styles/app.css';
+/** Point d'entrée : bouton « Démarrer » et animation d'abord, le site (lourd à charger) ensuite. */
+import { demarrageDemande, demarrageImpossible } from './demarrage';
 
-const root = document.getElementById('root');
-if (!root) throw new Error('Élément #root introuvable dans index.html');
-
-createRoot(root).render(
-  <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <App />
-    </QueryClientProvider>
-  </StrictMode>,
-);
+demarrageDemande()
+  .then(() => import('./application'))
+  .catch((erreur: unknown) => {
+    console.error('Chargement du site impossible.', erreur);
+    demarrageImpossible();
+  });

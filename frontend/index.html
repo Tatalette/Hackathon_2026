@@ -4,9 +4,163 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" type="image/png" href="/src/assets/logo-edf.png" />
+    <link rel="stylesheet" href="/src/styles/demarrage.css" />
     <title>Réseau HTB Corse — analyse N-1</title>
   </head>
   <body>
+    <!-- Écran de démarrage : bouton, puis animation, puis chargement (voir src/demarrage.ts). -->
+    <div id="demarrage" class="demarrage demarrage--attente">
+      <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+        <defs>
+          <g id="demarrage-pylone">
+            <path
+              class="demarrage__cable"
+              d="M240 44Q480 96 720 44M178 131Q418 215 658 131M302 131Q542 215 782 131M160 187Q400 271 640 187M320 187Q560 271 800 187"
+            />
+            <g class="demarrage__pylone">
+              <path d="M204 420 229 200 233 74 240 44 247 74 251 200 276 420" />
+              <path
+                d="M232 96 178 112 232 120M248 96 302 112 248 120M230 150 160 168 230 176M250 150 320 168 250 176"
+              />
+              <path
+                class="demarrage__treillis"
+                d="M233 80 248 110 231 140 250 170 230 200 254 240 220 290 264 340 209 385 276 420M247 80 232 110 249 140 230 170 251 200 226 240 260 290 216 340 271 385 204 420M229 200H251M220 290H260M212 350H268"
+              />
+              <path d="M178 112v16" />
+              <path d="M302 112v16" />
+              <path d="M160 168v16" />
+              <path d="M320 168v16" />
+            </g>
+            <circle class="demarrage__isolateur" cx="178" cy="131" r="4" />
+            <circle class="demarrage__isolateur" cx="302" cy="131" r="4" />
+            <circle class="demarrage__isolateur" cx="160" cy="187" r="4" />
+            <circle class="demarrage__isolateur" cx="320" cy="187" r="4" />
+          </g>
+          <g id="demarrage-impulsion">
+            <circle r="13" opacity="0.2" />
+            <circle r="8" opacity="0.4" />
+            <circle r="4.5" />
+          </g>
+        </defs>
+      </svg>
+      <div class="demarrage__plan demarrage__plan--loin" aria-hidden="true">
+        <div class="demarrage__convoi">
+          <svg viewBox="0 0 4800 420">
+            <use href="#demarrage-pylone" x="-480" />
+            <use href="#demarrage-pylone" x="0" />
+            <use href="#demarrage-pylone" x="480" />
+            <use href="#demarrage-pylone" x="960" />
+            <use href="#demarrage-pylone" x="1440" />
+            <use href="#demarrage-pylone" x="1920" />
+            <use href="#demarrage-pylone" x="2400" />
+            <use href="#demarrage-pylone" x="2880" />
+            <use href="#demarrage-pylone" x="3360" />
+            <use href="#demarrage-pylone" x="3840" />
+            <use href="#demarrage-pylone" x="4320" />
+          </svg>
+        </div>
+      </div>
+      <div class="demarrage__plan" aria-hidden="true">
+        <div class="demarrage__convoi">
+          <svg viewBox="0 0 4800 420">
+            <use href="#demarrage-pylone" x="-480" />
+            <use href="#demarrage-pylone" x="0" />
+            <use href="#demarrage-pylone" x="480" />
+            <use href="#demarrage-pylone" x="960" />
+            <use href="#demarrage-pylone" x="1440" />
+            <use href="#demarrage-pylone" x="1920" />
+            <use href="#demarrage-pylone" x="2400" />
+            <use href="#demarrage-pylone" x="2880" />
+            <use href="#demarrage-pylone" x="3360" />
+            <use href="#demarrage-pylone" x="3840" />
+            <use href="#demarrage-pylone" x="4320" />
+          </svg>
+          <div class="demarrage__flux demarrage__flux--1">
+            <svg class="demarrage__impulsions" viewBox="0 0 4800 420">
+              <use href="#demarrage-impulsion" x="-302" y="131" />
+              <use href="#demarrage-impulsion" x="178" y="131" />
+              <use href="#demarrage-impulsion" x="658" y="131" />
+              <use href="#demarrage-impulsion" x="1138" y="131" />
+              <use href="#demarrage-impulsion" x="1618" y="131" />
+              <use href="#demarrage-impulsion" x="2098" y="131" />
+              <use href="#demarrage-impulsion" x="2578" y="131" />
+              <use href="#demarrage-impulsion" x="3058" y="131" />
+              <use href="#demarrage-impulsion" x="3538" y="131" />
+              <use href="#demarrage-impulsion" x="4018" y="131" />
+              <use href="#demarrage-impulsion" x="4498" y="131" />
+            </svg>
+          </div>
+          <div class="demarrage__flux demarrage__flux--2">
+            <svg class="demarrage__impulsions" viewBox="0 0 4800 420">
+              <use href="#demarrage-impulsion" x="-178" y="131" />
+              <use href="#demarrage-impulsion" x="302" y="131" />
+              <use href="#demarrage-impulsion" x="782" y="131" />
+              <use href="#demarrage-impulsion" x="1262" y="131" />
+              <use href="#demarrage-impulsion" x="1742" y="131" />
+              <use href="#demarrage-impulsion" x="2222" y="131" />
+              <use href="#demarrage-impulsion" x="2702" y="131" />
+              <use href="#demarrage-impulsion" x="3182" y="131" />
+              <use href="#demarrage-impulsion" x="3662" y="131" />
+              <use href="#demarrage-impulsion" x="4142" y="131" />
+              <use href="#demarrage-impulsion" x="4622" y="131" />
+            </svg>
+          </div>
+          <div class="demarrage__flux demarrage__flux--3">
+            <svg class="demarrage__impulsions" viewBox="0 0 4800 420">
+              <use href="#demarrage-impulsion" x="-320" y="187" />
+              <use href="#demarrage-impulsion" x="160" y="187" />
+              <use href="#demarrage-impulsion" x="640" y="187" />
+              <use href="#demarrage-impulsion" x="1120" y="187" />
+              <use href="#demarrage-impulsion" x="1600" y="187" />
+              <use href="#demarrage-impulsion" x="2080" y="187" />
+              <use href="#demarrage-impulsion" x="2560" y="187" />
+              <use href="#demarrage-impulsion" x="3040" y="187" />
+              <use href="#demarrage-impulsion" x="3520" y="187" />
+              <use href="#demarrage-impulsion" x="4000" y="187" />
+              <use href="#demarrage-impulsion" x="4480" y="187" />
+            </svg>
+          </div>
+          <div class="demarrage__flux demarrage__flux--4">
+            <svg class="demarrage__impulsions" viewBox="0 0 4800 420">
+              <use href="#demarrage-impulsion" x="-160" y="187" />
+              <use href="#demarrage-impulsion" x="320" y="187" />
+              <use href="#demarrage-impulsion" x="800" y="187" />
+              <use href="#demarrage-impulsion" x="1280" y="187" />
+              <use href="#demarrage-impulsion" x="1760" y="187" />
+              <use href="#demarrage-impulsion" x="2240" y="187" />
+              <use href="#demarrage-impulsion" x="2720" y="187" />
+              <use href="#demarrage-impulsion" x="3200" y="187" />
+              <use href="#demarrage-impulsion" x="3680" y="187" />
+              <use href="#demarrage-impulsion" x="4160" y="187" />
+              <use href="#demarrage-impulsion" x="4640" y="187" />
+            </svg>
+          </div>
+        </div>
+      </div>
+      <svg
+        class="demarrage__sol"
+        viewBox="0 0 1200 90"
+        preserveAspectRatio="none"
+        aria-hidden="true"
+      >
+        <path d="M0 90V52Q150 20 330 46T680 40T1000 48T1200 34V90Z" />
+      </svg>
+      <div class="demarrage__centre">
+        <div class="demarrage__disque">
+          <div class="demarrage__halos">
+            <span class="demarrage__onde"></span>
+            <span class="demarrage__onde demarrage__onde--2"></span>
+            <span class="demarrage__anneau"></span>
+          </div>
+          <img src="/src/assets/logo-edf.png" alt="EDF" />
+        </div>
+        <p class="demarrage__titre">Réseau HTB Corse</p>
+        <div class="demarrage__action">
+          <button type="button" class="demarrage__bouton" autofocus>Démarrer</button>
+          <p class="demarrage__texte" role="status"></p>
+        </div>
+      </div>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

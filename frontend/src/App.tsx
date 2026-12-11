@@ -24,6 +24,7 @@ import { LignesPanel } from './components/LignesPanel';
 import { ReglagesCarte } from './components/ReglagesCarte';
 import { StatusOverlay } from './components/StatusOverlay';
 import { Timeline } from './components/timeline/Timeline';
+import { terminerDemarrage } from './demarrage';
 import { FULL_DAY } from './map/dayNight';
 import { corseNight } from './utils/sun';
 import { parseIso } from './utils/time';
@@ -538,6 +539,12 @@ export function App() {
 
   const failed = config.error ?? network.error;
   const loading = config.isPending || network.isPending;
+
+  // Écran de démarrage : jusqu'à ce que la carte ait ses données (ou que le chargement échoue).
+  const pret = (!loading && offline !== undefined) || failed !== null;
+  useEffect(() => {
+    if (pret) terminerDemarrage();
+  }, [pret]);
 
   return (
     <div className="app">

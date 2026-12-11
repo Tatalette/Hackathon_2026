@@ -1,0 +1,329 @@
+/* Écran de démarrage : logo EDF au centre, pylônes qui défilent et courant orange dans les câbles.
+   Présent dans index.html, il s'affiche avant même le code du site. Défilements et logo ne
+   bougent qu'en `transform` (carte graphique) : l'animation reste fluide même si le code du site
+   occupe le processeur. Ne rien animer d'autre ici. */
+.demarrage {
+  --nuit: #000b33;
+  --bleu: #001a70;
+  --orange: #fe5815;
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 50% 46%, #0a37a8 0%, transparent 48%),
+    linear-gradient(180deg, var(--nuit) 0%, var(--bleu) 68%, #7a2f2a 94%, var(--orange) 112%);
+  color: #fff;
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+  transition: opacity 0.6s ease;
+}
+
+.demarrage--fin {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Pylônes : dix travées identiques, décalées d'une travée (10 %) en boucle. */
+.demarrage__plan {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  animation: demarrage-monter 1s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.demarrage__convoi {
+  position: relative;
+  width: max-content;
+  will-change: transform;
+  animation: demarrage-defiler 7s linear infinite;
+}
+
+.demarrage__plan svg {
+  display: block;
+  height: 38vh;
+  min-height: 240px;
+  width: auto;
+  overflow: visible;
+}
+
+.demarrage__plan--loin {
+  bottom: 7vh;
+  opacity: 0.32;
+  animation-delay: 0.15s;
+}
+
+.demarrage__plan--loin svg {
+  height: 20vh;
+  min-height: 130px;
+}
+
+.demarrage__plan--loin .demarrage__convoi {
+  animation-duration: 12s;
+}
+
+.demarrage__pylone {
+  fill: none;
+  stroke: #b9c9ff;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.demarrage__treillis {
+  stroke-width: 1.3;
+  opacity: 0.75;
+}
+
+.demarrage__isolateur {
+  fill: var(--orange);
+  stroke: none;
+}
+
+.demarrage__cable {
+  fill: none;
+  stroke: rgb(185 201 255 / 45%);
+  stroke-width: 1.4;
+}
+
+/* Courant : une couche par câble. Les points avancent d'une travée (`avancer`) pendant que la
+   couche descend puis remonte (`plonger`) : ensemble, ils suivent la courbe du câble, qui pend de
+   10 % de la hauteur du dessin. */
+.demarrage__flux {
+  --duree: 1.8s;
+  position: absolute;
+  inset: 0;
+  will-change: transform;
+  animation: demarrage-plonger var(--duree) var(--retard, 0s) infinite;
+}
+
+.demarrage__impulsions {
+  fill: var(--orange);
+  will-change: transform;
+  animation: demarrage-avancer var(--duree) var(--retard, 0s) linear infinite;
+}
+
+.demarrage__flux--2 {
+  --retard: -0.9s;
+}
+
+.demarrage__flux--3 {
+  --retard: -0.5s;
+}
+
+.demarrage__flux--4 {
+  --retard: -1.4s;
+}
+
+.demarrage__sol {
+  position: absolute;
+  inset: auto 0 -2px;
+  display: block;
+  width: 100%;
+  height: 9vh;
+  fill: var(--nuit);
+}
+
+.demarrage__centre {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  margin-bottom: 16vh;
+  animation: demarrage-logo 0.8s cubic-bezier(0.2, 1.3, 0.4, 1) both;
+  transition: transform 0.6s ease;
+}
+
+.demarrage--fin .demarrage__centre {
+  transform: scale(1.12);
+}
+
+/* Le logo garde son fond blanc : ses lettres bleues seraient illisibles sur la nuit. */
+.demarrage__disque {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 208px;
+  height: 208px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 80px rgb(254 88 21 / 45%);
+}
+
+.demarrage__disque img {
+  width: 104px;
+  height: auto;
+}
+
+/* Anneau orange qui tourne, et onde qui s'élargit autour du logo. */
+.demarrage__anneau,
+.demarrage__onde {
+  position: absolute;
+  border-radius: 50%;
+}
+
+.demarrage__anneau {
+  inset: -14px;
+  background: conic-gradient(from 0deg, transparent 12%, var(--orange) 88%, #ffc09e 100%);
+  mask: radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 5px));
+  animation: demarrage-tourner 1.3s linear infinite;
+}
+
+.demarrage__onde {
+  inset: -14px;
+  border: 2px solid var(--orange);
+  animation: demarrage-onde 2.2s ease-out infinite;
+}
+
+.demarrage__onde--2 {
+  animation-delay: 1.1s;
+}
+
+.demarrage__titre {
+  margin: 32px 0 0;
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+/* Le bouton et le texte de chargement occupent la même place : rien ne bouge au clic. */
+.demarrage__action {
+  display: grid;
+  justify-items: center;
+  margin-top: 18px;
+}
+
+.demarrage__action > * {
+  grid-area: 1 / 1;
+  transition: opacity 0.3s ease;
+}
+
+.demarrage__bouton {
+  min-width: 190px;
+  height: 52px;
+  padding: 0 32px;
+  border: 0;
+  border-radius: 26px;
+  background: var(--orange);
+  /* Bleu nuit sur orange : assez contrasté, contrairement au blanc. */
+  color: var(--nuit);
+  font: inherit;
+  font-size: 18px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 8px 28px rgb(254 88 21 / 45%);
+}
+
+.demarrage__bouton:hover {
+  background: #ff7a42;
+}
+
+.demarrage__bouton:active {
+  transform: translateY(1px);
+}
+
+.demarrage__bouton:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 3px;
+}
+
+.demarrage:not(.demarrage--attente) .demarrage__bouton {
+  visibility: hidden;
+  opacity: 0;
+}
+
+/* En attente du clic, le réseau est hors tension : ni anneau, ni ondes, ni courant. */
+.demarrage__halos,
+.demarrage__flux {
+  opacity: 1;
+  transition: opacity 0.4s ease;
+}
+
+.demarrage--attente .demarrage__halos,
+.demarrage--attente .demarrage__flux {
+  opacity: 0;
+}
+
+.demarrage__halos {
+  position: absolute;
+  inset: 0;
+}
+
+.demarrage__texte {
+  margin: 10px 0 0;
+  font-size: 15px;
+  color: #d6dfff;
+}
+
+@keyframes demarrage-defiler {
+  to {
+    transform: translateX(-10%);
+  }
+}
+
+@keyframes demarrage-monter {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes demarrage-avancer {
+  to {
+    transform: translateX(10%);
+  }
+}
+
+/* Accélérations quadratiques : la trajectoire est la parabole du câble. */
+@keyframes demarrage-plonger {
+  0% {
+    animation-timing-function: cubic-bezier(0.33, 0.67, 0.67, 1);
+  }
+  50% {
+    transform: translateY(10%);
+    animation-timing-function: cubic-bezier(0.33, 0, 0.67, 0.33);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes demarrage-tourner {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes demarrage-onde {
+  from {
+    opacity: 0.7;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.75);
+  }
+}
+
+@keyframes demarrage-logo {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .demarrage *,
+  .demarrage {
+    animation: none !important;
+    transition: none !important;
+  }
+  .demarrage__onde,
+  .demarrage__flux {
+    display: none;
+  }
+}
