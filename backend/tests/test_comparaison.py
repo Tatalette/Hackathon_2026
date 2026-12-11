@@ -115,9 +115,16 @@ def test_api_export_reseau_simule(client):
     corps = {"etats": [{"nom": "État 1", "date": "2027-01-02T15:00:00"},
                        {"nom": "État 2", "date": "2027-01-02T15:00:00", "simulation": True}],
              "periode": "jour", "format": "csv"}
+    # Aucun réseau simulé (jamais modifié) : l'état simulation est calculé sur le réseau réel.
     rep = client.post("/compare/export", json=corps)
-    assert rep.status_code == 422 and rep.json()["error"]["code"] == "SIMULATION_ABSENTE"
-    # Réseau simulé : B-D mise hors service, D (en antenne) n'est plus alimenté à aucune heure.
+    assert rep.status_code == 200
+    assert all(ligne.endswith(";0,00") for ligne in rep.content.decode("utf-8-sig").splitlines()[1:])
+    # Réseau simulé envoyé par l'interface : B-D hors service, D (en antenne) n'est plus alimenté.
+    envoye = {"postes": POSTES_SIM, "lignes": lignes_sim(B_D=True)}
+    avec = {**corps, "etats": [corps["etats"][0], {**corps["etats"][1], "reseau": envoye}]}
+    lignes = client.post("/compare/export", json=avec).content.decode("utf-8-sig").splitlines()
+    assert all(ligne.split(";")[3].startswith("-") for ligne in lignes[1:])
+    # Sans réseau envoyé : celui enregistré par le mode simulation.
     reseau = {"postes": POSTES_SIM, "lignes": lignes_sim(B_D=True), "groupes": []}
     assert client.put("/simulation/reseau", json=reseau).status_code == 200
     lignes = client.post("/compare/export", json=corps).content.decode("utf-8-sig").splitlines()

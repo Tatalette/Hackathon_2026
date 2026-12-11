@@ -6,13 +6,12 @@
  * schéma Pydantic. Le front revalide, puis calcule lui-même la liste et l'action sur la carte.
  * Activation : `VITE_COURANT_MOTEUR=serveur` (et `COURANT_LLM_ACTIF=true` côté backend).
  */
-import { USE_MOCK } from '../../api/client';
+import { API_URL } from '../../api/client';
 import type { EtatLigne } from '../../types/api';
 import { ligneLabel } from '../../utils/placeNames';
 import type { ContexteCarte, DonneesVent } from './reponses';
 import { type TexteLlm, validerTexteLlm } from './spec';
 
-const API_URL = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
 const DELAI_MS = 20000;
 const MAX_LISTE = 10;
 
@@ -67,7 +66,6 @@ export async function demanderAuServeur(
   faits: Faits,
   signal?: AbortSignal,
 ): Promise<TexteLlm> {
-  if (USE_MOCK) throw new Error('Moteur serveur indisponible avec le mock.');
   const reponse = await fetch(`${API_URL}/courant/spec`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -96,7 +94,6 @@ export async function demanderAvecBase(
   consignations: { type: string; id: string }[] = [],
   signal?: AbortSignal,
 ): Promise<ReponseBackend> {
-  if (USE_MOCK) throw new Error('Moteur serveur indisponible avec le mock.');
   const reponse = await fetch(`${API_URL}/courant/ask`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

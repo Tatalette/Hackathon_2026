@@ -72,6 +72,7 @@ Détails dans [docs/base_de_donnees.md](docs/base_de_donnees.md).
 | GET | `/config/ui` | Libellés et couleurs (états, secours, alertes) |
 | GET | `/network` | Postes et lignes en GeoJSON |
 | GET | `/network/state?datetime=` | État des lignes et des postes à une date-heure |
+| POST | `/network/charges` | Charge de chaque ligne (flux DC, réseau réel ou simulé) et déclenchements en cascade des lignes en surcharge critique |
 | GET | `/timeline/range` | Périodes couvertes (historique 2025, prévision 2027) |
 | GET | `/communes?population_min=&departement=` | Communes de Corse en GeoJSON (point = mairie) |
 | GET | `/communes/recherche?q=` | Recherche de commune par nom (sans accents) ou code postal |
@@ -84,7 +85,7 @@ Détails dans [docs/base_de_donnees.md](docs/base_de_donnees.md).
 | POST | `/simulation` | État + analyse N-1 + secours + alertes, avec consignations fictives |
 | POST | `/simulation/second-loss` | Même analyse après une seconde perte |
 | POST | `/compare` | Différences entre deux situations |
-| POST | `/compare/export` | Conso alimentée heure par heure de deux états (jour, semaine ou mois) et différence, en ODS (classeur, couleurs) ou CSV ; `simulation: true` sur un état : réseau simulé enregistré |
+| POST | `/compare/export` | Conso alimentée heure par heure de deux états (jour, semaine ou mois) et différence, en ODS (classeur, couleurs) ou CSV ; `simulation: true` sur un état : réseau simulé `reseau` envoyé, à défaut celui enregistré, à défaut le réseau réel |
 | POST | `/reports` puis GET `/reports/{nom}` | Rapport docx / html / pdf |
 | POST / GET | `/scenarios`, `/scenarios/{id}` | Catastrophes simulées (tempête, incendie, inondation) |
 | POST | `/alertes/run` | Surcharges et coupures (flux DC, N-1) sur une période, envoi par mail |
@@ -138,6 +139,7 @@ backend/
     export_tableau.py  écriture ODS (zip, sans dépendance) et CSV du tableau
     flux_dc.py       transits par flux DC (îlot par îlot)
     surcharges.py    surcharges N et N-1, filtre des fragilités permanentes, agrégation
+    cascade.py       charge des lignes et déclenchements successifs par surcharge critique
     meteo.py         exposition météo des postes et lignes, suivi des cellules orageuses
     meteo_scenario.py  orage fictif de démonstration
     meteo_impact.py  conséquences réseau de la perte des ouvrages exposés

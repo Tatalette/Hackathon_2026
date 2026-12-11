@@ -3,7 +3,7 @@
  *  - « non alimenté » si plus aucune ligne disponible ne le relie à un poste source ;
  *  - « risque N-1 » s'il est alimenté mais que la perte d'une ligne de plus le couperait ;
  *  - « alimenté » sinon.
- * Sert au mock et au mode simulation (réseau modifié localement).
+ * Sert au mode simulation (réseau modifié localement).
  */
 import type { NetworkState, StatutPoste } from '../types/api';
 import { parseLigneId } from './network';

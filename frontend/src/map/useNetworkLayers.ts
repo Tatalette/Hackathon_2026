@@ -24,6 +24,7 @@ import { BASEMAPS } from './basemaps';
 import { calendrierApparition } from './apparition';
 import { prioritesPostes } from './etiquettes';
 import { couleurTension, couleurVent } from './colorModes';
+import { couleurCharge } from '../utils/charges';
 import { LABEL_THEMES } from './labelTheme';
 import { createGroupesElecLayer } from './layers/groupesElecLayer';
 import { createInterconnexionsLayer } from './layers/interconnexionsLayer';
@@ -151,12 +152,26 @@ export function useNetworkLayers(
     }
     // deck.gl compare les déclencheurs élément par élément : nouvelle date, mode ou prévision.
     // `config` en fait partie : le mode daltonien change les couleurs sans changer l'état.
-    const stateKey = [state?.datetime ?? null, colorMode, rafales, config];
+    // L'état lui-même en fait partie : la charge change aussi quand on coupe une ligne en simulation.
+    const stateKey = [state?.datetime ?? null, colorMode, rafales, config, state];
+    // Charge recalculée : jaune → orange → rouge (couleurs « en service », « spécial »,
+    // « indisponible » de la config, pour suivre aussi le mode daltonien).
+    const charges = new Map(state?.lignes.map((l) => [l.id, l.charge]));
+    const seuilsCharge = state?.seuils_charge;
+    const degrade: [Rgba, Rgba, Rgba] = [
+      ligneColors.disponible,
+      ligneColors.special,
+      ligneColors.indisponible,
+    ];
     const ligneColor = (d: LigneFeature): Rgba => {
       if (colorMode === 'tension') return hexToRgba(couleurTension(d.properties.tension_kv));
       if (colorMode === 'vent')
         return hexToRgba(couleurVent(rafales?.get(d.properties.id), config));
-      return ligneColors[etatOf(d.properties.id)];
+      const etat = etatOf(d.properties.id);
+      const charge = charges.get(d.properties.id);
+      if (etat === 'disponible' && charge && seuilsCharge)
+        return couleurCharge(charge.taux, seuilsCharge, degrade);
+      return ligneColors[etat];
     };
 
     // Filtre du chat : seuls les lignes et postes de la réponse restent sur la carte.

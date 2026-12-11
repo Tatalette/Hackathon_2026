@@ -8,11 +8,12 @@ réseau** : il affiche et pilote, tous les calculs sont faits par le backend Fas
 
 ## Installation et lancement
 
-Prérequis : Node.js ≥ 20.
+Prérequis : Node.js ≥ 20, et le backend lancé (`http://localhost:8000` par défaut) : il n'y a
+plus de mode mock, l'interface interroge toujours le vrai backend.
 
 ```bash
 npm install
-cp .env.example .env.local   # puis ajuster si besoin
+cp .env.example .env.local   # puis ajuster si besoin ; relancer npm run dev après modification
 npm run dev                  # http://localhost:5173
 ```
 
@@ -31,7 +32,6 @@ npm run dev                  # http://localhost:5173
 | Variable             | Défaut                    | Rôle                                                                 |
 |----------------------|---------------------------|----------------------------------------------------------------------|
 | `VITE_API_URL`       | `http://localhost:8000`   | URL du backend FastAPI, sans slash final                             |
-| `VITE_USE_MOCK`      | `true` (dans l'exemple)   | `true` : réponses factices locales (`src/api/mock`), aucun backend requis |
 | `VITE_DEM_TILES_URL` | tuiles Terrarium AWS      | tuiles d'altitude du relief ; si injoignables, repli sur le fond hors ligne |
 | `VITE_COURANT_MOTEUR`  | `mots-cles`             | Courant : `mots-cles` (local) ou `serveur` (`POST /courant/spec`, LLM côté backend) |
 
@@ -45,12 +45,12 @@ src/
 ├── meteo/                météo sur la carte : carte météo en 2D, orages et vent animés en 3D (voir plus bas)
 ├── comparaison/          états de comparaison de l'en-tête et leurs exports (voir plus bas)
 ├── api/
-│   ├── client.ts         apiRequest<T>() : URL, JSON, erreurs → ApiError, aiguillage vers le mock
+│   ├── client.ts         apiRequest<T>() : URL du backend, JSON, erreurs → ApiError
 │   ├── errors.ts         ApiError + message lisible
 │   ├── endpoints.ts      une fonction par endpoint (aucune logique)
 │   ├── queries.ts        hooks TanStack Query (cache, chargement, erreurs)
 │   ├── queryClient.ts
-│   └── mock/             faux backend conforme au contrat (index.ts = routeur, data/ = jeux factices)
+│   └── mock/data/        jeux factices pour les tests unitaires (pas utilisés par l'application)
 ├── map/
 │   ├── MapView.tsx       MapLibre + deck.gl (MapboxOverlay, interleaved), créée une seule fois
 │   ├── basemaps/         fonds de carte : registre (index.ts), « Plan technique »,
@@ -79,7 +79,6 @@ Principes :
 - **Aucune couleur, aucun libellé, aucun seuil en dur** : tout vient de `GET /config/ui`.
 - **Une couche deck.gl = un fichier** sous `map/layers/`, sous forme de fabrique pure
   `createXxxLayer(options)` ; `useNetworkLayers` décide quoi afficher.
-- **Mock et API réelle interchangeables** : même client, mêmes types ; seul `VITE_USE_MOCK` change.
 - Les circuits parallèles `_A` / `_B` sont écartés à l'écran via `offset_index` (fourni par
   `GET /network`) et l'extension `PathStyleExtension` de deck.gl.
 
@@ -107,6 +106,18 @@ et chaque ligne est échantillonnée tous les 250 m pour épouser le relief. Les
 dessinées au premier plan, car le maillage du terrain, simplifié selon le zoom, ne coïncide pas
 exactement avec ces altitudes. Hors ligne, la 3D se limite à incliner la carte.
 
+### Charge des lignes
+
+En couleur « état » (par défaut), une ligne en service est colorée selon sa charge :
+`POST /network/charges` recalcule les transits par flux DC (paramètres électriques fictifs du
+backend) avec les lignes hors service à la date de la timeline, ou celles coupées, ajoutées ou
+supprimées en mode simulation. Jaune sous 50 % de la capacité, puis dégradé orange → rouge
+jusqu'à 100 % (couleurs « en service », « spécial », « indisponible » de `GET /config/ui`, donc
+adaptées au mode daltonien). À 100 % et plus, la ligne est déclenchée : elle passe hors service
+(origine « surcharge ») et les transits sont recalculés sans elle, en cascade ; les postes ainsi
+isolés deviennent non alimentés. L'infobulle donne la charge (`charge 72 % (25,1 / 35 MW)`).
+Calcul pur dans `utils/charges.ts`.
+
 ### Météo
 
 Le bouton **Météo**, au-dessus de « Calques » en bas à gauche, affiche ou masque la météo du
@@ -116,6 +127,11 @@ backend enregistre de m-3 à j+5 (`GET /meteo/plage`) ; la grille est chargée p
 jours (veille, jour et lendemain). Entre deux heures, les valeurs sont interpolées (direction du
 vent sur le cercle, code temps à l'heure la plus proche) et les orages, suivis d'une heure à
 l'autre, glissent au lieu de sauter ; un orage qui naît ou se dissipe apparaît ou s'efface en fondu.
+
+Météo affichée, le bouton **Orage (démo)** à droite de « Météo » passe au scénario d'orage fictif
+du backend (`source=scenario`) : les heures de l'orage (`GET /meteo/trajectoires`) défilent en
+boucle, une heure toutes les 1,5 s ; l'orage traverse l'île et les ouvrages menacés apparaissent
+sur son passage. Recliquer revient à la prévision.
 
 - **2D, façon carte météo** : une icône par zone d'environ 30 km sur l'île, seulement pour
   l'orage et le vent violent (rien par temps calme), avec la rafale en km/h écrite en blanc, sans
@@ -225,9 +241,11 @@ molette).
   sur le jour, la semaine ou le mois à compter de la date de l'état. Colonnes : heure (plus jour
   pour la semaine, plus semaine et jour pour le mois), État 1, État 2, différence. L'ODS (classeur)
   a une feuille « Comparaison » (les nombres restent des nombres) et une feuille « Informations » ;
-  la différence est sur fond rouge si elle est négative, vert si elle est positive, blanc sinon. Non
-  disponible avec le mock. Pour l'état simulation, l'image est prise en mode simulation et la
-  conso est calculée sur le réseau simulé (un poste ajouté en simulation n'a pas de conso).
+  la différence est sur fond rouge si elle est négative, vert si elle est positive, blanc sinon.
+  Pour l'état simulation, l'image est prise en mode simulation et la conso est calculée sur le
+  réseau simulé affiché, envoyé avec la demande (un poste ajouté en simulation n'a pas de conso).
+  Si le mode simulation n'a jamais été modifié, ce réseau est une copie du réseau réel : un état
+  simulation et un état réel peuvent donc toujours être comparés.
 
 ```
 comparaison/

@@ -135,6 +135,14 @@ surcharges:
   default_horizon_h: 48
   step_h: 1
 
+# Couleur des lignes selon leur charge (POST /network/charges) : transit recalculé par flux DC
+# (lignes hors service à la date, ou réseau simulé) / capacité. Jaune sous degrade_debut, puis
+# dégradé jusqu'au rouge au seuil critique (surcharges.thresholds.critique) ; au-delà, la ligne
+# est déclenchée et les transits sont recalculés sans elle (cascade). Une ligne ajoutée en mode
+# simulation (sans paramètres électriques) prend la réactance et la capacité médianes du réseau.
+charges:
+  degrade_debut: 0.50
+
 # Envoi des alertes par mail. Démo : Mailpit (docker compose up -d mailpit, http://localhost:8025).
 # Identifiants : variables d'environnement SMTP_USER / SMTP_PASSWORD (jamais dans ce fichier).
 mail:

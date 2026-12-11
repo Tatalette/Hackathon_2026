@@ -2,16 +2,16 @@
  * Client HTTP minimal et typé.
  *
  * Toutes les requêtes passent par `apiRequest`, qui :
- *  - préfixe l'URL avec `VITE_API_URL` ;
- *  - redirige vers le mock local si `VITE_USE_MOCK=true` ;
+ *  - préfixe l'URL avec `VITE_API_URL` (par défaut le backend local, port 8000) ;
  *  - transforme les réponses d'erreur du backend en `ApiError`.
+ *
+ * Il n'y a plus de backend simulé (mock) : l'interface interroge toujours le vrai backend.
  */
 import type { ApiErrorBody } from '../types/api';
 import { ApiError } from './errors';
-import { handleMockRequest } from './mock';
 
-const API_URL = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
-export const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true';
+/** URL du backend, sans barre finale. */
+export const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:8000').replace(/\/$/, '');
 
 export interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
@@ -21,10 +21,6 @@ export interface RequestOptions {
 
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const { method = 'GET', body, signal } = options;
-
-  if (USE_MOCK) {
-    return handleMockRequest<T>(method, path, body);
-  }
 
   let response: Response;
   try {
@@ -36,11 +32,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     });
   } catch (cause) {
     if (cause instanceof DOMException && cause.name === 'AbortError') throw cause;
-    throw new ApiError(
-      0,
-      'BACKEND_INJOIGNABLE',
-      `Backend injoignable (${API_URL || 'URL non définie'}).`,
-    );
+    throw new ApiError(0, 'BACKEND_INJOIGNABLE', `Backend injoignable (${API_URL}).`);
   }
 
   if (!response.ok) {
@@ -53,9 +45,6 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
 
 /** Requête qui renvoie un fichier (export) : le corps de la réponse brut. */
 export async function apiFichier(path: string, body: unknown): Promise<Blob> {
-  if (USE_MOCK) {
-    throw new ApiError(501, 'MOCK', 'Export indisponible avec le backend simulé (mock).');
-  }
   let response: Response;
   try {
     response = await fetch(`${API_URL}${path}`, {
@@ -64,11 +53,7 @@ export async function apiFichier(path: string, body: unknown): Promise<Blob> {
       body: JSON.stringify(body),
     });
   } catch {
-    throw new ApiError(
-      0,
-      'BACKEND_INJOIGNABLE',
-      `Backend injoignable (${API_URL || 'URL non définie'}).`,
-    );
+    throw new ApiError(0, 'BACKEND_INJOIGNABLE', `Backend injoignable (${API_URL}).`);
   }
   if (!response.ok) throw await toApiError(response);
   return response.blob();

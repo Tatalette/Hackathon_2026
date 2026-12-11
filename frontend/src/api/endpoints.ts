@@ -2,6 +2,8 @@
  * Une fonction par endpoint du backend. Aucune logique : seulement le chemin et le type de réponse.
  */
 import type {
+  ChargesLignes,
+  ChargesRequete,
   ComparaisonExport,
   ConsignationIn,
   ConsignationSaisie,
@@ -17,6 +19,7 @@ import type {
   NetworkState,
   SimReseauApi,
   SourceMeteo,
+  TrajectoiresMeteo,
   TimelineRange,
   UiConfig,
 } from '../types/api';
@@ -55,6 +58,10 @@ export const api = {
       { signal },
     ),
   getMeteoPlage: (signal?: AbortSignal) => apiRequest<MeteoPlage>('/meteo/plage', { signal }),
+  getMeteoTrajectoires: (source: SourceMeteo, signal?: AbortSignal) =>
+    apiRequest<TrajectoiresMeteo>(`/meteo/trajectoires?source=${source}`, { signal }),
+  getChargesLignes: (body: ChargesRequete, signal?: AbortSignal) =>
+    apiRequest<ChargesLignes>('/network/charges', { method: 'POST', body, signal }),
   exporterComparaison: (body: ComparaisonExport) => apiFichier('/compare/export', body),
   getSimulationReseau: (signal?: AbortSignal) =>
     apiRequest<SimReseauApi | null>('/simulation/reseau', { signal }),

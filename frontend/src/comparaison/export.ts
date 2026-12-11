@@ -4,16 +4,23 @@
  *   de la capture, en mode simulation pour l'état simulation), collées côte à côte dans une seule image, avec le
  *   nom et la date de l'état au-dessus ;
  * - ODS / CSV : conso alimentée heure par heure des deux états et différence, calculées par le
- *   backend (`POST /compare/export`), sur le réseau simulé enregistré pour l'état simulation.
+ *   backend (`POST /compare/export`), sur le réseau simulé de l'interface pour l'état simulation.
+ *
+ * Réseau de l'état simulation : celui du mode simulation, à défaut celui enregistré, à défaut une
+ * copie du réseau réel (mode simulation jamais modifié).
  */
 import { api } from '../api/endpoints';
 import { queryClient } from '../api/queryClient';
 import { queryKeys } from '../api/queries';
 import { cadrerCarte, capturerCarte } from '../map/capture';
+import { fromNetwork, type SimNetwork } from '../simulation/model';
 import { chargerReseauSimule } from '../simulation/persistance';
 import { useSimulationStore } from '../simulation/store';
 import { useUiStore } from '../store/uiStore';
+import { reseauPourCharges } from '../utils/charges';
 import { CORSE_BOUNDS } from '../utils/geo';
+import { splitNetwork } from '../utils/network';
+import { nameStationFeatures } from '../utils/placeNames';
 import type { FormatComparaison, PeriodeComparaison } from '../types/api';
 import { horodatage, telecharger } from '../utils/telecharger';
 import { libelleDate, nomEtat, useComparaisonStore, type EtatDate } from './store';
@@ -32,7 +39,35 @@ const estSimulation = (etat: EtatDate) => etat.numero === useComparaisonStore.ge
 const libelleEtat = (etat: EtatDate) =>
   `${nomEtat(etat.numero)}${estSimulation(etat) ? ' (simulation)' : ''}`;
 
-/** Met la carte en mode simulation (réseau simulé enregistré) ou la sort de ce mode. */
+/** Copie du réseau réel, comme à la première entrée en mode simulation. */
+async function copieReseauReel(): Promise<SimNetwork> {
+  const [reel, groupes] = await Promise.all([
+    queryClient.fetchQuery({
+      queryKey: queryKeys.network,
+      queryFn: ({ signal }) => api.getNetwork(signal),
+      staleTime: Infinity,
+    }),
+    queryClient
+      .fetchQuery({
+        queryKey: queryKeys.groupesElectrogenes,
+        queryFn: ({ signal }) => api.getGroupesElectrogenes(signal),
+        staleTime: Infinity,
+      })
+      .catch(() => []),
+  ]);
+  return fromNetwork(reel, nameStationFeatures(splitNetwork(reel).postes), groupes);
+}
+
+/** Réseau de l'état simulation : mode simulation, sinon enregistré, sinon copie du réel. */
+async function reseauSimulation(): Promise<SimNetwork> {
+  return (
+    useSimulationStore.getState().reseau ??
+    (await chargerReseauSimule()) ??
+    (await copieReseauReel())
+  );
+}
+
+/** Met la carte en mode simulation ou la sort de ce mode. */
 async function modeSimulation(actif: boolean): Promise<void> {
   const sim = useSimulationStore.getState();
   if (sim.active === actif) return;
@@ -40,8 +75,7 @@ async function modeSimulation(actif: boolean): Promise<void> {
     sim.quitter();
     return;
   }
-  const reseau = sim.reseau ?? (await chargerReseauSimule());
-  if (!reseau) throw new Error("Aucun réseau simulé enregistré pour l'état simulation.");
+  const reseau = await reseauSimulation();
   useSimulationStore.getState().entrer(() => reseau);
 }
 
@@ -133,11 +167,16 @@ export async function exporterTableau(
   format: FormatComparaison,
 ): Promise<void> {
   const [a, b] = etats;
+  // Le réseau simulé est envoyé tel qu'affiché, même s'il n'a pas encore été enregistré.
+  const reseau = etats.some(estSimulation)
+    ? reseauPourCharges(await reseauSimulation())
+    : undefined;
+  const etat = (e: EtatDate) =>
+    estSimulation(e)
+      ? { nom: libelleEtat(e), date: e.datetime, simulation: true, reseau }
+      : { nom: libelleEtat(e), date: e.datetime, simulation: false };
   const fichier = await api.exporterComparaison({
-    etats: [
-      { nom: libelleEtat(a), date: a.datetime, simulation: estSimulation(a) },
-      { nom: libelleEtat(b), date: b.datetime, simulation: estSimulation(b) },
-    ],
+    etats: [etat(a), etat(b)],
     periode,
     format,
   });

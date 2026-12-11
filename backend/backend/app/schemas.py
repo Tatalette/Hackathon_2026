@@ -155,10 +155,31 @@ class CoutLignesIn(BaseModel):
     lignes: list[LigneCoutIn] = Field(max_length=500)
 
 
+class PosteChargeIn(BaseModel):
+    id: str = Field(min_length=1, max_length=40)
+    is_source: bool = False
+
+
+class LigneChargeIn(BaseModel):
+    id: str = Field(min_length=1, max_length=80)
+    poste_a: str = Field(min_length=1, max_length=40)
+    poste_b: str = Field(min_length=1, max_length=40)
+    hors_service: bool | None = None
+
+
+class ReseauChargeIn(BaseModel):
+    """Réseau du mode simulation (les autres champs du réseau simulé sont ignorés)."""
+
+    postes: list[PosteChargeIn] = Field(max_length=500)
+    lignes: list[LigneChargeIn] = Field(max_length=2000)
+
+
 class EtatComparaisonIn(BaseModel):
     nom: str = Field(min_length=1, max_length=40)
     date: datetime
-    simulation: bool = Field(False, description="Réseau simulé enregistré (mode simulation) au lieu du réseau réel")
+    simulation: bool = Field(False, description="Réseau simulé (mode simulation) au lieu du réseau réel")
+    reseau: ReseauChargeIn | None = Field(
+        None, description="Réseau simulé de l'interface ; absent : celui enregistré, à défaut le réseau réel")
 
 
 class ComparaisonExportIn(BaseModel):
@@ -176,3 +197,10 @@ class ConsignationIn(BaseModel):
     debut: datetime
     fin: datetime
     motif: str = Field(default="", max_length=200)
+
+
+class ChargesIn(BaseModel):
+    """Date-heure, et réseau simulé (absent : réseau réel)."""
+
+    datetime: datetime
+    reseau: ReseauChargeIn | None = None

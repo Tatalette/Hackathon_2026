@@ -6,6 +6,7 @@ import { errorMessage } from './api/errors';
 import {
   VARIABLE_RAFALES,
   queryKeys,
+  useChargesLignes,
   useGroupesElectrogenes,
   useNetwork,
   useNetworkState,
@@ -51,6 +52,7 @@ import {
 } from './simulation/model';
 import { apercuOutil } from './simulation/apercu';
 import { useCoutLignes } from './simulation/coutLignes';
+import { appliquerCharges, reseauPourCharges } from './utils/charges';
 import { SimulationBar } from './simulation/SimulationBar';
 import { simulationCsv } from './simulation/exportCsv';
 import { horodatage, telecharger } from './utils/telecharger';
@@ -140,9 +142,20 @@ export function App() {
     () => (simulation ? namesOf(simulation, realNames) : realNames),
     [simulation, realNames],
   );
+  // Charge des lignes recalculée (flux DC) sur le réseau affiché, réel ou simulé : dégradé jaune →
+  // rouge, lignes déclenchées par surcharge critique (cascade) et postes qu'elles coupent.
+  const reseauCharges = useMemo(
+    () => (simulation ? reseauPourCharges(simulation) : null),
+    [simulation],
+  );
+  const charges = useChargesLignes(queriedDatetime, reseauCharges);
   const stateData = useMemo(
-    () => (simulation ? simulatedState(simulation, realState.data) : realState.data),
-    [simulation, realState.data],
+    () =>
+      appliquerCharges(
+        simulation ? simulatedState(simulation, realState.data) : realState.data,
+        charges.data,
+      ),
+    [simulation, realState.data, charges.data],
   );
   const split = useMemo(() => (networkData ? splitNetwork(networkData) : null), [networkData]);
   const lignes = useMemo(() => split?.lignes ?? [], [split]);

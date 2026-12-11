@@ -72,5 +72,11 @@ export function classesLignes(mode: ColorMode, config: UiConfig): ClasseCouleur[
   if (mode === 'vent') {
     return [...classesVent(config), { label: 'Pas de prévision', color: COULEUR_VENT_INCONNU }];
   }
-  return Object.values(config.states);
+  // En service : jaune, puis dégradé selon la charge recalculée jusqu'au rouge (surcharge).
+  const [enService, ...autres] = Object.values(config.states);
+  const charge: ClasseCouleur = {
+    label: 'En service, de plus en plus chargée (rouge : surcharge, la ligne déclenche)',
+    color: `linear-gradient(90deg, ${config.states.disponible.color}, ${config.states.special.color}, ${config.states.indisponible.color})`,
+  };
+  return enService ? [enService, charge, ...autres] : autres;
 }

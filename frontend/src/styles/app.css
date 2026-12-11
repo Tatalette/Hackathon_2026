@@ -2557,6 +2557,61 @@ input[type='checkbox'] {
   gap: 10px;
 }
 
+/* Bouton Météo et, à sa droite quand la météo est affichée, « Orage (démo) ». */
+.bouton-meteo__ligne {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Scénario d'orage fictif : éclair ambre quand il est affiché. */
+.bouton-orage {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px 0 10px;
+  border: 2px solid rgb(255 255 255 / 35%);
+  border-radius: 999px;
+  background: #1b2130;
+  color: #c4cad4;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  box-shadow: var(--widget-shadow);
+  cursor: pointer;
+  transition:
+    background 0.2s ease,
+    color 0.2s ease,
+    border-color 0.2s ease;
+}
+
+.bouton-orage svg {
+  width: 16px;
+  height: 16px;
+  fill: #8a93a3;
+}
+
+.bouton-orage:hover {
+  color: #fff;
+}
+
+.bouton-orage.is-active {
+  border-color: #ffc94d;
+  background: #3a2a05;
+  color: #ffe2a0;
+}
+
+.bouton-orage.is-active svg {
+  fill: #ffc94d;
+}
+
+.bouton-orage:focus-visible {
+  outline: 2px solid #ffc94d;
+  outline-offset: 2px;
+}
+
 /* Éclairé quand la météo est affichée, assombri sinon. */
 .bouton-meteo {
   display: flex;

@@ -21,6 +21,7 @@ from ..data.simulation_repo import SimulationRepository
 from .api import (
     alertes,
     bt,
+    charges,
     communes,
     comparaison,
     consignations,
@@ -35,6 +36,7 @@ from .api import (
 )
 from .deps import verifier_cle
 from .errors import installer_gestionnaires
+from .services.charges import ServiceCharges
 from .services.circulation import ServiceCirculation
 from .services.comparaison import ServiceComparaison
 from .services.hta import ServiceHTA
@@ -74,6 +76,7 @@ def creer_app(cfg: dict[str, Any] | None = None) -> FastAPI:
     app.state.service = ServiceReseau(repo, cfg)
     app.state.rapports = ServiceRapports(app.state.service, chemin(cfg["paths"]["reports_dir"]))
     app.state.surcharges = ServiceSurcharges(app.state.service, cfg)
+    app.state.charges = ServiceCharges(app.state.surcharges, cfg)
     app.state.meteo = ServiceMeteo(app.state.surcharges, cfg)
     base_simulation = chemin(cfg["paths"]["database_simulation"])
     depot_simulation = SimulationRepository(lambda: connecter(base_simulation))  # seule base en écriture
@@ -94,8 +97,8 @@ def creer_app(cfg: dict[str, Any] | None = None) -> FastAPI:
     app.state.hta = ServiceHTA(app.state.bt_repo, cfg) if app.state.bt_repo else None
     app.state.impact = ServiceImpactMeteo(app.state.meteo, app.state.hta, cfg)
 
-    for module in (network, timeline, simulation, comparaison, consignations, reports, alertes, meteo, scenarios,
-                   bt, communes, courant, instantanes):
+    for module in (network, charges, timeline, simulation, comparaison, consignations, reports, alertes, meteo,
+                   scenarios, bt, communes, courant, instantanes):
         app.include_router(module.router)
 
     @app.get("/health", tags=["système"], summary="Vérification que l'API répond")

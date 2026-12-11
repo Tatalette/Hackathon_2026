@@ -9,6 +9,7 @@ from fastapi.security import APIKeyHeader
 
 from ..data.simulation_repo import SimulationRepository
 from .errors import ErreurApi
+from .services.charges import ServiceCharges
 from .services.comparaison import ServiceComparaison
 from .services.impact_meteo import ServiceImpactMeteo
 from .services.instantanes import ServiceInstantanes
@@ -62,3 +63,7 @@ def verifier_cle(request: Request, cle: str | None = Security(_entete_cle)) -> N
     attendue = os.environ.get("HTB_API_KEY") or request.app.state.cfg["api"].get("api_key")
     if attendue and cle != attendue:
         raise ErreurApi("NON_AUTORISE", "Clé d'API absente ou invalide", 401)
+
+
+def charges(request: Request) -> ServiceCharges:
+    return request.app.state.charges

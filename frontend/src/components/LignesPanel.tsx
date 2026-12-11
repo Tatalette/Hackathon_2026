@@ -211,6 +211,7 @@ const ORIGINE_SHORT = {
   evenement: 'planifiée',
   manuel: 'enregistrée',
   fictif: 'simulée',
+  surcharge: 'surcharge',
 } as const;
 
 function LigneList({ rows, config, selected, onHover, onClick }: LigneListProps) {

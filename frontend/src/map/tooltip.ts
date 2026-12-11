@@ -4,6 +4,7 @@
  */
 import type { PickingInfo } from '@deck.gl/core';
 import type {
+  ChargeLigne,
   GroupeElectrogene,
   LigneFeature,
   LigneHtaFeature,
@@ -23,6 +24,7 @@ const ORIGINE_LABELS = {
   evenement: 'indisponibilité planifiée',
   manuel: 'consignation enregistrée',
   fictif: 'consignation simulée',
+  surcharge: 'déclenchée par surcharge critique',
 } as const;
 
 export function createTooltip(
@@ -49,6 +51,7 @@ export function createTooltip(
       const details = [
         ligne && ligne.etat !== 'disponible' ? ORIGINE_LABELS[ligne.origine] : null,
         ligne?.transit_mw != null ? `transit ${ligne.transit_mw.toFixed(1)} MW` : null,
+        ligne?.charge ? libelleCharge(ligne.charge) : null,
         ligne?.contraintes.length ? `${ligne.contraintes.length} contrainte(s)` : null,
       ].filter(Boolean);
       const rafale = rafales?.get(id);
@@ -113,6 +116,14 @@ function wrap(html: string) {
     html: `<div class="map-tooltip">${html}</div>`,
     style: { background: 'transparent', padding: '0', boxShadow: 'none' },
   };
+}
+
+/** Charge recalculée : « charge 72 % (25,1 / 35 MW) », ou la charge qui a fait déclencher. */
+function libelleCharge(c: ChargeLigne): string {
+  const pct = `${Math.round(c.taux * 100)} %`;
+  return c.declenchee
+    ? `charge ${pct} au déclenchement (capacité ${c.capacite_mw} MW)`
+    : `charge ${pct} (${c.transit_mw.toFixed(1)} / ${c.capacite_mw} MW)`;
 }
 
 /** Coût de construction estimé d'une ligne (calcul du backend), pour l'infobulle en simulation. */

@@ -110,7 +110,8 @@ export type SourceSerie = 'histo' | 'prev';
  * D'où vient l'état d'une ligne : la série horaire, un événement planifié, une consignation
  * enregistrée à la main ou une consignation fictive (simulation).
  */
-export type OrigineEtat = 'serie' | 'evenement' | 'manuel' | 'fictif';
+/** `surcharge` : ligne déclenchée par une surcharge critique (POST /network/charges). */
+export type OrigineEtat = 'serie' | 'evenement' | 'manuel' | 'fictif' | 'surcharge';
 
 export interface Contrainte {
   numero: number;
@@ -124,6 +125,8 @@ export interface LigneState {
   /** Transit en MW, `null` si inconnu (prévision) ou ligne hors service. */
   transit_mw: number | null;
   contraintes: Contrainte[];
+  /** Charge recalculée (flux DC), ajoutée par le front depuis POST /network/charges. */
+  charge?: ChargeLigne;
 }
 
 export interface PosteState {
@@ -138,6 +141,8 @@ export interface NetworkState {
   source: SourceSerie;
   lignes: LigneState[];
   postes: PosteState[];
+  /** Seuils du dégradé de charge, présents quand les charges sont connues. */
+  seuils_charge?: SeuilsCharge;
 }
 
 /* ------------------------------------------------------------------ */
@@ -173,6 +178,12 @@ export interface ApiErrorBody {
 /* ------------------------------------------------------------------ */
 
 export type SourceMeteo = 'prevision' | 'scenario';
+
+/** GET /meteo/trajectoires : déplacement des orages et vents violents (seules les heures servent ici). */
+export interface TrajectoiresMeteo {
+  type: 'FeatureCollection';
+  features: { properties: { phenomene: string; debut: IsoDateTime; fin: IsoDateTime } }[];
+}
 
 /** Grille météo horaire : `valeurs[variable][instant][indice lat][indice lon]`. */
 /* ------------------------------------------------------------------ */
@@ -293,10 +304,12 @@ export interface EtatComparaisonExport {
   nom: string;
   date: IsoDateTime;
   simulation?: boolean;
+  /** Réseau simulé de l'interface (absent : celui enregistré, à défaut le réseau réel). */
+  reseau?: ChargesRequete['reseau'];
 }
 
 export interface ComparaisonExport {
-  /** `simulation` : réseau simulé enregistré (mode simulation) au lieu du réseau réel. */
+  /** `simulation` : réseau simulé (mode simulation) au lieu du réseau réel. */
   etats: [EtatComparaisonExport, EtatComparaisonExport];
   periode: PeriodeComparaison;
   format: FormatComparaison;
@@ -317,4 +330,44 @@ export interface ConsignationIn {
   debut: IsoDateTime;
   fin: IsoDateTime;
   motif?: string;
+}
+
+/* ------------------------------------------------------------------ */
+/* POST /network/charges : charge des lignes et cascade de surcharges   */
+/* ------------------------------------------------------------------ */
+
+export interface ChargeLigne {
+  id: string;
+  /** Transit recalculé (0 pour une ligne déclenchée). */
+  transit_mw: number;
+  capacite_mw: number;
+  /** Transit / capacité (charge au moment du déclenchement pour une ligne déclenchée). */
+  taux: number;
+  declenchee: boolean;
+}
+
+export interface SeuilsCharge {
+  /** Charge sous laquelle la ligne reste jaune. */
+  degrade_debut: number;
+  /** Charge critique : rouge, la ligne déclenche. */
+  critique: number;
+}
+
+export interface ChargesLignes {
+  datetime: IsoDateTime;
+  seuils: SeuilsCharge;
+  lignes: ChargeLigne[];
+  /** Lignes déclenchées, dans l'ordre de la cascade. */
+  declenchements: string[];
+  /** Postes alimentés avant la cascade, coupés par les déclenchements. */
+  postes_coupes: string[];
+}
+
+export interface ChargesRequete {
+  datetime: IsoDateTime;
+  /** Réseau du mode simulation ; absent : réseau réel. */
+  reseau?: {
+    postes: { id: string; is_source: boolean }[];
+    lignes: { id: string; poste_a: string; poste_b: string; hors_service: boolean | null }[];
+  };
 }

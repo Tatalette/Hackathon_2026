@@ -29,9 +29,9 @@ uv run uvicorn backend.app.main:app --reload --port 8000
 cd frontend && npm install && cp .env.example .env.local && npm run dev
 ```
 
-Le frontend fonctionne sans backend grâce à son mock (`VITE_USE_MOCK=true`). Pour utiliser
-l'API réelle : `VITE_USE_MOCK=false` et `VITE_API_URL=http://localhost:8000` dans
-`frontend/.env.local`.
+Le frontend interroge toujours le backend (il n'y a plus de mode mock) : lancer les deux
+terminaux. L'URL du backend est `VITE_API_URL` dans `frontend/.env.local` (défaut :
+`http://localhost:8000`) ; après toute modification de ce fichier, relancer `npm run dev`.
 
 ## Fonctionnalités du backend
 

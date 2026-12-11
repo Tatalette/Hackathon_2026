@@ -11,6 +11,7 @@ import {
 } from '@tanstack/react-query';
 import { useCallback } from 'react';
 import type {
+  ChargesRequete,
   ConsignationIn,
   FenetreMeteo,
   IsoDateTime,
@@ -26,6 +27,9 @@ export const queryKeys = {
   network: ['network'] as const,
   timelineRange: ['timeline', 'range'] as const,
   networkState: (datetime: IsoDateTime | null) => ['network', 'state', datetime] as const,
+  /** `reseau` : signature du réseau simulé (`null` : réseau réel). */
+  chargesLignes: (datetime: IsoDateTime | null, reseau: string | null) =>
+    ['network', 'charges', datetime, reseau] as const,
   rafales: ['meteo', 'grille', 'prevision', 'wind_gusts_10m'] as const,
   meteo: (source: SourceMeteo, fenetre: FenetreMeteo | null) =>
     ['meteo', 'grille', source, 'toutes', fenetre?.debut ?? null] as const,
@@ -141,6 +145,41 @@ export function useNetworkState(datetime: IsoDateTime | null) {
     enabled: datetime !== null,
     staleTime: Infinity,
     placeholderData: keepPreviousData,
+  });
+}
+
+/** Heures des orages et vents violents d'une source météo (ici : le scénario d'orage). */
+export function useMeteoTrajectoires(source: SourceMeteo, enabled: boolean) {
+  return useQuery({
+    queryKey: ['meteo', 'trajectoires', source] as const,
+    queryFn: ({ signal }) => api.getMeteoTrajectoires(source, signal),
+    enabled,
+    staleTime: 10 * 60_000,
+  });
+}
+
+/**
+ * Charge des lignes (flux DC) et déclenchements en cascade à une date-heure, sur le réseau réel
+ * ou sur le réseau du mode simulation (`reseau`). Recalculée à chaque date et à chaque ligne
+ * coupée, rétablie, ajoutée ou supprimée ; la charge précédente reste affichée pendant le calcul.
+ */
+export function useChargesLignes(
+  datetime: IsoDateTime | null,
+  reseau: ChargesRequete['reseau'] | null,
+) {
+  const signature = reseau ? JSON.stringify(reseau) : null;
+  return useQuery({
+    queryKey: queryKeys.chargesLignes(datetime, signature),
+    queryFn: ({ signal }) =>
+      api.getChargesLignes(
+        { datetime: datetime as IsoDateTime, ...(reseau ? { reseau } : {}) },
+        signal,
+      ),
+    enabled: datetime !== null,
+    staleTime: Infinity,
+    placeholderData: keepPreviousData,
+    // Date hors des séries ou paramètres absents : on garde la couleur par état, sans réessayer.
+    retry: false,
   });
 }
 

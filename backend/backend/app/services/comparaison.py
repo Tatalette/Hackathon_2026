@@ -5,9 +5,11 @@ consommation de la semaine (matrice des coachs) × profil horaire (``flux.hourly
 poste coupé par les indisponibilités du moment, ou dont le transformateur est consigné, compte 0.
 Une heure hors des séries (ni historique ni prévision) reste vide.
 
-Un état peut porter sur le réseau simulé enregistré (mode simulation de l'interface, base
-``simulation.db``) : l'alimentation est alors calculée sur ce réseau, avec l'état réel du moment
-pour les lignes non forcées. Un poste ajouté en simulation n'a pas de consommation connue.
+Un état peut porter sur le réseau simulé (mode simulation de l'interface) : celui envoyé par
+l'interface, à défaut celui enregistré (base ``simulation.db``), à défaut le réseau réel (le réseau
+simulé n'a pas encore été modifié). L'alimentation est alors calculée sur ce réseau, avec l'état
+réel du moment pour les lignes non forcées. Un poste ajouté en simulation n'a pas de consommation
+connue.
 """
 
 from __future__ import annotations
@@ -34,12 +36,9 @@ class ServiceComparaison:
         self.profil = (cfg.get("flux") or {}).get("hourly_profile") or [1.0] * 24
         self._cache: dict[tuple, float] = {}
 
-    def reseau_simule(self) -> dict[str, Any]:
-        """Réseau du mode simulation enregistré ; erreur s'il n'y en a pas."""
-        sim = self.depot_simulation.lire_reseau() if self.depot_simulation else None
-        if sim is None:
-            raise ErreurApi("SIMULATION_ABSENTE", "aucun réseau simulé enregistré : entrez une fois en simulation")
-        return sim
+    def reseau_simule(self) -> dict[str, Any] | None:
+        """Réseau du mode simulation enregistré ; ``None`` s'il n'y en a pas."""
+        return self.depot_simulation.lire_reseau() if self.depot_simulation else None
 
     def conso_alimentee(self, date: datetime, simule: dict[str, Any] | None = None,
                         cache: dict[tuple, set[str]] | None = None) -> float | None:
@@ -75,21 +74,23 @@ class ServiceComparaison:
                 total += conso * self.profil[date.hour]
         return round(total, 2)
 
-    def exporter(self, etats: list[tuple[str, datetime, bool]], periode: str,
+    def exporter(self, etats: list[tuple[str, datetime, bool, dict[str, Any] | None]], periode: str,
                  format_: str) -> tuple[bytes, str, str]:
-        """Fichier de comparaison des deux états (nom, date, réseau simulé ?) : (contenu, type MIME,
-        nom de fichier)."""
+        """Fichier de comparaison des deux états (nom, date, réseau simulé ?, réseau simulé envoyé
+        par l'interface ou ``None``) : (contenu, type MIME, nom de fichier)."""
         if periode not in PERIODES:
             raise ErreurApi("PERIODE_INCONNUE", f"période inconnue : {periode} (attendu : {', '.join(PERIODES)})")
         if format_ not in FORMATS:
             raise ErreurApi("FORMAT_INCONNU", f"format inconnu : {format_} (attendu : {', '.join(FORMATS)})")
         if len(etats) != 2:
             raise ErreurApi("ETATS_INVALIDES", "il faut exactement deux états à comparer")
-        (nom_1, date_1, _), (nom_2, date_2, _) = etats
-        simule = self.reseau_simule() if any(s for _, _, s in etats) else None
+        (nom_1, date_1, _, _), (nom_2, date_2, _, _) = etats
+        enregistre = self.reseau_simule() if any(s and r is None for _, _, s, r in etats) else None
         valeurs = []
-        for _, d, sur_simulation in etats:
-            reseau, cache = (simule, {}) if sur_simulation else (None, None)
+        for _, d, sur_simulation, envoye in etats:
+            # Sans réseau simulé (jamais modifié), l'état simulation est calculé sur le réseau réel.
+            reseau = (envoye or enregistre) if sur_simulation else None
+            cache = {} if reseau is not None else None
             valeurs.append([self.conso_alimentee(h, reseau, cache) for h in heures(d, periode)])
         lignes = tableau(periode, valeurs[0], valeurs[1])
         entetes = [*colonnes_temps(periode), nom_1, nom_2, "Différence"]
@@ -102,7 +103,7 @@ class ServiceComparaison:
                 [f"Consommation alimentée heure par heure (MWh), sur {LIBELLES_PERIODE[periode]} à compter "
                  "de 0 h du jour de chaque état.",
                  f"{nom_1} : à partir du {date_1:{jour}} ; {nom_2} : à partir du {date_2:{jour}}.",
-                 *[f"{nom} : réseau simulé (mode simulation)." for nom, _, s in etats if s],
+                 *[f"{nom} : réseau simulé (mode simulation)." for nom, _, s, _ in etats if s],
                  f"Différence = {nom_2} − {nom_1} : rouge si négative, vert si positive, blanc si nulle."],
                 entetes, lignes)
         nom = f"comparaison_{periode}_{date_1:%Y-%m-%d}_{date_2:%Y-%m-%d}.{format_}"
