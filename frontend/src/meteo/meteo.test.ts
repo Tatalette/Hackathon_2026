@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LigneFeature, MeteoGrille, PosteFeature } from '../types/api';
-import { fenetreAutour, heureCourante, indiceDe, isoLocal } from './useMeteo';
+import { fenetreAutour, heureCourante, heureScenario, indiceDe, isoLocal } from './useMeteo';
 import {
   alertesVent,
   libelleAlerte,
@@ -408,5 +408,18 @@ describe('heure consultée sur la période m-3 → j+5', () => {
       fin: '2026-12-11T23:00:00',
     });
     expect(isoLocal(heureCourante(new Date('2026-12-10T14:25:00')))).toBe('2026-12-10T14:00:00');
+  });
+});
+
+describe('heureScenario', () => {
+  // Scénario du 11/12 17 h au 12/12 11 h (heure locale).
+  const debut = new Date(2026, 11, 11, 17).getTime();
+  it.each([
+    [17, new Date(2026, 11, 11, 17)],
+    [23, new Date(2026, 11, 11, 23)],
+    [0, new Date(2026, 11, 12, 0)],
+    [11, new Date(2026, 11, 12, 11)],
+  ])('%i h de la timeline → %s', (h, attendu) => {
+    expect(heureScenario(debut, h)).toBe(attendu.getTime());
   });
 });

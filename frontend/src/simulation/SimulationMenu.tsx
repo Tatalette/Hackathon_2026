@@ -619,7 +619,16 @@ function MenuLigne({
   const ligneReelle = ligne.origine?.id ?? null;
   if (consigner && ligneReelle) {
     return (
-      <ConsignationForm ligneId={ligneReelle} titre={`Consigner ${label}`} onFermer={s.fermerMenu} />
+      <ConsignationForm
+        ligneId={ligneReelle}
+        titre={`Consigner ${label}`}
+        onFermer={s.fermerMenu}
+        // Une ligne forcée (en ou hors service) ignore la timeline : elle ne montrerait pas la
+        // consignation. Consignée, elle suit de nouveau la timeline, donc ses dates.
+        onConsignee={() => {
+          if (ligne.horsService !== null) s.forcerLigne(id, null);
+        }}
+      />
     );
   }
   const enService = (state?.lignes.find((l) => l.id === id)?.etat ?? 'disponible') === 'disponible';

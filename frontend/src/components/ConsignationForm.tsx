@@ -28,10 +28,13 @@ export function ConsignationForm({
   ligneId,
   titre,
   onFermer,
+  onConsignee,
 }: {
   ligneId: string;
   titre: string;
   onFermer: () => void;
+  /** Appelé une fois la consignation enregistrée, avant la fermeture. */
+  onConsignee?: () => void;
 }) {
   const creer = useCreerConsignation();
   const [initial] = useState(() => {
@@ -62,7 +65,12 @@ export function ConsignationForm({
         if (debut === null || fin === null || erreur) return;
         creer.mutate(
           { ligne_id: ligneId, debut: toIso(debut), fin: toIso(fin), motif: raison.trim() },
-          { onSuccess: onFermer },
+          {
+            onSuccess: () => {
+              onConsignee?.();
+              onFermer();
+            },
+          },
         );
       }}
     >

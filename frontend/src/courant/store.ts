@@ -3,6 +3,7 @@
  * la dernière est appliquée dès qu'elle arrive, et on peut réafficher une réponse plus ancienne.
  */
 import { create } from 'zustand';
+import { useSimulationStore } from '../simulation/store';
 import { useUiStore } from '../store/uiStore';
 import { type ContexteCarte, type ReponseCourant, repondre } from './moteur';
 
@@ -31,6 +32,8 @@ interface CourantState {
   afficher: (id: number) => void;
   /** Efface le filtre du chat : tout le réseau, couleur par état, vue de départ. */
   revenirEtat: () => void;
+  /** Comme `revenirEtat`, sans toucher à la vue (la carte reste où elle est). */
+  effacerFiltre: () => void;
   effacer: () => void;
 }
 
@@ -66,6 +69,9 @@ export const useCourant = create<CourantState>()((set, get) => ({
     Promise.all([repondre(texte, ctx, signal), attente])
       .then(([reponse]) => {
         if (signal.aborted) return;
+        // Commande de simulation : le réseau change, un filtre d'une réponse précédente (ses
+        // identifiants de lignes) masquerait le réseau modifié.
+        if (reponse.intention === 'simulation') get().effacerFiltre();
         const applique = appliquer(reponse);
         set((s) => ({
           echanges: s.echanges.map((e) => (e.id === id ? { ...e, statut: 'pret', reponse } : e)),
@@ -98,12 +104,16 @@ export const useCourant = create<CourantState>()((set, get) => ({
   },
 
   revenirEtat: () => {
+    get().effacerFiltre();
+    useUiStore.getState().revenirVueInitiale();
+  },
+
+  effacerFiltre: () => {
     const ui = useUiStore.getState();
     ui.setColorMode('etat');
     ui.setHighlighted([]);
     ui.setFiltre(null);
     ui.selectLigne(null);
-    ui.revenirVueInitiale();
     set({ actif: null });
   },
 
@@ -113,3 +123,11 @@ export const useCourant = create<CourantState>()((set, get) => ({
     set({ echanges: [] });
   },
 }));
+
+// Entrée ou sortie du mode simulation : le réseau affiché change, le filtre du chat (fait sur
+// l'autre réseau) est effacé pour ne masquer aucune ligne.
+useSimulationStore.subscribe((etat, avant) => {
+  if (etat.active !== avant.active && useCourant.getState().actif !== null) {
+    useCourant.getState().effacerFiltre();
+  }
+});

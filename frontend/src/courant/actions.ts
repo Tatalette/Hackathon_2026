@@ -23,6 +23,7 @@ import { chargerTerre } from '../map/terre';
 import { formatEuros, lignesPourCout } from '../simulation/coutLignes';
 import { RAYON_COMMUNE_KM, chercherEmplacement, distanceKm } from '../simulation/posteOptimal';
 import type { ActionSimulation, ReponseCourant } from './moteur/spec';
+import { choisirLiaison } from './liaison';
 import type { NetworkGeoJson, NetworkState } from '../types/api';
 
 const CENTRE_CORSE: [number, number] = [9.1, 42.15];
@@ -284,7 +285,7 @@ async function ajouterGroupe(): Promise<string> {
   return `Groupe électrogène « ${nom} » ajouté près de ${poste.name}.`;
 }
 
-async function ajouterLigne(cible?: string): Promise<string> {
+async function ajouterLigne(question: string): Promise<string> {
   const sim = useSimulationStore.getState();
   if (!sim.active) {
     await entrerSimulation();
@@ -292,33 +293,13 @@ async function ajouterLigne(cible?: string): Promise<string> {
   const store = useSimulationStore.getState();
   if (!store.reseau) return `Impossible d'ajouter une ligne : aucun réseau chargé.`;
 
-  if (cible) {
-    const postes = store.reseau.postes;
-    const commune = COMMUNES_CORSE.find((c) => c.name === cible);
-    const posteCible = commune
-      ? trouverPostePlusProche(postes, commune.lon, commune.lat)
-      : postes.find((p) => p.name.toLowerCase().includes(cible.toLowerCase()));
-    if (!posteCible) return `Aucun poste trouvé près de ${cible}.`;
-
-    const dernier = postes[postes.length - 1];
-    if (!dernier || dernier.id === posteCible.id) {
-      const autre = postes.find((p) => p.id !== posteCible.id);
-      if (!autre) return 'Il faut au moins deux postes pour créer une ligne.';
-      const ok = store.ajouterLigne(autre.id, posteCible.id);
-      if (!ok) return `${autre.name} et ${posteCible.name} sont déjà reliés.`;
-      store.notifier(`Ligne ${autre.name} ↔ ${posteCible.name}`);
-      cadrerSur(autre, posteCible);
-      return `Ligne créée entre ${autre.name} et ${posteCible.name}.`;
-    }
-
-    const ok = store.ajouterLigne(dernier.id, posteCible.id);
-    if (!ok) return `${dernier.name} et ${posteCible.name} sont déjà reliés.`;
-    store.notifier(`Ligne ${dernier.name} ↔ ${posteCible.name}`);
-    cadrerSur(dernier, posteCible);
-    return `Ligne créée entre ${dernier.name} et ${posteCible.name}.`;
-  }
-
-  return 'Pour tracer une ligne, survolez un poste et appuyez sur L, puis survolez le second poste et appuyez à nouveau sur L.';
+  const choix = choisirLiaison(store.reseau, question);
+  if ('erreur' in choix) return choix.erreur;
+  const { a, b } = choix;
+  if (!store.ajouterLigne(a.id, b.id)) return `${a.name} et ${b.name} sont déjà reliés.`;
+  store.notifier(`Ligne ${a.name} ↔ ${b.name}`);
+  cadrerSur(a, b);
+  return `Ligne créée entre ${a.name} et ${b.name}.`;
 }
 
 async function reinitialiser(): Promise<string> {
@@ -342,7 +323,7 @@ export async function executerActionSimulation(action: ActionSimulation): Promis
     case 'ajouter_poste': return ajouterPoste(action.entre);
     case 'ajouter_poste_optimal': return (await ajouterPosteOptimal(action.cible)).reponse;
     case 'ajouter_groupe': return ajouterGroupe();
-    case 'ajouter_ligne': return ajouterLigne(action.cible);
+    case 'ajouter_ligne': return ajouterLigne(action.question);
     case 'reinitialiser': return reinitialiser();
   }
 }

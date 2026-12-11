@@ -62,6 +62,18 @@ export function heureCourante(maintenant: Date = new Date()): number {
   return d.getTime();
 }
 
+/**
+ * Heure du scénario qui correspond à l'heure du jour `heureDuJour` : la première à partir du
+ * début du scénario (le scénario dure moins de 24 h). Hors du scénario, l'heure est ramenée à
+ * ses bornes par `useMeteo`.
+ */
+export function heureScenario(debut: number, heureDuJour: number): number {
+  const jour = new Date(debut);
+  jour.setHours(heureDuJour, 0, 0, 0);
+  const candidate = jour.getTime();
+  return candidate < debut ? candidate + 24 * HEURE_MS : candidate;
+}
+
 export function useMeteo() {
   const actif = useMeteoStore((s) => s.actif);
   const source = useMeteoStore((s) => s.source);

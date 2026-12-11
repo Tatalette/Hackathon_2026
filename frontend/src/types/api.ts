@@ -179,12 +179,6 @@ export interface ApiErrorBody {
 
 export type SourceMeteo = 'prevision' | 'scenario';
 
-/** GET /meteo/trajectoires : déplacement des orages et vents violents (seules les heures servent ici). */
-export interface TrajectoiresMeteo {
-  type: 'FeatureCollection';
-  features: { properties: { phenomene: string; debut: IsoDateTime; fin: IsoDateTime } }[];
-}
-
 /** Grille météo horaire : `valeurs[variable][instant][indice lat][indice lon]`. */
 /* ------------------------------------------------------------------ */
 /* HTA (moyenne tension) et groupes électrogènes                       */

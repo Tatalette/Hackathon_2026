@@ -163,16 +163,11 @@ export function detecterSimulation(question: string): ActionSimulation | null {
     return { kind: 'ajouter_poste_optimal', cible: trouverCommune(question)?.name };
   }
   if (SIM_POSTE_ENTRE.test(q)) return { kind: 'ajouter_poste' };
+  // « Relie le nouveau poste 3… » : relier avant ajouter (« nouveau poste » n'ajoute rien ici).
+  if (SIM_RELIER.test(q)) return { kind: 'ajouter_ligne', question };
   if (SIM_AJOUTER_POSTE.test(q)) return { kind: 'ajouter_poste' };
   if (SIM_AJOUTER_GROUPE.test(q)) return { kind: 'ajouter_groupe' };
-  if (SIM_RELIER.test(q)) {
-    const commune = trouverCommune(question);
-    return { kind: 'ajouter_ligne', cible: commune?.name };
-  }
-  if (SIM_AJOUTER_LIGNE.test(q)) {
-    const commune = trouverCommune(question);
-    return { kind: 'ajouter_ligne', cible: commune?.name };
-  }
+  if (SIM_AJOUTER_LIGNE.test(q)) return { kind: 'ajouter_ligne', question };
   if (SIM_ENTRER.test(q)) return { kind: 'entrer' };
   return null;
 }

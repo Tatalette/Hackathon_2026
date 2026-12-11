@@ -148,16 +148,6 @@ export function useNetworkState(datetime: IsoDateTime | null) {
   });
 }
 
-/** Heures des orages et vents violents d'une source météo (ici : le scénario d'orage). */
-export function useMeteoTrajectoires(source: SourceMeteo, enabled: boolean) {
-  return useQuery({
-    queryKey: ['meteo', 'trajectoires', source] as const,
-    queryFn: ({ signal }) => api.getMeteoTrajectoires(source, signal),
-    enabled,
-    staleTime: 10 * 60_000,
-  });
-}
-
 /**
  * Charge des lignes (flux DC) et déclenchements en cascade à une date-heure, sur le réseau réel
  * ou sur le réseau du mode simulation (`reseau`). Recalculée à chaque date et à chaque ligne

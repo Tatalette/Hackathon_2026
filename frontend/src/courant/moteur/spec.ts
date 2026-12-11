@@ -17,7 +17,8 @@ export type ActionSimulation =
   | { kind: 'ajouter_poste'; entre?: [string, string] }
   /** Poste et lignes placés au meilleur coût ; `cible` : commune autour de laquelle chercher. */
   | { kind: 'ajouter_poste_optimal'; cible?: string }
-  | { kind: 'ajouter_ligne'; cible?: string }
+  /** `question` : la demande, où sont cherchés les postes à relier (voir `courant/liaison.ts`). */
+  | { kind: 'ajouter_ligne'; question: string }
   | { kind: 'ajouter_groupe' }
   | { kind: 'reinitialiser' };
 

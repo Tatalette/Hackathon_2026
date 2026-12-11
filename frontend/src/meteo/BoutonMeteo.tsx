@@ -3,49 +3,27 @@
  * la météo est affichée, assombri sinon.
  *
  * Météo affichée : à sa droite, « Orage (démo) » passe de la prévision Open-Meteo au scénario
- * d'orage fictif. Les heures de l'orage défilent alors en boucle (une heure toutes les 1,5 s) :
- * l'orage traverse l'île et les ouvrages menacés apparaissent sur son passage.
+ * d'orage fictif. L'orage suit alors l'heure de la timeline : à 19 h (quel que soit le jour), il
+ * est à sa position de 19 h. Il avance avec les pas Précédent / Suivant et avec la lecture, et
+ * les ouvrages menacés apparaissent sur son passage.
  */
 import { useEffect } from 'react';
-import { useMeteoTrajectoires } from '../api/queries';
+import { useUiStore } from '../store/uiStore';
 import { useMeteoStore } from './store';
-import { useMeteo } from './useMeteo';
+import { heureScenario, useMeteo } from './useMeteo';
 
-/** Lecture du scénario : une heure défile en 1,5 s. */
-const SECONDES_PAR_HEURE = 1.5;
-/** Pendant la lecture, au plus 30 mises à jour par seconde. */
-const INTERVALLE_LECTURE_MS = 1000 / 30;
-const HEURE_MS = 3_600_000;
-
-/** Lecture en boucle des heures de l'orage du scénario (à défaut, de tout le scénario). */
-function useLectureScenario() {
+/** Scénario d'orage affiché : l'heure météo suit l'heure de la timeline. */
+function useOrageSurLaTimeline() {
   const { actif, source, bornes } = useMeteo();
   const scenario = actif && source === 'scenario';
-  const trajectoires = useMeteoTrajectoires('scenario', scenario).data;
-  const phenomenes = trajectoires?.features.map((f) => f.properties) ?? [];
-  const debutOrage = Math.min(...phenomenes.map((p) => new Date(p.debut).getTime()));
-  const finOrage = Math.max(...phenomenes.map((p) => new Date(p.fin).getTime()));
-  const debut =
-    bornes && Number.isFinite(debutOrage) ? Math.max(bornes.debut, debutOrage) : bornes?.debut;
-  const fin = bornes && Number.isFinite(finOrage) ? Math.min(bornes.fin, finOrage) : bornes?.fin;
+  const datetime = useUiStore((s) => s.datetime);
+  const debut = bornes?.debut;
   useEffect(() => {
-    if (!scenario || debut === undefined || fin === undefined || fin <= debut) return;
-    const { setHeure } = useMeteoStore.getState();
-    const depart = useMeteoStore.getState().heure;
-    if (depart === null || depart < debut || depart > fin) setHeure(debut);
-    let id = 0;
-    let dernier = performance.now();
-    const boucle = (maintenant: number) => {
-      id = requestAnimationFrame(boucle);
-      if (maintenant - dernier < INTERVALLE_LECTURE_MS) return;
-      const courant = useMeteoStore.getState().heure ?? debut;
-      const suivant = courant + ((maintenant - dernier) / 1000 / SECONDES_PAR_HEURE) * HEURE_MS;
-      dernier = maintenant;
-      setHeure(suivant > fin ? debut : suivant);
-    };
-    id = requestAnimationFrame(boucle);
-    return () => cancelAnimationFrame(id);
-  }, [scenario, debut, fin]);
+    if (!scenario || debut === undefined || !datetime) return;
+    // Heure du jour lue dans la date ISO naïve de la timeline (« AAAA-MM-JJTHH:… »).
+    const heureDuJour = Number(datetime.slice(11, 13));
+    useMeteoStore.getState().setHeure(heureScenario(debut, heureDuJour));
+  }, [scenario, debut, datetime]);
 }
 
 export function BoutonMeteo() {
@@ -54,7 +32,7 @@ export function BoutonMeteo() {
   const source = useMeteoStore((s) => s.source);
   const setSource = useMeteoStore((s) => s.setSource);
   const scenario = source === 'scenario';
-  useLectureScenario();
+  useOrageSurLaTimeline();
   return (
     <div className="bouton-meteo__ligne">
       <button
@@ -86,7 +64,7 @@ export function BoutonMeteo() {
           title={
             scenario
               ? "Scénario d'orage fictif en cours : revenir à la prévision Open-Meteo"
-              : "Scénario d'orage fictif (démonstration) : l'orage traverse l'île en boucle"
+              : "Scénario d'orage fictif (démonstration) : l'orage suit l'heure de la timeline"
           }
           onClick={() => setSource(scenario ? 'prevision' : 'scenario')}
         >

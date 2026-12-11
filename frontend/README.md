@@ -129,9 +129,10 @@ vent sur le cercle, code temps à l'heure la plus proche) et les orages, suivis 
 l'autre, glissent au lieu de sauter ; un orage qui naît ou se dissipe apparaît ou s'efface en fondu.
 
 Météo affichée, le bouton **Orage (démo)** à droite de « Météo » passe au scénario d'orage fictif
-du backend (`source=scenario`) : les heures de l'orage (`GET /meteo/trajectoires`) défilent en
-boucle, une heure toutes les 1,5 s ; l'orage traverse l'île et les ouvrages menacés apparaissent
-sur son passage. Recliquer revient à la prévision.
+du backend (`source=scenario`). L'orage suit l'heure de la timeline : à 19 h (quel que soit le
+jour), il est à sa position de 19 h (scénario de 17 h au lendemain 11 h, orage de 17 h à minuit).
+Il avance avec Précédent / Suivant et la lecture, et les ouvrages menacés apparaissent sur son
+passage. Recliquer revient à la prévision.
 
 - **2D, façon carte météo** : une icône par zone d'environ 30 km sur l'île, seulement pour
   l'orage et le vent violent (rien par temps calme), avec la rafale en km/h écrite en blanc, sans
