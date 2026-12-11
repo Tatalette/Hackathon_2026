@@ -1,12 +1,13 @@
 /**
  * Menu contextuel du mode simulation (clic droit) : ajouter un poste ou un groupe électrogène
  * fictif (nom, coordonnées…) ; modifier, déplacer, relier, faire source ou supprimer un poste ;
- * mettre hors service ou supprimer une ligne ; modifier ou supprimer un groupe électrogène.
+ * consigner (dates, raison), mettre hors service ou supprimer une ligne ; modifier ou supprimer un groupe électrogène.
  * Se ferme par Échap, un clic ailleurs ou une fois l'action choisie.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { GroupeElectrogene, NetworkState } from '../types/api';
 import { ligneLabel, type StationNames, stationLabel } from '../utils/placeNames';
+import { ConsignationForm } from '../components/ConsignationForm';
 import { DECALAGE_GROUPE, groupeParDefaut, posteLePlusProche } from './model';
 import { type SimMenu, useSimulationStore } from './store';
 
@@ -610,7 +611,17 @@ function MenuLigne({
 }) {
   const ligne = useSimulationStore((s) => s.reseau?.lignes.find((l) => l.id === id));
   const s = useSimulationStore.getState();
+  const [consigner, setConsigner] = useState(false);
   if (!ligne) return null;
+  const label = ligneLabel(ligne.posteA, ligne.posteB, names);
+  // Seule une ligne du réseau réel se consigne (une ligne ajoutée en simulation n'existe pas
+  // côté backend).
+  const ligneReelle = ligne.origine?.id ?? null;
+  if (consigner && ligneReelle) {
+    return (
+      <ConsignationForm ligneId={ligneReelle} titre={`Consigner ${label}`} onFermer={s.fermerMenu} />
+    );
+  }
   const enService = (state?.lignes.find((l) => l.id === id)?.etat ?? 'disponible') === 'disponible';
   const action = (f: () => void) => () => {
     f();
@@ -618,7 +629,8 @@ function MenuLigne({
   };
   return (
     <>
-      <p className="sim-menu__titre">{ligneLabel(ligne.posteA, ligne.posteB, names)}</p>
+      <p className="sim-menu__titre">{label}</p>
+      {ligneReelle && <Item label="Consigner la ligne…" onClick={() => setConsigner(true)} />}
       <Item
         label={enService ? 'Mettre hors service' : 'Remettre en service'}
         onClick={action(() => s.forcerLigne(id, enService))}

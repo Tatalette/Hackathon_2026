@@ -15,8 +15,6 @@ interface AppHeaderProps {
   onSimulation?: () => void;
   /** Export CSV de la simulation ; fourni seulement en mode simulation. */
   onExporter?: () => void;
-  /** Génération de groupes électrogènes fictifs ; fournie seulement en mode simulation. */
-  onGenererGroupes?: () => void;
 }
 
 /**
@@ -28,7 +26,6 @@ export function AppHeader({
   simulation,
   onSimulation,
   onExporter,
-  onGenererGroupes,
 }: AppHeaderProps) {
   const courantOpen = useUiStore((s) => s.courantOpen);
   const setCourantOpen = useUiStore((s) => s.setCourantOpen);
@@ -44,17 +41,6 @@ export function AppHeader({
       <div className="app-header__badges">
         {offlineMap && <span className="badge">Fond de carte hors ligne</span>}
         {simulation && <HistoriqueBoutons />}
-        {onGenererGroupes && (
-          <button
-            type="button"
-            className="oeil oeil--texte"
-            title="Générer un groupe électrogène fictif près de chaque poste non alimenté ou à risque N-1 (Maj+G). G seul : placer un groupe sous la souris"
-            onClick={onGenererGroupes}
-          >
-            <Eclair />
-            Générer des groupes
-          </button>
-        )}
         {onExporter && (
           <button
             type="button"
@@ -79,33 +65,30 @@ export function AppHeader({
         >
           {masquee ? <OeilBarre /> : <Oeil />}
         </button>
-        {!masquee && (
-          <>
-            <button
-              type="button"
-              className="courant-ouvrir courant-ouvrir--neutre sim-ouvrir"
-              aria-pressed={simulation}
-              disabled={!onSimulation}
-              title={
-                simulation
-                  ? 'Quitter la simulation (le réseau réel réapparaît)'
-                  : 'Modifier le réseau localement : ajouter, déplacer, relier ou supprimer des postes et des lignes'
-              }
-              onClick={onSimulation}
-            >
-              Simulation
-            </button>
-            <button
-              type="button"
-              className="courant-ouvrir"
-              aria-pressed={courantOpen}
-              onClick={() => setCourantOpen(!courantOpen)}
-            >
-              <span className="courant-ouvrir__point" aria-hidden="true" />
-              Chat
-            </button>
-          </>
-        )}
+        {/* Simulation et Chat restent visibles même quand l'interface est masquée. */}
+        <button
+          type="button"
+          className="courant-ouvrir courant-ouvrir--neutre sim-ouvrir"
+          aria-pressed={simulation}
+          disabled={!onSimulation}
+          title={
+            simulation
+              ? 'Quitter la simulation (le réseau réel réapparaît)'
+              : 'Modifier le réseau localement : ajouter, déplacer, relier ou supprimer des postes et des lignes'
+          }
+          onClick={onSimulation}
+        >
+          Simulation
+        </button>
+        <button
+          type="button"
+          className="courant-ouvrir"
+          aria-pressed={courantOpen}
+          onClick={() => setCourantOpen(!courantOpen)}
+        >
+          <span className="courant-ouvrir__point" aria-hidden="true" />
+          Chat
+        </button>
       </div>
     </header>
   );
@@ -133,20 +116,6 @@ function BoutonCapture() {
     >
       <Appareil />
     </button>
-  );
-}
-
-function Eclair() {
-  return (
-    <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" focusable="false">
-      <path
-        d="M13 3 5 13.5h6L10 21l8-10.5h-6L13 3Z"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinejoin="round"
-      />
-    </svg>
   );
 }
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PickingInfo } from '@deck.gl/core';
 import { LineLayer, ScatterplotLayer } from '@deck.gl/layers';
 import { api } from './api/endpoints';
@@ -17,6 +17,8 @@ import { queryClient } from './api/queryClient';
 import { AppHeader } from './components/AppHeader';
 import { LayerToggles } from './components/LayerToggles';
 import { AideCarte } from './components/AideCarte';
+import { ConsignationMenu } from './components/ConsignationMenu';
+import { ConsignationsPanel } from './components/ConsignationsPanel';
 import { LignesPanel } from './components/LignesPanel';
 import { ReglagesCarte } from './components/ReglagesCarte';
 import { StatusOverlay } from './components/StatusOverlay';
@@ -154,7 +156,8 @@ export function App() {
   // Données transmises à Courant au moment d'une question.
   // L'œil de l'en-tête masque widgets, chat et contrôles de carte ; la timeline reste.
   const masquee = useUiStore((s) => s.interfaceMasquee);
-  const courantOpen = useUiStore((s) => s.courantOpen) && !masquee;
+  // Le chat reste accessible quand l'interface est masquée (son bouton reste dans le bandeau).
+  const courantOpen = useUiStore((s) => s.courantOpen);
   // Les widgets de gauche sont toujours là, sauf interface masquée (œil).
   const widgetsOpen = !masquee;
   const contexte = useMemo<ContexteCarte | null>(
@@ -284,7 +287,26 @@ export function App() {
     sim.notifier(n === 0 ? 'Aucun poste à secourir' : `${n} groupe${s} fictif${s} ajouté${s}`);
   }, [stateData]);
 
-  // Clic droit (simulation seulement ; en mode normal la carte n'est pas modifiable).
+  // Clic droit en mode normal : seule la consignation d'une ligne est proposée (la carte,
+  // elle, n'est pas modifiable hors simulation).
+  const [menuConsignation, setMenuConsignation] = useState<{
+    x: number;
+    y: number;
+    ligne: string;
+  } | null>(null);
+  const fermerMenuConsignation = useCallback(() => setMenuConsignation(null), []);
+  const onContextMenuNormal = useCallback(({ x, y, ligne }: MapContextMenu) => {
+    setMenuConsignation(ligne ? { x, y, ligne } : null);
+  }, []);
+  const ligneConsignee = useMemo(
+    () =>
+      menuConsignation
+        ? lignes.find((f) => f.properties.id === menuConsignation.ligne)?.properties
+        : undefined,
+    [lignes, menuConsignation],
+  );
+
+  // Clic droit en simulation : menu d'édition du réseau.
   const onContextMenu = useCallback(({ x, y, lngLat, poste, ligne, groupe }: MapContextMenu) => {
     const sim = useSimulationStore.getState();
     if (sim.outil.kind !== 'aucun') return;
@@ -553,7 +575,6 @@ export function App() {
         simulation={simActive}
         onSimulation={basculerSimulation}
         onExporter={simActive ? exporterSimulation : undefined}
-        onGenererGroupes={simActive ? genererGroupes : undefined}
       />
       <main
         className="map-area"
@@ -580,7 +601,7 @@ export function App() {
               right: courantOpen ? COURANT_INSET_PX : 0,
             }}
             dayNight={dayNightLevel}
-            onContextMenu={simActive ? onContextMenu : undefined}
+            onContextMenu={simActive ? onContextMenu : onContextMenuNormal}
             onMapClick={simActive ? onMapClick : undefined}
             onPointerMove={simActive ? onPointerMove : undefined}
             onSurvolPoste={simActive ? onSurvolPoste : undefined}
@@ -618,6 +639,7 @@ export function App() {
             {config.data && (
               <LignesPanel config={config.data} lignes={lignes} names={names} state={stateData} />
             )}
+            <ConsignationsPanel lignes={lignes} names={names} />
           </aside>
         )}
         {!masquee && <ReglagesCarte offline={offline ?? false} terrainLoading={terrain.loading} />}
@@ -625,6 +647,16 @@ export function App() {
           <SimulationBar
             onReinitialiser={reinitialiser}
             onQuitter={() => useSimulationStore.getState().quitter()}
+          />
+        )}
+        {!simActive && menuConsignation && ligneConsignee && (
+          <ConsignationMenu
+            key={`${menuConsignation.ligne}-${menuConsignation.x}-${menuConsignation.y}`}
+            x={menuConsignation.x}
+            y={menuConsignation.y}
+            ligneId={ligneConsignee.id}
+            titre={`Consigner ${ligneLabel(ligneConsignee.poste_a, ligneConsignee.poste_b, names)}`}
+            onFermer={fermerMenuConsignation}
           />
         )}
         {simActive && menu && (

@@ -23,6 +23,7 @@ from .api import (
     bt,
     communes,
     comparaison,
+    consignations,
     courant,
     meteo,
     network,
@@ -75,6 +76,7 @@ def creer_app(cfg: dict[str, Any] | None = None) -> FastAPI:
     base_simulation = chemin(cfg["paths"]["database_simulation"])
     depot_simulation = SimulationRepository(lambda: connecter(base_simulation))  # seule base en écriture
     app.state.depot_simulation = depot_simulation
+    repo.brancher_saisies(depot_simulation)  # consignations saisies dans l'interface
     app.state.comparaison = ServiceComparaison(app.state.service, cfg, depot_simulation)
     app.state.scenarios = ServiceScenarios(app.state.service, app.state.meteo, depot_simulation,
                                            ServiceCirculation(cfg["simulation"]["circulation"]), cfg)
@@ -89,8 +91,8 @@ def creer_app(cfg: dict[str, Any] | None = None) -> FastAPI:
     app.state.hta = ServiceHTA(app.state.bt_repo, cfg) if app.state.bt_repo else None
     app.state.impact = ServiceImpactMeteo(app.state.meteo, app.state.hta, cfg)
 
-    for module in (network, timeline, simulation, comparaison, reports, alertes, meteo, scenarios, bt, communes,
-                   courant):
+    for module in (network, timeline, simulation, comparaison, consignations, reports, alertes, meteo, scenarios,
+                   bt, communes, courant):
         app.include_router(module.router)
 
     @app.get("/health", tags=["système"], summary="Vérification que l'API répond")

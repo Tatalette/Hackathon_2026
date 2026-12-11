@@ -2331,6 +2331,17 @@ input[type='checkbox'] {
   font-variant-numeric: tabular-nums;
 }
 
+/* Formulaire de consignation : heure à côté de la date. */
+.sim-form__champ--heure {
+  flex: 0 0 76px;
+}
+
+.sim-form__erreur {
+  margin: 0;
+  color: #b3261e;
+  font-size: 12px;
+}
+
 .sim-menu__champ[aria-invalid='true'] {
   border-color: #b3261e;
   outline-color: rgb(179 38 30 / 25%);
@@ -2966,4 +2977,93 @@ input[type='checkbox'] {
 
 .drawing-banner__cancel:hover {
   background: rgb(255 255 255 / 30%);
+}
+
+/* Widget « Consignations » : consignations en cours et à venir à la date de la timeline. */
+.consignations__compte {
+  padding: 0 7px;
+  border-radius: 999px;
+  background: #e53935;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.consignations__groupe {
+  margin: 8px 0 4px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.consignations__groupe:first-child {
+  margin-top: 0;
+}
+
+.consignations__liste {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.consignations__item {
+  display: flex;
+  align-items: stretch;
+  border: 1px solid var(--border);
+  border-left: 3px solid #e53935;
+  border-radius: 7px;
+  background: var(--panel);
+}
+
+.consignations__item--avenir {
+  border-left-color: rgb(229 57 53 / 45%);
+}
+
+.consignations__aller {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.consignations__aller span,
+.consignations__aller em {
+  color: var(--muted);
+}
+
+.consignations__aller:hover strong {
+  text-decoration: underline;
+}
+
+.consignations__supprimer {
+  padding: 0 10px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 18px;
+  cursor: pointer;
+}
+
+.consignations__supprimer:hover {
+  color: #ff8a80;
+}
+
+.consignations__erreur {
+  margin: 0;
+  color: #ff8a80;
+  font-size: 12px;
 }

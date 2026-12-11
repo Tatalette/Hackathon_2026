@@ -46,6 +46,8 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   if (!response.ok) {
     throw await toApiError(response);
   }
+  // 204 (suppression) : pas de corps à lire.
+  if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
 }
 

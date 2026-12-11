@@ -1,6 +1,7 @@
 import { ApiError } from '../../errors';
 import type { LigneState, NetworkState, SourceSerie } from '../../../types/api';
 import { statutsPostes as statutsAlimentation } from '../../../utils/alimentation';
+import { episodesSaisisMock, lignesConsigneesMock } from './consignations';
 import { MOCK_REFERENCE, type MockSerie } from './reference';
 
 const ISO_HOUR = /^\d{4}-\d{2}-\d{2}T\d{2}:00:00$/;
@@ -21,7 +22,12 @@ export function buildMockState(datetime: string | null): NetworkState {
   const source = serieFor(datetime);
   const serie: MockSerie = MOCK_REFERENCE[source];
 
+  const saisies = lignesConsigneesMock(datetime);
   const lignes: LigneState[] = MOCK_REFERENCE.lignes.map((id) => {
+    // Une consignation saisie prime sur la série (comme côté backend).
+    if (saisies.has(id)) {
+      return { id, etat: 'consigne', origine: 'manuel', transit_mw: null, contraintes: [] };
+    }
     // Comparaison de chaînes : valable car toutes les dates ont le même format ISO.
     const off = (serie.indisponibilites[id] ?? []).some(([d, f]) => datetime >= d && datetime <= f);
     return {
@@ -72,15 +78,16 @@ export function mockTimelineRange() {
  * événements planifiés (`jours`, consignations) ; l'historique n'a que des indisponibilités.
  */
 export function mockJoursConsignes(): { jours: string[]; indisponibles: string[] } {
-  const jours = joursDe(MOCK_REFERENCE.prev);
-  const indisponibles = [...joursDe(MOCK_REFERENCE.histo)].filter((j) => !jours.has(j));
+  const jours = joursDe(MOCK_REFERENCE.prev.indisponibilites);
+  for (const j of joursDe(episodesSaisisMock())) jours.add(j);
+  const indisponibles = [...joursDe(MOCK_REFERENCE.histo.indisponibilites)].filter((j) => !jours.has(j));
   return { jours: [...jours].sort(), indisponibles: indisponibles.sort() };
 }
 
-/** Jours touchés par au moins un épisode hors service d'une série. */
-function joursDe(serie: MockSerie): Set<string> {
+/** Jours touchés par au moins un épisode hors service (ligne → épisodes). */
+function joursDe(indisponibilites: MockSerie['indisponibilites']): Set<string> {
   const jours = new Set<string>();
-  for (const episodes of Object.values(serie.indisponibilites)) {
+  for (const episodes of Object.values(indisponibilites)) {
     for (const [debut, fin] of episodes) {
       const dernier = fin.slice(0, 10);
       for (let t = Date.parse(`${debut.slice(0, 10)}T00:00:00Z`); ; t += 86_400_000) {

@@ -2,9 +2,21 @@
  * Hooks TanStack Query. Les données de référence (config, topologie) ne changent pas pendant
  * une session : elles sont mises en cache sans expiration.
  */
-import { keepPreviousData, queryOptions, useQuery } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  queryOptions,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { useCallback } from 'react';
-import type { FenetreMeteo, IsoDateTime, SourceMeteo, UiConfig } from '../types/api';
+import type {
+  ConsignationIn,
+  FenetreMeteo,
+  IsoDateTime,
+  SourceMeteo,
+  UiConfig,
+} from '../types/api';
 import { type Daltonisme, adapterConfig } from '../utils/daltonisme';
 import { VARIABLES_METEO } from '../meteo/grille';
 import { api } from './endpoints';
@@ -67,6 +79,45 @@ export function useJoursConsignes() {
     queryFn: ({ signal }) => api.getJoursConsignes(signal),
     staleTime: Infinity,
     select: (d) => ({ consignes: new Set(d.jours), indisponibles: new Set(d.indisponibles ?? []) }),
+  });
+}
+
+/** Consignations de lignes saisies par l'utilisateur. */
+export function useConsignations() {
+  return useQuery({
+    queryKey: ['consignations'],
+    queryFn: ({ signal }) => api.getConsignations(signal),
+    staleTime: Infinity,
+  });
+}
+
+/**
+ * Création / suppression d'une consignation. L'état réseau (gardé indéfiniment en cache) et les
+ * jours colorés de la timeline en dépendent : on les invalide pour les recharger.
+ */
+function useInvaliderConsignations() {
+  const client = useQueryClient();
+  return () =>
+    Promise.all([
+      client.invalidateQueries({ queryKey: ['consignations'] }),
+      client.invalidateQueries({ queryKey: ['network', 'state'] }),
+      client.invalidateQueries({ queryKey: ['timeline', 'consignations'] }),
+    ]);
+}
+
+export function useCreerConsignation() {
+  const invalider = useInvaliderConsignations();
+  return useMutation({
+    mutationFn: (body: ConsignationIn) => api.creerConsignation(body),
+    onSuccess: invalider,
+  });
+}
+
+export function useSupprimerConsignation() {
+  const invalider = useInvaliderConsignations();
+  return useMutation({
+    mutationFn: (id: number) => api.supprimerConsignation(id),
+    onSuccess: invalider,
   });
 }
 
