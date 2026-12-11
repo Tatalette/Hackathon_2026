@@ -2,8 +2,13 @@
  * Mock local du backend, activé par `VITE_USE_MOCK=true`.
  * Répond avec les mêmes formes que l'API réelle pour permettre d'avancer sans serveur.
  */
-import type { LigneCoutIn } from '../../types/api';
+import type { ConsignationIn, LigneCoutIn } from '../../types/api';
 import { ApiError } from '../errors';
+import {
+  ajouterConsignationMock,
+  listerConsignationsMock,
+  supprimerConsignationMock,
+} from './data/consignations';
 import { coutLignesMock } from './data/cout';
 import { buildMockMeteoGrille } from './data/meteo';
 import { buildMockNetwork } from './data/network';
@@ -44,7 +49,16 @@ const routes: Record<string, Handler> = {
   },
   'POST /simulation/cout-lignes': (body) =>
     coutLignesMock((body as { lignes: LigneCoutIn[] }).lignes),
+  'GET /consignations': () => listerConsignationsMock(),
+  'POST /consignations': (body) => ajouterConsignationMock(body as ConsignationIn),
 };
+
+/** Routes à paramètre de chemin : `DELETE /consignations/{id}`. */
+function routeParametree(method: string, pathname: string): Handler | undefined {
+  const m = /^\/consignations\/(\d+)$/.exec(pathname);
+  if (method === 'DELETE' && m) return () => supprimerConsignationMock(Number(m[1]));
+  return undefined;
+}
 
 export async function handleMockRequest<T>(
   method: string,
@@ -55,7 +69,7 @@ export async function handleMockRequest<T>(
   const route = `${method} ${pathname}`;
   const latency = FAST_ROUTES.has(route) ? FAST_LATENCY_MS : MOCK_LATENCY_MS;
   await new Promise((resolve) => setTimeout(resolve, latency));
-  const handler = routes[route];
+  const handler = routes[route] ?? routeParametree(method, pathname);
   if (!handler) {
     throw new ApiError(404, 'MOCK_ROUTE_ABSENTE', `Route non simulée par le mock : ${route}`);
   }

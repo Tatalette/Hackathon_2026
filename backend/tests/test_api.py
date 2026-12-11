@@ -89,3 +89,27 @@ def test_jours_consignes(client):
     assert "2027-01-06" in jours  # chantier S-C de la base jouet
     assert jours == sorted(set(jours)) and indisponibles == sorted(set(indisponibles))
     assert not set(jours) & set(indisponibles)  # un jour consigné n'est pas compté deux fois
+
+
+def test_consignations_saisies(client):
+    date = "2027-01-02T12:00:00"
+    etat = {lg["id"]: lg["etat"] for lg in client.get("/network/state", params={"datetime": date}).json()["lignes"]}
+    assert etat["A-B"] == "disponible"
+    cree = client.post("/consignations", json={"ligne_id": "A-B", "debut": "2027-01-02T08:30:00",
+                                               "fin": "2027-01-02T17:00:00", "motif": "Élagage"})
+    assert cree.status_code == 201
+    c = cree.json()
+    assert c["debut"] == "2027-01-02T08:00:00" and c["motif"] == "Élagage"  # arrondi à l'heure
+    assert [x["id"] for x in client.get("/consignations").json()] == [c["id"]]
+    lignes = client.get("/network/state", params={"datetime": date}).json()["lignes"]
+    a_b = next(lg for lg in lignes if lg["id"] == "A-B")
+    assert (a_b["etat"], a_b["origine"]) == ("consigne", "manuel")
+    assert "2027-01-02" in client.get("/timeline/consignations").json()["jours"]
+    # erreurs : ligne inconnue, période inversée, suppression d'un numéro absent
+    assert client.post("/consignations", json={"ligne_id": "X-Y", "debut": date, "fin": date}).status_code == 404
+    assert client.post("/consignations", json={"ligne_id": "A-B", "debut": "2027-01-03T00:00:00",
+                                               "fin": "2027-01-02T00:00:00"}).status_code == 422
+    assert client.delete(f"/consignations/{c['id']}").status_code == 204
+    assert client.delete(f"/consignations/{c['id']}").status_code == 404
+    etat = {lg["id"]: lg["etat"] for lg in client.get("/network/state", params={"datetime": date}).json()["lignes"]}
+    assert etat["A-B"] == "disponible"

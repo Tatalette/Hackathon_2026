@@ -23,6 +23,12 @@ class Repository:
 
     def __init__(self, connexion: sqlite3.Connection | Callable[[], sqlite3.Connection]):
         self._connexion = connexion
+        # Consignations saisies dans l'interface (base de simulation, seule base écrite par l'API).
+        self.saisies: Any = None
+
+    def brancher_saisies(self, depot: Any) -> None:
+        """``depot`` fournit ``consignations_a(t)`` et ``periodes_consignations()``."""
+        self.saisies = depot
 
     @cached_property
     def cx(self) -> sqlite3.Connection:
@@ -76,16 +82,19 @@ class Repository:
             rows = self._lignes("SELECT element_type, element_id FROM consignation_manuelle "
                                 "WHERE debut <= ? AND ? <= fin", (t, t))
         except sqlite3.OperationalError:  # base créée avant la migration 002
-            return []
-        return [Element(TypeElement(r["element_type"]), r["element_id"]) for r in rows]
+            rows = []
+        saisies = self.saisies.consignations_a(t) if self.saisies else []
+        return [*(Element(TypeElement(r["element_type"]), r["element_id"]) for r in rows),
+                *(Element.ligne(lg) for lg in saisies)]
 
     def periodes_consignations_manuelles(self) -> list[tuple[str, str]]:
         """(début, fin) de toutes les consignations saisies à la main."""
         try:
             rows = self._lignes("SELECT debut, fin FROM consignation_manuelle")
         except sqlite3.OperationalError:  # base créée avant la migration 002
-            return []
-        return [(r["debut"], r["fin"]) for r in rows]
+            rows = []
+        saisies = self.saisies.periodes_consignations() if self.saisies else []
+        return [*((r["debut"], r["fin"]) for r in rows), *saisies]
 
     def transits_a(self, date: datetime) -> dict[str, float]:
         rows = self._lignes("SELECT ligne_id, mw FROM transit_tous WHERE ts = ?", (date.strftime(FMT),))

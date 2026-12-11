@@ -129,6 +129,31 @@ class SimulationRepository:
             self.cx.execute("DELETE FROM sim_ligne")
             self.cx.execute("DELETE FROM sim_poste")
             self.cx.execute("DELETE FROM sim_reseau_maj")
+
+    # --- Consignations saisies dans l'interface ---------------------------------------------
+    def lister_consignations(self) -> list[dict[str, Any]]:
+        return self._lignes("SELECT id, ligne_id, debut, fin, motif, cree_le FROM consignation_saisie "
+                            "ORDER BY debut, id")
+
+    def ajouter_consignation(self, ligne_id: str, debut: str, fin: str, motif: str) -> dict[str, Any]:
+        with self._verrou, self.cx:
+            cur = self.cx.execute("INSERT INTO consignation_saisie(ligne_id, debut, fin, motif) VALUES (?, ?, ?, ?)",
+                                  (ligne_id, debut, fin, motif))
+        return self._lignes("SELECT id, ligne_id, debut, fin, motif, cree_le FROM consignation_saisie WHERE id = ?",
+                            (cur.lastrowid,))[0]
+
+    def supprimer_consignation(self, ident: int) -> bool:
+        with self._verrou, self.cx:
+            return self.cx.execute("DELETE FROM consignation_saisie WHERE id = ?", (ident,)).rowcount > 0
+
+    def consignations_a(self, t: str) -> list[str]:
+        """Lignes consignées à l'instant ``t`` (ISO, bornes incluses)."""
+        return [r["ligne_id"] for r in self._lignes(
+            "SELECT ligne_id FROM consignation_saisie WHERE debut <= ? AND ? <= fin", (t, t))]
+
+    def periodes_consignations(self) -> list[tuple[str, str]]:
+        return [(r["debut"], r["fin"]) for r in self._lignes("SELECT debut, fin FROM consignation_saisie")]
+
     # --- Instantanés (snapshots) ---------------------------------------------------------
     def enregistrer_instantane(self, date_heure: str, consignations_json: str, etat_json: str,
                                label: str = "", auteur: str = "") -> int:

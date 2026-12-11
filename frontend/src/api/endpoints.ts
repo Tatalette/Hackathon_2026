@@ -3,6 +3,8 @@
  */
 import type {
   ComparaisonExport,
+  ConsignationIn,
+  ConsignationSaisie,
   CoutLignesReponse,
   FenetreMeteo,
   GroupeElectrogene,
@@ -76,6 +78,12 @@ export const api = {
     apiRequest<Record<string, unknown>>('/hta/lignes', { method: 'POST', body }),
   supprimerLigneHta: (id: string) =>
     apiRequest<{ status: string }>(`/hta/lignes/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  getConsignations: (signal?: AbortSignal) =>
+    apiRequest<ConsignationSaisie[]>('/consignations', { signal }),
+  creerConsignation: (body: ConsignationIn) =>
+    apiRequest<ConsignationSaisie>('/consignations', { method: 'POST', body }),
+  supprimerConsignation: (id: number) =>
+    apiRequest<undefined>(`/consignations/${id}`, { method: 'DELETE' }),
   courantAsk: (question: string, datetime: string, consignations: { type: string; id: string }[] = [], signal?: AbortSignal) =>
     apiRequest<{
       intention: string; titre: string; reponse: string; relances: string[];

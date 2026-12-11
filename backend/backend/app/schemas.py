@@ -167,3 +167,12 @@ class ComparaisonExportIn(BaseModel):
     etats: list[EtatComparaisonIn] = Field(min_length=2, max_length=2)
     periode: Literal["jour", "semaine", "mois"] = "jour"
     format: Literal["ods", "csv"] = "ods"
+
+
+class ConsignationIn(BaseModel):
+    """Consignation d'une ligne HTB saisie dans l'interface (bornes incluses, arrondies à l'heure)."""
+
+    ligne_id: str = Field(min_length=1, max_length=80, pattern=r"^[A-Za-z0-9_\-]+$")
+    debut: datetime
+    fin: datetime
+    motif: str = Field(default="", max_length=200)

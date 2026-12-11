@@ -301,3 +301,20 @@ export interface ComparaisonExport {
   periode: PeriodeComparaison;
   format: FormatComparaison;
 }
+
+/** Consignation d'une ligne HTB saisie par l'utilisateur (`/consignations`). */
+export interface ConsignationSaisie {
+  id: number;
+  ligne_id: string;
+  debut: IsoDateTime;
+  fin: IsoDateTime;
+  motif: string;
+  cree_le: string;
+}
+
+export interface ConsignationIn {
+  ligne_id: string;
+  debut: IsoDateTime;
+  fin: IsoDateTime;
+  motif?: string;
+}
