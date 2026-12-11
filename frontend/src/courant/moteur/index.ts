@@ -6,7 +6,7 @@
  * la liste, les chiffres et l'action sur la carte sont calculés ici, à partir des données.
  */
 import { COMMUNES_CORSE } from '../../utils/placeNames';
-import { executerActionSimulation } from '../actions';
+import { ajouterPosteOptimal, executerActionSimulation } from '../actions';
 import { detecter, trouverCommune } from './detection';
 import { type ContexteCarte, type DonneesVent, construireReponse } from './reponses';
 import { type ReponseBackend, calculerFaits, demanderAuServeur, demanderAvecBase } from './serveur';
@@ -17,14 +17,19 @@ const MOTEUR = import.meta.env.VITE_COURANT_MOTEUR === 'serveur' ? 'serveur' : '
 
 const RELANCES_SIMULATION = [
   'Ajoute un poste',
+  'Ajoute un poste au meilleur coût',
   'Ajoute un groupe électrogène',
   'Réinitialise la simulation',
   'Quitte la simulation',
 ];
 
-async function repondreSimulation(action: ActionSimulation): Promise<ReponseCourant> {
+async function repondreSimulation(
+  action: ActionSimulation,
+  signal?: AbortSignal,
+): Promise<ReponseCourant> {
+  if (action.kind === 'ajouter_poste_optimal') return ajouterPosteOptimal(action.cible, signal);
   const message = await executerActionSimulation(action);
-  const titres: Record<ActionSimulation['kind'], string> = {
+  const titres: Record<typeof action.kind, string> = {
     entrer: 'Simulation',
     quitter: 'Simulation',
     ajouter_poste: 'Poste ajouté',
@@ -69,7 +74,7 @@ export async function repondre(
   const detection = detecter(question);
 
   if (detection.actionSimulation) {
-    return repondreSimulation(detection.actionSimulation);
+    return repondreSimulation(detection.actionSimulation, signal);
   }
 
   if (MOTEUR === 'serveur') {

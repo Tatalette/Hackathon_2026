@@ -15,6 +15,8 @@ export type ActionSimulation =
   | { kind: 'entrer' }
   | { kind: 'quitter' }
   | { kind: 'ajouter_poste'; entre?: [string, string] }
+  /** Poste et lignes placés au meilleur coût ; `cible` : commune autour de laquelle chercher. */
+  | { kind: 'ajouter_poste_optimal'; cible?: string }
   | { kind: 'ajouter_ligne'; cible?: string }
   | { kind: 'ajouter_groupe' }
   | { kind: 'reinitialiser' };

@@ -60,6 +60,22 @@ describe('détection', () => {
     expect(detecter(question).intention).toBe(intention);
   });
 
+  it.each([
+    ['Ajoute un poste à l’endroit optimal en fonction du coût', undefined],
+    ['Ajoute-moi un poste au meilleur coût', undefined],
+    ['Quel est le meilleur endroit pour un nouveau poste ?', undefined],
+    ['Place un poste au meilleur prix près de Calvi', 'Calvi'],
+  ])('« %s » → poste au meilleur coût', (question, cible) => {
+    expect(detecter(question).actionSimulation).toEqual({ kind: 'ajouter_poste_optimal', cible });
+  });
+
+  it('un ajout simple, ou entre deux communes, reste inchangé', () => {
+    expect(detecter('Ajoute un poste').actionSimulation).toEqual({ kind: 'ajouter_poste' });
+    expect(detecter('Ajoute un poste entre Calvi et Corte').actionSimulation).toMatchObject({
+      entre: ['Calvi', 'Corte'],
+    });
+  });
+
   it('reconnaît une commune, même sans article', () => {
     expect(trouverCommune('les lignes près de Calvi')?.name).toBe('Calvi');
     expect(trouverCommune('vent à ile rousse')?.name).toBe("L'Île-Rousse");

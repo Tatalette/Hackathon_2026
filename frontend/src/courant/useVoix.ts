@@ -75,11 +75,9 @@ export function useVoix(onResultat: (texte: string) => void): EtatVoix {
       let interim = '';
       for (let i = 0; i < e.results.length; i++) {
         const r = e.results[i];
-        if (r.isFinal) {
-          final += r[0].transcript;
-        } else {
-          interim += r[0].transcript;
-        }
+        const texte = r?.[0]?.transcript ?? '';
+        if (r?.isFinal) final += texte;
+        else interim += texte;
       }
       if (final) {
         setInterimaire('');

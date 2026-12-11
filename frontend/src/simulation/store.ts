@@ -75,6 +75,8 @@ interface SimulationState {
   abandonnerGeste: () => void;
 
   ajouterPoste: (poste: Omit<SimPoste, 'id'>) => string;
+  /** Ajoute un poste et ses lignes en une seule étape d'historique ; renvoie son identifiant. */
+  ajouterPosteRelie: (poste: Omit<SimPoste, 'id'>, voisins: string[]) => string;
   /** Nom proposé pour le prochain poste créé. */
   nomParDefaut: () => string;
   modifierPoste: (id: string, patch: Partial<Omit<SimPoste, 'id'>>) => void;
@@ -199,6 +201,26 @@ export const useSimulationStore = create<SimulationState>()((set, get) => {
       modifier((r) => ({
         ...r,
         postes: [...r.postes, { ...poste, id, name: poste.name.trim() || id }],
+      }));
+      return id;
+    },
+    ajouterPosteRelie: (poste, voisins) => {
+      const reseau = get().reseau;
+      if (!reseau) return '';
+      const id = nouvelIdPoste(reseau);
+      modifier((r) => ({
+        ...r,
+        postes: [...r.postes, { ...poste, id, name: poste.name.trim() || id }],
+        lignes: [
+          ...r.lignes,
+          ...voisins.map((v) => ({
+            id: `${id}-${v}`,
+            posteA: id,
+            posteB: v,
+            horsService: null,
+            origine: null,
+          })),
+        ],
       }));
       return id;
     },

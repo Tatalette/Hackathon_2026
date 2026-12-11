@@ -12,15 +12,17 @@ import {
   fromNetwork,
   groupeParDefaut,
   groupesAGenerer,
-  posteLePlusProche,
 } from '../simulation/model';
 import { chargerReseauSimule, reinitialiserSimulation } from '../simulation/persistance';
 import { useSimulationStore } from '../simulation/store';
 import { useUiStore } from '../store/uiStore';
-import { nameStationFeatures } from '../utils/placeNames';
+import { COMMUNES_CORSE, nameStationFeatures } from '../utils/placeNames';
 import { splitNetwork } from '../utils/network';
-import { COMMUNES_CORSE } from '../utils/placeNames';
-import type { ActionSimulation } from './moteur/spec';
+import { boundsOf } from '../utils/geo';
+import { chargerTerre } from '../map/terre';
+import { formatEuros, lignesPourCout } from '../simulation/coutLignes';
+import { RAYON_COMMUNE_KM, chercherEmplacement, distanceKm } from '../simulation/posteOptimal';
+import type { ActionSimulation, ReponseCourant } from './moteur/spec';
 import type { NetworkGeoJson, NetworkState } from '../types/api';
 
 const CENTRE_CORSE: [number, number] = [9.1, 42.15];
@@ -157,6 +159,104 @@ async function ajouterPoste(entre?: [string, string]): Promise<string> {
   return `Poste « ${nom} » ajouté au centre de la carte. Déplacez-le où vous voulez avec la souris ou la touche M.`;
 }
 
+const enumerer = (noms: string[]): string =>
+  noms.length < 2 ? (noms[0] ?? '') : `${noms.slice(0, -1).join(', ')} et ${noms.at(-1)}`;
+
+/**
+ * Place un poste là où il protège des postes fragiles pour le moins cher, et le relie au réseau.
+ * Les montants viennent des hypothèses du backend. Ctrl+Z annule le tout en une fois.
+ */
+export async function ajouterPosteOptimal(
+  cible?: string,
+  signal?: AbortSignal,
+): Promise<ReponseCourant> {
+  const repondre = (titre: string, reponse: string, suite: Partial<ReponseCourant> = {}) => ({
+    intention: 'simulation' as const,
+    titre,
+    reponse,
+    relances: ['Ajoute un poste au meilleur coût', 'Quitte la simulation'],
+    carte: null,
+    ...suite,
+  });
+  const ECHEC = 'Aucun poste ajouté';
+  await entrerSimulation();
+  const { reseau } = useSimulationStore.getState();
+  if (!reseau) return repondre(ECHEC, 'Le réseau n’a pas pu être chargé.');
+  const [{ hypotheses }, terre] = await Promise.all([
+    api.coutLignes([], signal),
+    chargerTerre(),
+  ]);
+  if (signal?.aborted) throw new DOMException('Arrêté', 'AbortError');
+
+  const commune = COMMUNES_CORSE.find((c) => c.name === cible) ?? null;
+  const e = chercherEmplacement(reseau, hypotheses, terre.estTerre, commune);
+  if (!e) {
+    return repondre(
+      ECHEC,
+      commune
+        ? `Dans un rayon de ${RAYON_COMMUNE_KM} km autour de ${commune.name}, aucun nouveau poste ne rendrait le réseau plus sûr.`
+        : 'Aucun nouveau poste ne rendrait le réseau plus sûr : la dépense serait inutile.',
+    );
+  }
+
+  const store = useSimulationStore.getState();
+  const nom = store.nomParDefaut();
+  const id = store.ajouterPosteRelie(
+    { name: nom, lon: e.lon, lat: e.lat, is_source: false },
+    e.voisins,
+  );
+  store.notifier(`Poste « ${nom} » ajouté au meilleur coût`);
+
+  const apres = useSimulationStore.getState().reseau ?? reseau;
+  const nomDe = (p: string) => apres.postes.find((x) => x.id === p)?.name ?? p;
+  // Coûts affichés : ceux du backend, les mêmes que dans l'infobulle de chaque ligne.
+  const nouvelles = new Set(e.voisins.map((v) => `${id}-${v}`));
+  const couts = await api
+    .coutLignes(
+      lignesPourCout(apres).filter((l) => nouvelles.has(l.id)),
+      signal,
+    )
+    .then((r) => r.lignes)
+    .catch(() => []);
+  const total = couts.length
+    ? couts.reduce((somme, c) => somme + c.cout_aerien_eur, 0)
+    : e.coutEur;
+  const [proche] = [...COMMUNES_CORSE].sort((a, b) => distanceKm(a, e) - distanceKm(b, e));
+  const n = e.securises.length;
+  const d = e.ligneDirecte;
+  return repondre(
+    'Poste au meilleur coût',
+    `« ${nom} » est placé près de ${proche?.name ?? 'la zone'}, relié à ${enumerer(e.voisins.map(nomDe))}, pour ${formatEuros(total)}. ` +
+      `${enumerer(e.securises.map(nomDe))} ${n > 1 ? 'résistent' : 'résiste'} maintenant à la perte d’une ligne.` +
+      (d
+        ? ` Moins cher encore, sans nouveau poste : une ligne ${nomDe(d.posteA)} – ${nomDe(d.posteB)} (${formatEuros(d.coutEur)}).`
+        : ''),
+    {
+      liste: {
+        titre: 'Lignes créées',
+        elements: e.voisins.map((v) => {
+          const cout = couts.find((c) => c.id === `${id}-${v}`);
+          return {
+            id: `${id}-${v}`,
+            libelle: `${nom} – ${nomDe(v)}`,
+            valeur: cout ? formatEuros(cout.cout_aerien_eur) : '',
+          };
+        }),
+      },
+      source: 'Coût estimé des lignes aériennes, hors bâtiment du poste. Ctrl+Z pour annuler.',
+      carte: {
+        couleurs: 'etat',
+        surbrillance: [...nouvelles],
+        cadrage: boundsOf([
+          [e.lon, e.lat],
+          ...apres.postes.filter((p) => e.voisins.includes(p.id)).map((p) => [p.lon, p.lat]),
+        ]),
+        filtre: null,
+      },
+    },
+  );
+}
+
 async function ajouterGroupe(): Promise<string> {
   const sim = useSimulationStore.getState();
   if (!sim.active) {
@@ -240,6 +340,7 @@ export async function executerActionSimulation(action: ActionSimulation): Promis
     case 'entrer': return entrerSimulation();
     case 'quitter': return quitterSimulation();
     case 'ajouter_poste': return ajouterPoste(action.entre);
+    case 'ajouter_poste_optimal': return (await ajouterPosteOptimal(action.cible)).reponse;
     case 'ajouter_groupe': return ajouterGroupe();
     case 'ajouter_ligne': return ajouterLigne(action.cible);
     case 'reinitialiser': return reinitialiser();
