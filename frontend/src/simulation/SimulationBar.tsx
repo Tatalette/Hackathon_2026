@@ -2,7 +2,7 @@
  * Bandeau du mode simulation, en haut de la carte : consigne de l'outil en cours (ou résultat
  * d'une action) et boutons Réinitialiser / Quitter ; les autres actions sont dans l'en-tête. Il se replie en pastille « Simulation » quelques
  * secondes après l'entrée (ou après que la souris l'a quitté) et se déplie au survol ; il reste
- * déplié tant qu'un outil (déplacer, relier) attend un clic.
+ * déplié tant qu'un outil (placer, déplacer, relier) attend un clic.
  */
 import { useEffect, useRef, useState } from 'react';
 import { useSimulationStore } from './store';
@@ -55,11 +55,12 @@ export function SimulationBar({ onReinitialiser, onQuitter }: SimulationBarProps
   const outilActif = outil.kind !== 'aucun';
   const ouvert = deplie || outilActif || message !== null;
   const consigne =
-    outil.kind === 'deplacer' || outil.kind === 'deplacerGroupe'
-      ? `Cliquez pour poser le ${outil.kind === 'deplacer' ? 'poste' : 'groupe'} · Échap pour annuler`
+    message ??
+    (outil.kind === 'aucun'
+      ? 'Clic droit pour modifier le réseau'
       : outil.kind === 'relier'
-        ? 'Cliquez sur le poste à relier (ou survolez-le et appuyez sur L) · Échap pour annuler'
-        : (message ?? 'Clic droit pour modifier le réseau');
+        ? `Cliquez sur le poste ${outil.depuis === null ? 'de départ' : 'à relier'} · Échap pour annuler`
+        : `Cliquez pour poser le ${outil.kind === 'deplacer' || outil.kind === 'placerPoste' ? 'poste' : 'groupe'} · Échap pour annuler`);
   return (
     <div
       ref={ref}

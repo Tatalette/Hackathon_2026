@@ -31,6 +31,7 @@ import { TERRE_CONTOUR, type Terre, chargerTerre } from './terre';
 import { CAMERA_3D, MAX_PITCH } from './terrain/terrain3d';
 import { eviterEnvoisDemInutiles } from './basemaps/demUploads';
 import { type DayNight, FULL_DAY, applyDayNight } from './dayNight';
+import type { CreerApercu, PointCarte } from '../simulation/apercu';
 import { enregistrerCarte } from './capture';
 
 interface MapViewProps {
@@ -66,6 +67,8 @@ interface MapViewProps {
   grille?: boolean;
   /** Carte modifiable (mode simulation) : curseur flèche, main sur les postes déplaçables. */
   editable?: boolean;
+  /** Aperçu sous la souris (outils de simulation), redessiné à chaque mouvement hors React. */
+  creerApercu?: CreerApercu | null;
   /** Position de la souris sur la carte, `null` quand elle la quitte. */
   onPointerMove?: (lngLat: [number, number] | null) => void;
   /** Appui du bouton gauche sur un poste (simulation) : il est sélectionné, même s'il glisse. */
@@ -159,6 +162,7 @@ export function MapView({
   onPosteDrag,
   editable = false,
   grille = false,
+  creerApercu = null,
   onPointerMove,
   onSurvolPoste,
   onPosteAppui,
@@ -174,6 +178,10 @@ export function MapView({
   // Étiquettes gardées pour la vue actuelle (les autres chevauchent une plus importante).
   const etiquettesRef = useRef<{ visibles: EtiquettesVisibles; empreinte: string } | null>(null);
 
+  // Aperçu de l'outil de simulation et position de la souris sur la carte.
+  const apercuRef = useRef(creerApercu);
+  const sourisRef = useRef<PointCarte | null>(null);
+
   /** Couches à dessiner : heure de l'apparition en toile, puis tri des étiquettes. */
   // Quadrillage du mode simulation, recréé seulement quand le pas ou la zone couverte change.
   // La grille évite la terre : contour simplifié d'abord, masque du terrain dès qu'il est chargé.
@@ -187,8 +195,9 @@ export function MapView({
       aLHeure(layersRef.current, heureRef.current),
       etiquettesRef.current?.visibles ?? null,
     );
+    const apercu = apercuRef.current?.(sourisRef.current) ?? [];
     const g = grilleRef.current;
-    return g.active && g.grille ? [g.grille.layer, ...couches] : couches;
+    return [...(g.active && g.grille ? [g.grille.layer] : []), ...couches, ...apercu];
   };
   /** Met la grille à jour pour la vue actuelle ; vrai si elle a changé. */
   const majGrille = (): boolean => {
@@ -419,11 +428,28 @@ export function MapView({
       pointerRef.current.onPosteDrag?.(glisse, [e.lngLat.lng, e.lngLat.lat], !dejaDeplace);
       dejaDeplace = true;
     });
-    map.on('mousemove', (e) => pointerRef.current.onPointerMove?.([e.lngLat.lng, e.lngLat.lat]));
-    map.getCanvas().addEventListener('mouseleave', () => pointerRef.current.onPointerMove?.(null));
+    // L'aperçu de l'outil suit la souris, au plus une fois par image.
+    let imageApercu = 0;
+    const suivreSouris = (point: PointCarte | null) => {
+      sourisRef.current = point;
+      if (!apercuRef.current || imageApercu) return;
+      imageApercu = requestAnimationFrame(() => {
+        imageApercu = 0;
+        overlay.setProps({ layers: trierRef.current.composer() });
+      });
+    };
+    map.on('mousemove', (e) => {
+      suivreSouris([e.lngLat.lng, e.lngLat.lat, map.queryTerrainElevation(e.lngLat) ?? 0]);
+      pointerRef.current.onPointerMove?.([e.lngLat.lng, e.lngLat.lat]);
+    });
+    map.getCanvas().addEventListener('mouseleave', () => {
+      suivreSouris(null);
+      pointerRef.current.onPointerMove?.(null);
+    });
 
     return () => {
       cancelAnimationFrame(image);
+      cancelAnimationFrame(imageApercu);
       overlayRef.current = null;
       mapRef.current = null;
       enregistrerCarte(null);
@@ -488,6 +514,12 @@ export function MapView({
       annule = true;
     };
   }, [grille]);
+
+  // Outil de simulation pris ou reposé : l'aperçu apparaît tout de suite sous la souris.
+  useEffect(() => {
+    apercuRef.current = creerApercu;
+    overlayRef.current?.setProps({ layers: trierRef.current.composer() });
+  }, [creerApercu]);
 
   // Exagération du relief.
   useEffect(() => {

@@ -20,8 +20,11 @@ export type SimOutil =
   | { kind: 'deplacer'; id: string; depuis: [number, number] }
   /** Le groupe électrogène suit la souris jusqu'au clic ; Échap le remet en place. */
   | { kind: 'deplacerGroupe'; id: string }
-  /** Clic sur un autre poste pour créer la ligne ; Échap annule. */
-  | { kind: 'relier'; depuis: string };
+  /** Le nouveau poste ou groupe suit la souris ; il n'est créé qu'au clic. Échap annule. */
+  | { kind: 'placerPoste' }
+  | { kind: 'placerGroupe' }
+  /** Clic sur le poste de départ (`depuis` nul), puis sur celui d'arrivée ; Échap annule. */
+  | { kind: 'relier'; depuis: string | null };
 
 export type SimCible =
   /** `groupe` : le formulaire s'ouvre sur un groupe électrogène plutôt que sur un poste. */
@@ -47,8 +50,6 @@ interface SimulationState {
   futur: SimNetwork[];
   outil: SimOutil;
   menu: SimMenu | null;
-  /** Position de la souris sur la carte (aperçu de la ligne en cours de tracé). */
-  curseur: [number, number] | null;
   /** Message bref affiché dans le bandeau (résultat d'une action). */
   notification: string | null;
   /** Poste ou groupe sélectionné d'un clic (la ligne sélectionnée est dans `uiStore`). */
@@ -62,7 +63,6 @@ interface SimulationState {
   setOutil: (outil: SimOutil) => void;
   ouvrirMenu: (menu: SimMenu) => void;
   fermerMenu: () => void;
-  setCurseur: (lngLat: [number, number] | null) => void;
 
   annuler: () => void;
   retablir: () => void;
@@ -133,7 +133,6 @@ export const useSimulationStore = create<SimulationState>()((set, get) => {
     futur: [],
     outil: AUCUN,
     menu: null,
-    curseur: null,
     notification: null,
     notifier: (notification) => set({ notification }),
     selection: null,
@@ -146,7 +145,6 @@ export const useSimulationStore = create<SimulationState>()((set, get) => {
         active: false,
         outil: AUCUN,
         menu: null,
-        curseur: null,
         notification: null,
         selection: null,
       }),
@@ -162,7 +160,6 @@ export const useSimulationStore = create<SimulationState>()((set, get) => {
     setOutil: (outil) => set({ outil, menu: null }),
     ouvrirMenu: (menu) => set({ menu }),
     fermerMenu: () => set({ menu: null }),
-    setCurseur: (curseur) => set({ curseur }),
 
     annuler: () =>
       set((s) => {

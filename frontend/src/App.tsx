@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import type { PickingInfo } from '@deck.gl/core';
-import { LineLayer, ScatterplotLayer } from '@deck.gl/layers';
+import { ScatterplotLayer } from '@deck.gl/layers';
 import { api } from './api/endpoints';
 import { errorMessage } from './api/errors';
 import {
@@ -47,6 +47,7 @@ import {
   simulatedState,
   toNetwork,
 } from './simulation/model';
+import { apercuOutil } from './simulation/apercu';
 import { useCoutLignes } from './simulation/coutLignes';
 import { SimulationBar } from './simulation/SimulationBar';
 import { simulationCsv } from './simulation/exportCsv';
@@ -57,7 +58,12 @@ import {
   reinitialiserSimulation,
   useEnregistrementSimulation,
 } from './simulation/persistance';
-import { type SimCible, type SimSelection, useSimulationStore } from './simulation/store';
+import {
+  type SimCible,
+  type SimOutil,
+  type SimSelection,
+  useSimulationStore,
+} from './simulation/store';
 import { ALWAYS_ON_TOP } from './map/terrain/terrain3d';
 import type { LigneFeature } from './types/api';
 import { splitNetwork } from './utils/network';
@@ -323,12 +329,31 @@ export function App() {
       // L'état d'avant le déplacement a été mémorisé au choix de l'outil.
       if (sim.outil.kind === 'deplacer') sim.deplacerPoste(sim.outil.id, lngLat, false);
       else if (sim.outil.kind === 'deplacerGroupe') sim.deplacerGroupe(sim.outil.id, lngLat, false);
-      else if (sim.outil.kind === 'relier' && poste) sim.ajouterLigne(sim.outil.depuis, poste);
-      else return;
+      else if (sim.outil.kind === 'placerPoste') {
+        const nom = sim.nomParDefaut();
+        sim.ajouterPoste({ name: nom, lon: lngLat[0], lat: lngLat[1], is_source: false });
+        sim.notifier(`Poste « ${nom} » placé`);
+      } else if (sim.outil.kind === 'placerGroupe') {
+        if (!sim.reseau) return;
+        const proche = posteLePlusProche(sim.reseau, lngLat);
+        sim.ajouterGroupe(groupeParDefaut(sim.nomGroupeParDefaut(), proche, lngLat));
+        sim.notifier(`Groupe électrogène placé, rattaché à ${stationLabel(proche, names)}`);
+      } else {
+        // Relier : premier clic sur le poste de départ, second sur le poste d'arrivée.
+        const { depuis } = sim.outil;
+        if (!poste || poste === depuis) return;
+        if (depuis === null) {
+          sim.setOutil({ kind: 'relier', depuis: poste });
+          return;
+        }
+        if (!sim.ajouterLigne(depuis, poste)) {
+          sim.notifier('Ces deux postes sont déjà reliés');
+          return;
+        }
+      }
       sim.setOutil({ kind: 'aucun' });
-      sim.setCurseur(null);
     },
-    [],
+    [names],
   );
   // Glisser-déposer d'un poste au clic gauche maintenu : une seule étape d'historique.
   const onPosteDrag = useCallback((id: string, lngLat: [number, number], debut: boolean) => {
@@ -336,10 +361,9 @@ export function App() {
     if (debut) sim.memoriser();
     sim.deplacerPoste(id, lngLat, false);
   }, []);
-  // Souris : le poste déplacé la suit, la ligne en cours de tracé aussi.
+  // Souris : le poste ou le groupe déplacé la suit (aperçus des autres outils : voir MapView).
   const outil = useSimulationStore((s) => s.outil);
-  // Dernière position de la souris sur la carte (raccourci G : groupe posé sous la souris) et
-  // poste survolé (raccourci L : relier).
+  // Dernière position de la souris sur la carte et poste survolé (raccourci M : déplacer).
   const sourisRef = useRef<[number, number] | null>(null);
   const posteSurvoleRef = useRef<string | null>(null);
   const onSurvolPoste = useCallback((id: string | null) => {
@@ -351,21 +375,7 @@ export function App() {
     if (sim.outil.kind === 'deplacer' && lngLat) sim.deplacerPoste(sim.outil.id, lngLat, false);
     else if (sim.outil.kind === 'deplacerGroupe' && lngLat)
       sim.deplacerGroupe(sim.outil.id, lngLat, false);
-    else if (sim.outil.kind === 'relier') sim.setCurseur(lngLat);
   }, []);
-  // Raccourci G : groupe électrogène fictif sous la souris, rattaché au poste le plus proche.
-  const placerGroupe = useCallback(() => {
-    const sim = useSimulationStore.getState();
-    const lngLat = sourisRef.current;
-    if (!sim.reseau) return;
-    if (!lngLat) {
-      sim.notifier('Placez la souris sur la carte, puis appuyez sur G');
-      return;
-    }
-    const poste = posteLePlusProche(sim.reseau, lngLat);
-    sim.ajouterGroupe(groupeParDefaut(sim.nomGroupeParDefaut(), poste, lngLat));
-    sim.notifier(`Groupe électrogène placé, rattaché à ${stationLabel(poste, names)}`);
-  }, [names]);
   // Retour arrière ou Suppr : supprime le poste, le groupe ou la ligne sélectionné(e).
   const supprimerSelection = useCallback(() => {
     const sim = useSimulationStore.getState();
@@ -422,49 +432,18 @@ export function App() {
     sim.selectionner({ kind: 'poste', id });
     useUiStore.getState().selectLigne(null);
   }, []);
-  // Raccourci P : nouveau poste sous la souris (nom par défaut, modifiable au clic droit).
-  const placerPoste = useCallback(() => {
+  // Raccourcis P, G, L : prend l'outil ; le même raccourci une seconde fois le repose.
+  const choisirOutil = useCallback((choisi: SimOutil) => {
     const sim = useSimulationStore.getState();
-    const lngLat = sourisRef.current;
-    if (!sim.reseau || sim.outil.kind !== 'aucun') return;
-    if (!lngLat) {
-      sim.notifier('Placez la souris sur la carte, puis appuyez sur P');
-      return;
-    }
-    const nom = sim.nomParDefaut();
-    sim.ajouterPoste({ name: nom, lon: lngLat[0], lat: lngLat[1], is_source: false });
-    sim.notifier(`Poste « ${nom} » placé`);
-  }, []);
-  // Raccourci L : sur un poste, commence une ligne depuis ce poste ; pendant le tracé, sur un
-  // autre poste, la termine (L sur le poste de départ l'abandonne).
-  const relierAuClavier = useCallback(() => {
-    const sim = useSimulationStore.getState();
-    const poste = posteSurvoleRef.current;
-    if (sim.outil.kind === 'relier') {
-      if (!poste) {
-        sim.notifier('Placez la souris sur le poste à relier, puis appuyez sur L');
-        return;
-      }
-      if (poste !== sim.outil.depuis && !sim.ajouterLigne(sim.outil.depuis, poste)) {
-        sim.notifier('Ces deux postes sont déjà reliés');
-        return;
-      }
-      sim.setOutil({ kind: 'aucun' });
-      sim.setCurseur(null);
-      return;
-    }
-    if (sim.outil.kind !== 'aucun') return;
-    if (!poste) {
-      sim.notifier('Placez la souris sur un poste, puis appuyez sur L');
-      return;
-    }
-    sim.setOutil({ kind: 'relier', depuis: poste });
-    sim.setCurseur(sourisRef.current);
+    const { kind } = sim.outil;
+    if (!sim.reseau || kind === 'deplacer' || kind === 'deplacerGroupe') return;
+    sim.notifier(null);
+    sim.setOutil(kind === choisi.kind ? { kind: 'aucun' } : choisi);
   }, []);
   // Clavier en simulation. Échap : ferme le menu, ou abandonne le déplacement (le poste revient)
   // ou le tracé. Ctrl+Z : annuler ; Ctrl+Y ou Ctrl+Maj+Z : rétablir (hors champs de saisie).
-  // G : placer un groupe électrogène sous la souris ; Maj+G : générer les groupes de secours.
-  // L : relier le poste survolé à un autre poste ; P : placer un poste sous la souris.
+  // P, G : placer un poste ou un groupe électrogène (il suit la souris, un clic le pose) ;
+  // L : relier deux postes, d'un clic sur chacun ; Maj+G : générer les groupes de secours.
   // Retour arrière / Suppr : supprimer la sélection.
   useEffect(() => {
     if (!simActive) return;
@@ -488,16 +467,15 @@ export function App() {
         return;
       }
       if (seule && (touche === 'l' || touche === 'p' || touche === 'm')) {
-        if (touche === 'l') relierAuClavier();
+        if (touche === 'l') choisirOutil({ kind: 'relier', depuis: null });
         else if (touche === 'm') deplacerAuClavier();
-        else placerPoste();
+        else choisirOutil({ kind: 'placerPoste' });
         e.preventDefault();
         return;
       }
       if (!(e.ctrlKey || e.metaKey || e.altKey) && touche === 'g' && !e.repeat) {
-        if (sim.outil.kind !== 'aucun') return;
-        if (e.shiftKey) genererGroupes();
-        else placerGroupe();
+        if (!e.shiftKey) choisirOutil({ kind: 'placerGroupe' });
+        else if (sim.outil.kind === 'aucun') genererGroupes();
         e.preventDefault();
         return;
       }
@@ -509,39 +487,19 @@ export function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [
-    simActive,
-    genererGroupes,
-    placerGroupe,
-    placerPoste,
-    relierAuClavier,
-    deplacerAuClavier,
-    supprimerSelection,
-  ]);
-  // Aperçu de la ligne en cours de tracé, du poste de départ à la souris.
-  const curseur = useSimulationStore((s) => s.curseur);
+  }, [simActive, genererGroupes, choisirOutil, deplacerAuClavier, supprimerSelection]);
+  // Aperçu sous la souris : poste ou groupe à poser, ligne en cours de tracé.
+  const creerApercu = useMemo(
+    () => (simulation ? apercuOutil(outil, simulation, terrain.value) : null),
+    [simulation, outil, terrain.value],
+  );
   const menu = useSimulationStore((s) => s.menu);
   const selection = useSimulationStore((s) => s.selection);
   const layersAffichees = useMemo(() => {
     if (!simulation) return layers;
     const anneau = anneauSelection(simulation, selection, viewMode === '3d');
-    const avecSelection = anneau ? [...layers, anneau] : layers;
-    if (outil.kind !== 'relier' || !curseur) return avecSelection;
-    const depart = simulation.postes.find((p) => p.id === outil.depuis);
-    if (!depart) return avecSelection;
-    return [
-      ...avecSelection,
-      new LineLayer<{ from: [number, number]; to: [number, number] }>({
-        id: 'sim-trace',
-        data: [{ from: [depart.lon, depart.lat], to: curseur }],
-        getSourcePosition: (d) => d.from,
-        getTargetPosition: (d) => d.to,
-        getColor: [255, 179, 0, 230],
-        getWidth: 2.5,
-        widthUnits: 'pixels',
-      }),
-    ];
-  }, [layers, simulation, outil, curseur, selection, viewMode]);
+    return anneau ? [...layers, anneau] : layers;
+  }, [layers, simulation, selection, viewMode]);
 
   const failed = config.error ?? network.error;
   const loading = config.isPending || network.isPending;
@@ -586,6 +544,7 @@ export function App() {
             onSurvolPoste={simActive ? onSurvolPoste : undefined}
             onPosteAppui={simActive ? onPosteAppui : undefined}
             editable={simActive}
+            creerApercu={creerApercu}
             grille={simActive}
             onPosteDrag={simActive && outil.kind === 'aucun' ? onPosteDrag : undefined}
           />

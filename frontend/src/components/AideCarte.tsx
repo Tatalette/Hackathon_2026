@@ -8,10 +8,10 @@ interface AideCarteProps {
 
 /** Raccourcis du mode simulation, dans l'ordre où on s'en sert. */
 const RACCOURCIS: [touches: string[], action: string][] = [
-  [['P'], 'Placer un poste sous la souris'],
-  [['L'], 'Relier le poste survolé (L à nouveau sur le second poste)'],
+  [['P'], 'Placer un poste : il suit la souris, un clic le pose'],
+  [['L'], 'Relier deux postes : un clic sur chacun'],
   [['M'], 'Déplacer le poste ou le groupe sélectionné'],
-  [['G'], 'Placer un groupe électrogène sous la souris'],
+  [['G'], 'Placer un groupe électrogène : il suit la souris, un clic le pose'],
   [['Maj', 'G'], 'Générer les groupes de secours'],
   [['⌫'], 'Supprimer la sélection (ou Suppr)'],
   [['Ctrl', 'Z'], 'Annuler'],
