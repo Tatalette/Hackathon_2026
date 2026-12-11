@@ -23,6 +23,22 @@ import type { ActionSimulation } from './moteur/spec';
 import type { NetworkGeoJson, NetworkState } from '../types/api';
 
 const CENTRE_CORSE: [number, number] = [9.1, 42.15];
+const MARGE_ZOOM = 0.08;
+
+function cadrerSur(...points: { lon: number; lat: number }[]) {
+  if (points.length === 0) return;
+  let lonMin = Infinity, lonMax = -Infinity, latMin = Infinity, latMax = -Infinity;
+  for (const p of points) {
+    if (p.lon < lonMin) lonMin = p.lon;
+    if (p.lon > lonMax) lonMax = p.lon;
+    if (p.lat < latMin) latMin = p.lat;
+    if (p.lat > latMax) latMax = p.lat;
+  }
+  useUiStore.getState().focusOn([
+    [lonMin - MARGE_ZOOM, latMin - MARGE_ZOOM],
+    [lonMax + MARGE_ZOOM, latMax + MARGE_ZOOM],
+  ]);
+}
 
 async function chargerReseau(): Promise<NetworkGeoJson | null> {
   try {
@@ -118,6 +134,7 @@ async function ajouterPoste(entre?: [string, string]): Promise<string> {
     store.ajouterLigne(id, refA.id);
     store.ajouterLigne(id, refB.id);
     store.notifier(`Poste « ${nom} » + 2 lignes`);
+    cadrerSur(refA, { lon, lat }, refB);
     return `Poste « ${nom} » créé entre ${refA.name} et ${refB.name}, relié par deux lignes haute tension.`;
   }
 
@@ -129,6 +146,7 @@ async function ajouterPoste(entre?: [string, string]): Promise<string> {
     is_source: false,
   });
   store.notifier(`Poste « ${nom} » ajouté`);
+  cadrerSur({ lon: CENTRE_CORSE[0], lat: CENTRE_CORSE[1] });
   return `Poste « ${nom} » ajouté au centre de la carte. Déplacez-le où vous voulez avec la souris ou la touche M.`;
 }
 
@@ -155,6 +173,7 @@ async function ajouterGroupe(): Promise<string> {
   if (!poste) return 'Aucun poste disponible pour y rattacher un groupe.';
   store.ajouterGroupe(groupeParDefaut(nom, poste.id, [poste.lon, poste.lat]));
   store.notifier(`Groupe « ${nom} » ajouté`);
+  cadrerSur(poste);
   return `Groupe électrogène « ${nom} » ajouté près de ${poste.name}.`;
 }
 
@@ -179,12 +198,14 @@ async function ajouterLigne(cible?: string): Promise<string> {
       const ok = store.ajouterLigne(autre.id, posteCible.id);
       if (!ok) return `${autre.name} et ${posteCible.name} sont déjà reliés.`;
       store.notifier(`Ligne ${autre.name} ↔ ${posteCible.name}`);
+      cadrerSur(autre, posteCible);
       return `Ligne créée entre ${autre.name} et ${posteCible.name}.`;
     }
 
     const ok = store.ajouterLigne(dernier.id, posteCible.id);
     if (!ok) return `${dernier.name} et ${posteCible.name} sont déjà reliés.`;
     store.notifier(`Ligne ${dernier.name} ↔ ${posteCible.name}`);
+    cadrerSur(dernier, posteCible);
     return `Ligne créée entre ${dernier.name} et ${posteCible.name}.`;
   }
 
