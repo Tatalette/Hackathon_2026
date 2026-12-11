@@ -1,4 +1,4 @@
-/** Le site lui-même, chargé par main.tsx après l'animation de démarrage. */
+/** Le site lui-même, chargé par main.tsx derrière l'écran de démarrage. */
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { QueryClientProvider } from '@tanstack/react-query';

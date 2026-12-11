@@ -543,8 +543,10 @@ export function App() {
 
   // Écran de démarrage : jusqu'à ce que la carte ait ses données (ou que le chargement échoue).
   const pret = (!loading && offline !== undefined) || failed !== null;
+  // L'apparition du réseau attend que le site soit visible.
+  const [visible, setVisible] = useState(false);
   useEffect(() => {
-    if (pret) terminerDemarrage();
+    if (pret) void terminerDemarrage().then(() => setVisible(true));
   }, [pret]);
 
   return (
@@ -568,7 +570,7 @@ export function App() {
           <MapView
             layers={layersAffichees}
             // L'apparition en toile ne se rejoue pas à chaque modification de la simulation.
-            apparition={simActive ? null : apparition}
+            apparition={simActive || !visible ? null : apparition}
             baseMap={baseMap}
             offline={offline}
             viewMode={viewMode}
